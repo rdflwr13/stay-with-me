@@ -4400,6 +4400,43 @@ function Bridge.setVsmBody(profile)
     return string.format("size height=%d shape=%d muscle=%d", clean.height, clean.shape, clean.muscle)
 end
 
+function Bridge.setRbsShape(weight, height)
+    if Bridge.store == nil then return "no store" end
+    local compat = BridgeRealBodyShapeCompat
+    local w = nil
+    local h = nil
+    if compat ~= nil then
+        if type(compat.cleanWeight) == "function" then w = compat.cleanWeight(weight) end
+        if type(compat.cleanHeight) == "function" then h = compat.cleanHeight(height) end
+    end
+    local app = BridgeData.appearanceOf(Bridge.store)
+    app.rbsWeight = w
+    app.rbsHeight = h
+    if Bridge.mp then
+        pcall(function()
+            sendClientCommand(BridgeData.owner(), "Bridge", "state", {
+                rbsWeight = w or 0,
+                rbsHeight = h or 0,
+            })
+        end)
+    end
+    if Bridge.alive() and Bridge.kind == "zombie" then
+        pcall(function()
+            BridgeInventory.skin(Bridge.body, Bridge.store)
+            Bridge.body:resetModelNextFrame()
+            Bridge.body:resetModel()
+        end)
+    end
+    if type(BridgeAppearance) == "table" and type(BridgeAppearance.refreshPreview) == "function" then
+        pcall(BridgeAppearance.refreshPreview)
+        if type(BridgeAppearance.schedulePreviewRefresh) == "function" then
+            pcall(BridgeAppearance.schedulePreviewRefresh)
+        end
+    end
+    log(string.format("rbs weight=%s height=%s", tostring(w), tostring(h)))
+    return string.format("rbs weight=%s height=%s", tostring(w), tostring(h))
+end
+
 
 function Bridge.setMakeup(list)
     local makeup = BridgeData.cleanMakeup(list)

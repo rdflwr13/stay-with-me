@@ -7,7 +7,7 @@ BridgeLooks.MAX_LOOKS = 100
 
 local READ_CAP = 500
 local KEYS = { "skin", "hair", "color", "face", "details", "muscle", "makeup", "beard", "beardcolor",
-    "voice", "species", "clothing", "vsmBody" }
+    "voice", "species", "clothing", "vsmBody", "rbsShape" }
 local ESCAPE = {
     ["%"] = "%25", [";"] = "%3B", ["="] = "%3D", ["|"] = "%7C",
     ["\n"] = "%0A", ["\r"] = "%0D", ["\t"] = "%09",
@@ -249,7 +249,7 @@ function BridgeLooks.parse(line)
             end
         end
     end
-    if not (look.has.skin or look.has.hair or look.has.color or look.has.vsmBody) then return nil end
+    if not (look.has.skin or look.has.hair or look.has.color or look.has.vsmBody or look.has.rbsShape) then return nil end
     return look
 end
 
@@ -279,7 +279,7 @@ local function builtin(gender)
     local look = {
         name = BridgeLooks.defaultName(gender),
         builtin = true,
-        has = { skin = true, hair = true, color = true, face = true, details = true, muscle = true, makeup = true, beard = true },
+        has = { skin = true, hair = true, color = true, face = true, details = true, muscle = true, makeup = true, beard = true, rbsShape = true },
         raw = {
             skin = male and BridgeData.DEFAULT_MALE_SKIN or BridgeData.DEFAULT_SKIN,
             hair = male and BridgeData.DEFAULT_MALE_HAIR or BridgeData.DEFAULT_HAIR,
@@ -289,6 +289,7 @@ local function builtin(gender)
             muscle = "0",
             makeup = "",
             beard = male and BridgeData.DEFAULT_MALE_BEARD or "",
+            rbsShape = "68.0000|1.0000",
         },
     }
 
@@ -467,13 +468,22 @@ function BridgeLooks.capture(c)
         local ok, token = pcall(BridgeSizeMatterCompat.profileToken, c.vsmBody)
         if ok and type(token) == "string" then sizeToken = token end
     end
+    local rbsToken = nil
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.token) == "function" then
+        local ok, token = pcall(BridgeRealBodyShapeCompat.token, c.rbsWeight, c.rbsHeight)
+        if ok and type(token) == "string" then rbsToken = token end
+    end
     local out = {
-        has = { skin = true, hair = true, color = true, face = true, details = true, muscle = true, makeup = true, beard = true, beardcolor = true, vsmBody = false },
+        has = { skin = true, hair = true, color = true, face = true, details = true, muscle = true, makeup = true, beard = true, beardcolor = true, vsmBody = false, rbsShape = false },
         raw = rawFrom(fields),
     }
     if sizeToken ~= nil then
         out.has.vsmBody = true
         out.raw.vsmBody = sizeToken
+    end
+    if rbsToken ~= nil then
+        out.has.rbsShape = true
+        out.raw.rbsShape = rbsToken
     end
     return out
 end
@@ -623,6 +633,16 @@ function BridgeLooks.same(look, rec)
         if want == nil or have == nil then return false end
         if compat.profileToken(want) ~= compat.profileToken(have) then return false end
     end
+    if look.has.rbsShape then
+        any = true
+        local compat = BridgeRealBodyShapeCompat
+        if compat == nil or type(compat.fromToken) ~= "function" or type(compat.token) ~= "function" then
+            return false
+        end
+        local w, h, ok = compat.fromToken(raw.rbsShape)
+        if not ok then return false end
+        if compat.token(w, h) ~= compat.token(compat.weightOf(rec), compat.heightOf(rec)) then return false end
+    end
     return any
 end
 
@@ -741,6 +761,19 @@ function BridgeLooks.applyTo(look, c, gender)
             local profile = compat.profileFromToken(raw.vsmBody)
             if profile ~= nil then c.vsmBody = profile end
         end
+    end
+    if look.has.rbsShape then
+        local compat = BridgeRealBodyShapeCompat
+        if compat ~= nil and type(compat.fromToken) == "function" then
+            local w, h, ok = compat.fromToken(raw.rbsShape)
+            if ok then
+                c.rbsWeight = w
+                c.rbsHeight = h
+            end
+        end
+    else
+        c.rbsWeight = 68
+        c.rbsHeight = 1.0
     end
     return true
 end

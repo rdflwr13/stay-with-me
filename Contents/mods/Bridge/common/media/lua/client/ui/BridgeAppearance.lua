@@ -42,11 +42,13 @@ if ISSliderPanel ~= nil then
     function BridgeAppearanceSlider:onMouseUp(x, y)
         self:setCapture(false)
         ISSliderPanel.onMouseUp(self, x, y)
+        if type(self.onRelease) == "function" then self.onRelease(self) end
         return true
     end
     function BridgeAppearanceSlider:onMouseUpOutside(x, y)
         self:setCapture(false)
         ISSliderPanel.onMouseUpOutside(self, x, y)
+        if type(self.onRelease) == "function" then self.onRelease(self) end
         return true
     end
 end
@@ -393,7 +395,7 @@ function BridgeAppearance.fixFurVariant()
     if t ~= typeShort(id) then BridgeAppearance.setFur(species) end
 end
 
-BridgeAppearance.candidate = { skin = nil, hair = nil, hairColor = nil, face = nil, details = {}, muscle = 0, makeup = {}, beard = "", beardColor = nil, fur = nil, voice = nil, vsmBody = nil }
+BridgeAppearance.candidate = { skin = nil, hair = nil, hairColor = nil, face = nil, details = {}, muscle = 0, makeup = {}, beard = "", beardColor = nil, fur = nil, voice = nil, vsmBody = nil, rbsWeight = nil, rbsHeight = nil }
 
 function BridgeAppearance.uiStore()
     if BridgeAppearance.draftStore ~= nil then return BridgeAppearance.draftStore end
@@ -419,6 +421,8 @@ function BridgeAppearance.defaultCandidate(gender)
         fur = nil,
         voice = BridgeData.defaultVoice(gender),
         vsmBody = nil,
+        rbsWeight = nil,
+        rbsHeight = nil,
     }
 end
 
@@ -430,6 +434,8 @@ function BridgeAppearance.initCandidate(gender)
     c.fur = nil
     c.beardColor = nil
     c.vsmBody = nil
+    c.rbsWeight = nil
+    c.rbsHeight = nil
     for k, v in pairs(defaults) do c[k] = v end
     c.gender = g
     if g == "male" then c.male = c else c.male = nil end
@@ -452,6 +458,8 @@ function BridgeAppearance.captureCandidate(c)
         voice = nil,
         gender = c.gender,
         vsmBody = nil,
+        rbsWeight = c.rbsWeight,
+        rbsHeight = c.rbsHeight,
     }
     for i, d in ipairs(c.details or {}) do out.details[i] = d end
     for i, m in ipairs(c.makeup or {}) do out.makeup[i] = m end
@@ -494,6 +502,8 @@ function BridgeAppearance.restoreCandidate(snap)
         c.voice = nil
     end
     c.gender = snap.gender
+    c.rbsWeight = snap.rbsWeight
+    c.rbsHeight = snap.rbsHeight
     local compat = sizeCompat()
     if compat ~= nil and snap.vsmBody ~= nil then
         c.vsmBody = compat.copyProfile(snap.vsmBody)
@@ -807,10 +817,36 @@ function BridgeAppearance.refreshPreview()
     local w = BridgeAppearance.instance
     if w == nil or w.preview == nil then return end
     BridgeAppearance.updateSizePreview()
+    local body = Bridge.body
+    local useLive = body ~= nil and w.form ~= nil and w.form.rbsOn == true
+    if useLive then
+        local ok, err = pcall(function() w.preview:setCharacter(body) end)
+        if ok then return end
+        warn("live preview failed: " .. tostring(err))
+    end
     local starter = BridgeAppearance.previewStarter == true
     local clothing = BridgeAppearance.previewClothing
     local ok, err = pcall(function() w.preview:setSurvivorDesc(BridgeAppearance.makePreviewDesc(starter, clothing)) end)
     if not ok then warn("preview failed: " .. tostring(err)) end
+end
+
+BridgeAppearance.previewAgainAt = nil
+
+function BridgeAppearance.schedulePreviewRefresh()
+    local now = 0
+    pcall(function() now = getTimestampMs() end)
+    BridgeAppearance.previewAgainAt = { now + 2600, now + 4200 }
+end
+
+function BridgeAppearance.previewTick()
+    local at = BridgeAppearance.previewAgainAt
+    if at == nil or #at == 0 then return end
+    local now = 0
+    pcall(function() now = getTimestampMs() end)
+    while #at > 0 and now >= at[1] do
+        table.remove(at, 1)
+        BridgeAppearance.refreshPreview()
+    end
 end
 
 function BridgeAppearance.refreshViews()
@@ -2057,6 +2093,46 @@ function BridgeAppearanceForm:createChildren()
         self:addControl(self.sizeUndoBtn)
     end
 
+    self.rbsOn = false
+    self.rbsBodySlider = nil
+    self.rbsHeightSlider = nil
+    self.rbsDefaultBtn = nil
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.available) == "function"
+        and BridgeRealBodyShapeCompat.available() == true and BridgeAppearanceSlider ~= nil then
+        self.rbsOn = true
+        self:addHeading("rbs", sizeLabel("AppearanceRBS", "Real Body Shape"))
+        self:addLabel("rbsBody", sizeLabel("RBSBody", "Body"))
+        self:addLabel("rbsHeight", sizeLabel("RBSHeight", "Height"))
+        self:addLabel("rbsBodyValue", "")
+        self:addLabel("rbsHeightValue", "")
+        local steps = BridgeRealBodyShapeCompat.steps()
+        self.rbsBodySlider = BridgeAppearanceSlider:new(PAD, 0, 10, SLIDER_H, self,
+            BridgeAppearanceForm.onRbsBody)
+        self.rbsBodySlider:initialise()
+        self.rbsBodySlider:instantiate()
+        self.rbsBodySlider:setValues(1, #steps, 1, 10, true)
+        self.rbsBodySlider.onRelease = function(slider)
+            local c = BridgeAppearance.candidate
+            pcall(function() Bridge.setRbsShape(c.rbsWeight, c.rbsHeight) end)
+        end
+        self:addControl(self.rbsBodySlider)
+        self.rbsHeightSlider = BridgeAppearanceSlider:new(PAD, 0, 10, SLIDER_H, self,
+            BridgeAppearanceForm.onRbsHeight)
+        self.rbsHeightSlider:initialise()
+        self.rbsHeightSlider:instantiate()
+        self.rbsHeightSlider:setValues(85, 115, 1, 10, true)
+        self.rbsHeightSlider.onRelease = function(slider)
+            local c = BridgeAppearance.candidate
+            pcall(function() Bridge.setRbsShape(c.rbsWeight, c.rbsHeight) end)
+        end
+        self:addControl(self.rbsHeightSlider)
+        self.rbsDefaultBtn = ISButton:new(PAD, 0, 10, BTN_H, sizeLabel("RBSDefault", "Default"),
+            self, BridgeAppearanceForm.onRbsDefault)
+        self.rbsDefaultBtn:initialise()
+        self.rbsDefaultBtn:instantiate()
+        self:addControl(self.rbsDefaultBtn)
+    end
+
     self.hairCombo = nil
     local hairEntries = BridgeAppearance.Catalog.hairEntries()
     if #hairEntries > 0 then
@@ -2327,8 +2403,73 @@ function BridgeAppearanceForm:refresh()
         self:refreshDetailButtons()
     end
     if self.sizeOn then self:refreshSize() end
+    if self.rbsOn then self:refreshRbs() end
     self.filling = false
     self:layout()
+end
+
+function BridgeAppearanceForm:refreshRbs()
+    if not self.rbsOn then return end
+    local compat = BridgeRealBodyShapeCompat
+    if compat == nil then return end
+    local c = BridgeAppearance.candidate
+    local index = compat.stepIndex(c.rbsWeight)
+    if self.rbsBodySlider ~= nil then self.rbsBodySlider:setCurrentValue(index, true) end
+    if self.rbsHeightSlider ~= nil then
+        local h = c.rbsHeight or 1.0
+        self.rbsHeightSlider:setCurrentValue(math.floor(h * 100 + 0.5), true)
+    end
+    self:refreshRbsLabels()
+end
+
+local function setLabelText(label, text)
+    if label == nil then return end
+    label.name = text
+    pcall(function() label:setName(text) end)
+end
+
+function BridgeAppearanceForm:refreshRbsLabels()
+    if not self.rbsOn then return end
+    local compat = BridgeRealBodyShapeCompat
+    if compat == nil then return end
+    local c = BridgeAppearance.candidate
+    local steps = compat.steps()
+    local index = compat.stepIndex(c.rbsWeight)
+    local step = steps[index]
+    local bodyText = step ~= nil and sizeLabel("RBSStep" .. index, tostring(step.name or step.kg)) or ""
+    local heightText = c.rbsHeight ~= nil and string.format("%.2f", c.rbsHeight) or "1.00"
+    setLabelText(self.labels.rbsBodyValue, bodyText)
+    setLabelText(self.labels.rbsHeightValue, heightText)
+end
+
+function BridgeAppearanceForm:onRbsBody(value)
+    if self.filling then return end
+    local compat = BridgeRealBodyShapeCompat
+    if compat == nil then return end
+    local steps = compat.steps()
+    local i = math.floor((tonumber(value) or 1) + 0.5)
+    if i < 1 then i = 1 end
+    if i > #steps then i = #steps end
+    local step = steps[i]
+    if step == nil then return end
+    BridgeAppearance.candidate.rbsWeight = step.kg
+    self:refreshRbsLabels()
+end
+
+function BridgeAppearanceForm:onRbsHeight(value)
+    if self.filling then return end
+    local n = tonumber(value)
+    if n == nil then return end
+    BridgeAppearance.candidate.rbsHeight = n / 100
+    self:refreshRbsLabels()
+end
+
+function BridgeAppearanceForm:onRbsDefault()
+    if self.filling then return end
+    BridgeAppearance.candidate.rbsWeight = 68
+    BridgeAppearance.candidate.rbsHeight = 1.0
+    self:refreshRbs()
+    pcall(function() Bridge.setRbsShape(68, 1.0) end)
 end
 
 function BridgeAppearanceForm:sizeBaseline()
@@ -2803,6 +2944,43 @@ function BridgeAppearanceForm:layout()
         y = y + BTN_H + 3
     end
 
+    local rbsVisible = (not furry) and self.rbsOn == true
+    if rbsVisible then
+        heading("rbs")
+        local rowH = math.max(BTN_H, SLIDER_H)
+        local valueW = 96
+        local sliderW = controlW - valueW - 4
+        if sliderW < 80 then sliderW = 80 end
+        local function rbsRow(key, slider, valueLabel)
+            local lab = self.labels[key]
+            if lab ~= nil then
+                lab:setX(PAD)
+                lab:setY(y + 3)
+                lab:setVisible(true)
+            end
+            slider:setVisible(true)
+            slider:setX(PAD + LABEL_W)
+            slider:setY(y + math.floor((rowH - SLIDER_H) / 2))
+            slider:setWidth(sliderW)
+            slider:setHeight(SLIDER_H)
+            if valueLabel ~= nil then
+                valueLabel:setX(PAD + LABEL_W + sliderW + 4)
+                valueLabel:setY(y + 3)
+                valueLabel:setVisible(true)
+            end
+            y = y + rowH + 3
+        end
+        rbsRow("rbsBody", self.rbsBodySlider, self.labels.rbsBodyValue)
+        rbsRow("rbsHeight", self.rbsHeightSlider, self.labels.rbsHeightValue)
+        self.rbsDefaultBtn:setVisible(true)
+        self.rbsDefaultBtn:setX(PAD + LABEL_W)
+        self.rbsDefaultBtn:setY(y)
+        self.rbsDefaultBtn:setWidth(math.max(80, textW(UIFont.Small, sizeLabel("RBSDefault", "Default")) + 20))
+        self.rbsDefaultBtn:setHeight(BTN_H)
+        y = y + BTN_H + PAD
+    end
+    self.sectionVisible.rbs = rbsVisible
+
     local hairVisible = (not furry) and self.hairCombo ~= nil and self.hairColorBtn ~= nil
     if hairVisible then
         heading("hair")
@@ -3015,7 +3193,7 @@ BridgeAppearance.Window = ISCollapsableWindow:derive("BridgeAppearanceWindow")
 BridgeAppearance.ZOOM_MIN = 0
 BridgeAppearance.ZOOM_MAX = 20
 BridgeAppearance.ZOOM_STEP = 4
-BridgeAppearance.ZOOM = { body = 0, size = 0, face = 18, hair = 16, beard = 18, details = 18, makeup = 20 }
+BridgeAppearance.ZOOM = { body = 0, size = 0, rbs = 0, face = 18, hair = 16, beard = 18, details = 18, makeup = 20 }
 
 local function zoomY(zoom)
     local z = zoom
@@ -3378,6 +3556,7 @@ function BridgeAppearance.Window:update()
         return
     end
     if self.lookCombo ~= nil then self:refreshLookButtons() end
+    if type(BridgeAppearance.previewTick) == "function" then pcall(BridgeAppearance.previewTick) end
 end
 
 function BridgeAppearance.Window:refresh()
@@ -3395,7 +3574,7 @@ end
 
 function BridgeAppearance.Window:selectTab(which)
     local key = which
-    if key ~= "body" and key ~= "size" and key ~= "face" and key ~= "hair" and key ~= "beard"
+    if key ~= "body" and key ~= "size" and key ~= "rbs" and key ~= "face" and key ~= "hair" and key ~= "beard"
         and key ~= "details" and key ~= "makeup" then
         key = "body"
     end
@@ -3490,6 +3669,8 @@ function BridgeAppearance.Window:onLook(combo)
     if look == nil then return end
     if BridgeLooks.genderOf(look) ~= BridgeData.genderOf(BridgeAppearance.uiStore()) then return end
     BridgeLooks.applyTo(look, BridgeAppearance.candidate, BridgeData.genderOf(BridgeAppearance.uiStore()))
+    local c = BridgeAppearance.candidate
+    pcall(function() Bridge.setRbsShape(c.rbsWeight, c.rbsHeight) end)
     BridgeAppearance.refreshPreview()
     BridgeAppearance.refreshViews()
     self:refreshLookButtons()
@@ -3618,6 +3799,11 @@ function BridgeAppearance.Window:onApply()
         and not BridgeAppearance.furrySelected() then
         pcall(function() Bridge.setVsmBody(c.vsmBody) end)
     end
+    if self.form ~= nil and self.form.rbsOn == true and not BridgeAppearance.furrySelected() then
+        pcall(function() Bridge.setRbsShape(c.rbsWeight, c.rbsHeight) end)
+        BridgeAppearance.refreshPreview()
+        BridgeAppearance.schedulePreviewRefresh()
+    end
     if BridgeLooks ~= nil then BridgeLooks.remember(self:selectedLook()) end
 end
 
@@ -3720,6 +3906,12 @@ function BridgeAppearance.open(tab)
     local compat = sizeCompat()
     c.vsmBody = compat ~= nil and compat.profileOf(Bridge.store) or nil
     if c.vsmBody ~= nil then c.vsmBody = compat.copyProfile(c.vsmBody) end
+    c.rbsWeight = nil
+    c.rbsHeight = nil
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.weightOf) == "function" then
+        c.rbsWeight = BridgeRealBodyShapeCompat.weightOf(Bridge.store)
+        c.rbsHeight = BridgeRealBodyShapeCompat.heightOf(Bridge.store)
+    end
 
     local sw, sh = 800, 600
     pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)

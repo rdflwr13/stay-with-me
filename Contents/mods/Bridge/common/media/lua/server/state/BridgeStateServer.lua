@@ -363,12 +363,13 @@ local function applyAppearance(ctx)
     local changed = false
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil or args.details ~= nil
         or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil or args.beardColor ~= nil
-        or args.vsmBody ~= nil then
+        or args.vsmBody ~= nil or args.rbsWeight ~= nil or args.rbsHeight ~= nil then
         pcall(function() BridgeServer.lookAt[player:getUsername()] = getTimestampMs() end)
     end
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil
         or args.details ~= nil or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil
-        or args.beardColor ~= nil or args.voice ~= nil or args.vsmBody ~= nil then
+        or args.beardColor ~= nil or args.voice ~= nil or args.vsmBody ~= nil
+        or args.rbsWeight ~= nil or args.rbsHeight ~= nil then
         local app = BridgeData.appearanceOf(rec)
         if args.hair ~= nil then
             local hair = BridgeData.cleanHair(args.hair)
@@ -489,6 +490,22 @@ local function applyAppearance(ctx)
             if clean ~= nil and not BridgeSizeMatterCompat.sameProfile(app.vsmBody, clean) then
                 app.vsmBody = clean
                 changed = true
+            end
+        end
+        if BridgeRealBodyShapeCompat ~= nil then
+            if args.rbsWeight ~= nil and type(BridgeRealBodyShapeCompat.cleanWeight) == "function" then
+                local weight = BridgeRealBodyShapeCompat.cleanWeight(args.rbsWeight)
+                if weight ~= app.rbsWeight then
+                    app.rbsWeight = weight
+                    changed = true
+                end
+            end
+            if args.rbsHeight ~= nil and type(BridgeRealBodyShapeCompat.cleanHeight) == "function" then
+                local height = BridgeRealBodyShapeCompat.cleanHeight(args.rbsHeight)
+                if height ~= app.rbsHeight then
+                    app.rbsHeight = height
+                    changed = true
+                end
             end
         end
     end

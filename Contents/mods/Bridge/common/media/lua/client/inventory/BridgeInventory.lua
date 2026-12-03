@@ -373,6 +373,9 @@ end
 
 function BridgeInventory.skin(b, rec)
     if BridgeSizeMatterCompat ~= nil then pcall(BridgeSizeMatterCompat.neutralize, b, rec) end
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.apply) == "function" then
+        pcall(BridgeRealBodyShapeCompat.apply, b, rec)
+    end
     local female = BridgeData.isFemale(rec)
     pcall(function() b:setFemaleEtc(female) end)
     pcall(function() b:setFemale(female) end)

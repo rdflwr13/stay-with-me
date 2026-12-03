@@ -305,6 +305,19 @@ function BridgeWindow.makeDesc(st, furSpecies, starterOutfit)
             end
         end)
     end
+    local body = Bridge.body
+    if body ~= nil then
+        pcall(function()
+            local src = body:getHumanVisual()
+            local dst = desc:getHumanVisual()
+            if src == nil or dst == nil then return end
+            local model = src:getModel()
+            if model ~= nil then dst:setForceModel(model) end
+            local script = src:getModelScript()
+            local name = script ~= nil and script:getName() or nil
+            if type(name) == "string" and name ~= "" then dst:setForceModelScript(name) end
+        end)
+    end
     return desc
 end
 
@@ -374,7 +387,7 @@ function BridgeWindowInfo:createChildren()
     self.callBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self:addChild(self.callBtn)
 
-    local change = getText("IGUI_PlayerStats_Change")
+    local change = tr("Edit")
     self.appearBtn = ISButton:new(x, 0, w, BTN_H, change, self, BridgeWindowInfo.onAppearance)
     self.appearBtn:initialise()
     self.appearBtn:instantiate()
@@ -425,8 +438,19 @@ function BridgeWindowInfo:refreshAvatar()
         self.lookItemsKey = BridgeItems.lookKey(BridgeItems.decode(items or ""))
     end
     local key = BridgeWindow.dollKey(st) .. "|" .. (self.lookItemsKey or "")
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.token) == "function" then
+        local ok, token = pcall(BridgeRealBodyShapeCompat.token,
+            BridgeRealBodyShapeCompat.weightOf(st), BridgeRealBodyShapeCompat.heightOf(st))
+        if ok and type(token) == "string" then key = key .. "|" .. token end
+    end
     if key == self.avatarKey then return end
     self.avatarKey = key
+    local body = Bridge.body
+    if body ~= nil then
+        local ok, err = pcall(function() self.avatar:setCharacter(body) end)
+        if ok then return end
+        warn("avatar live failed: " .. tostring(err))
+    end
     if BridgeSizeMatterCompat ~= nil and type(BridgeSizeMatterCompat.applyPreview) == "function" then
         pcall(BridgeSizeMatterCompat.applyPreview, self.avatar, st)
     end
