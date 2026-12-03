@@ -104,6 +104,7 @@ BridgeTask.WATCHDOG_ENABLED = true
 BridgeTask.WATCHDOG_WINDOW = 60
 BridgeTask.WATCHDOG_FLIPS = 24
 BridgeTask.WATCHDOG_COOLDOWN = 600
+BridgeTask.WATCHDOG_HELD = 600
 BridgeTask.DIAG_GAP = 300
 
 
@@ -3659,6 +3660,7 @@ function BridgeTask.reset()
     BridgeTask.cleanKindCache, BridgeTask.cleanClassKey, BridgeTask.cleanClassAt, BridgeTask.cleanWallCache = nil, nil, nil, nil
     BridgeTask.plantKindCache, BridgeTask.plantKindKey, BridgeTask.plantKindAt = nil, nil, nil
     BridgeTask.danger, BridgeTask.dangerAt = nil, nil
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -4732,6 +4734,7 @@ function BridgeTask.cancel(reason)
     BridgeTask.cleanKindCache, BridgeTask.cleanClassKey, BridgeTask.cleanClassAt, BridgeTask.cleanWallCache = nil, nil, nil, nil
     BridgeTask.plantKindCache, BridgeTask.plantKindKey, BridgeTask.plantKindAt = nil, nil, nil
     BridgeTask.danger, BridgeTask.dangerAt = nil, nil
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -4856,6 +4859,7 @@ function BridgeTask.finish()
     BridgeTask.tendAnimal = nil
     BridgeTask.tendContinue = nil
     BridgeTask.cleanStowPending = false
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -5367,6 +5371,7 @@ function BridgeTask.watchdog(body, def)
         BridgeTask.watchFlips = 0
         BridgeTask.watchPrev = nil
         BridgeTask.watchSince = now
+        BridgeTask.watchBumpSince = nil
         return
     end
     local asn, bump, fin = "", "", false
@@ -5387,11 +5392,25 @@ function BridgeTask.watchdog(body, def)
         end
     end
     BridgeTask.watchPrev = flipState and asn or nil
+    local held = asn == "bumped" and bump ~= "" and bump ~= "nil" and not fin
+    if held then
+        if BridgeTask.watchBumpSince == nil then BridgeTask.watchBumpSince = now end
+    else
+        BridgeTask.watchBumpSince = nil
+    end
+    if BridgeTask.watchBumpSince ~= nil and (now - BridgeTask.watchBumpSince) >= BridgeTask.WATCHDOG_HELD then
+        BridgeTask.watchBumpSince = nil
+        BridgeTask.watchCooldown = now + BridgeTask.WATCHDOG_COOLDOWN
+        U.log("task watchdog: bump held " .. tostring(bump) .. " " .. BridgeTask.statusLine() .. " " .. BridgeTask.bodyLine())
+        BridgeTask.cancel("bump held")
+        return
+    end
     if (BridgeTask.watchFlips or 0) >= BridgeTask.WATCHDOG_FLIPS then
         local flips = BridgeTask.watchFlips
         BridgeTask.watchFlips = 0
         BridgeTask.watchPrev = nil
         BridgeTask.watchSince = now
+        BridgeTask.watchBumpSince = nil
         BridgeTask.watchCooldown = now + BridgeTask.WATCHDOG_COOLDOWN
         U.log("task watchdog: oscillation flips=" .. tostring(flips) .. " " .. BridgeTask.statusLine() .. " " .. BridgeTask.bodyLine())
         BridgeTask.cancel("oscillation")

@@ -1171,6 +1171,9 @@ end
 
 function BridgeHeal.stop(reason)
     pcall(function() stopSounds(Bridge.body, BridgeData.owner(), BridgeHeal.current) end)
+    if Bridge.body ~= nil and BridgeMove ~= nil and Bridge.drivable() then
+        pcall(BridgeMove.releaseBump, Bridge.body)
+    end
     BridgeHeal.queue = {}
     BridgeHeal.current = nil
     BridgeHeal.state = "idle"

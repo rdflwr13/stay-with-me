@@ -954,6 +954,12 @@ end
 
 function BridgeInventory.gestureReset()
     if BridgeQueue ~= nil then pcall(BridgeQueue.clear, "new body") end
+    local gb = BridgeInventory.gestureBody
+    if gb ~= nil then
+        pcall(function()
+            if isGestureAnim(tostring(gb:getBumpType())) then gb:setBumpType("") end
+        end)
+    end
     BridgeInventory.gestures = {}
     BridgeInventory.frozen = nil
     BridgeInventory.gestureAt = nil
@@ -4228,6 +4234,11 @@ end
 local function skippedItem(item)
     return hasTag(item, "Face") or hasTag(item, "BodyDetail") or hasTag(item, "Muscle")
         or isMuscleItem(item) or isMakeupItem(item)
+end
+
+function BridgeInventory.isBodyAppearance(item)
+    return hasTag(item, "Face") or hasTag(item, "BodyDetail")
+        or hasTag(item, "Muscle") or isMuscleItem(item)
 end
 
 function BridgeInventory.snapshot(b, withItems)

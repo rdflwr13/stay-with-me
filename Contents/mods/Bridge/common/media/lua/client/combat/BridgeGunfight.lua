@@ -6699,6 +6699,7 @@ function BridgeGunfight.reset()
     if BridgeGunfight.magCareStage ~= nil then
         pcall(function() magCareEnd(BridgeGunfight.body) end)
     end
+    if Bridge ~= nil and Bridge.body ~= nil then pcall(function() U.clearBump(Bridge.body) end) end
     local keepRounds = 0
     if BridgeGunfight.gunItem ~= nil then
         pcall(function() keepRounds = BridgeGunRules.roundsOf(BridgeGunfight.gunItem) end)

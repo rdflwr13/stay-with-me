@@ -6023,7 +6023,7 @@ local function updateZombieBody(body)
 
     local floorOn = false
     pcall(function() floorOn = body:isOnFloor() == true end)
-    local floorExempt = Bridge.mp == true
+    local floorExempt = false
     if not floorExempt and BridgeTask ~= nil then
         if type(BridgeTask.isLying) == "function" then
             local lying = false
@@ -6055,7 +6055,13 @@ local function updateZombieBody(body)
         if dead then floorExempt = true end
     end
 
-    if floorOn and not floorExempt then
+    local mpFloor = Bridge.mp == true
+    local mpGetUp = false
+    if mpFloor and floorOn and not floorExempt then
+        pcall(function() mpGetUp = Bridge.drivable() == true end)
+    end
+
+    if floorOn and not floorExempt and (not mpFloor or mpGetUp) then
         Bridge.floorStuck = (Bridge.floorStuck or 0) + (Bridge.dt or 1)
         local tier = Bridge.floorTier or 0
         if tier < 1 and Bridge.floorStuck >= 300 then
@@ -6075,7 +6081,7 @@ local function updateZombieBody(body)
             pcall(function() body:setBumpType("") body:setVariable("BumpAnimFinished", true) end)
             pcall(function() body:setReanimateTimer(0) end)
             pcall(function() body:changeState(ZombieGetUpState.instance()) end)
-        elseif tier < 2 and Bridge.floorStuck >= 600 then
+        elseif not mpFloor and tier < 2 and Bridge.floorStuck >= 600 then
             Bridge.floorTier = 2
             if Bridge.verbose then
                 local asnNow, onFloorNow = "?", "?"
@@ -6090,7 +6096,7 @@ local function updateZombieBody(body)
             pcall(function() Bridge.clearHitMarks(body) end)
             pcall(function() body:setBumpType("") body:setVariable("BumpAnimFinished", true) end)
             pcall(function() body:changeState(ZombieGetUpState.instance()) end)
-        elseif tier < 3 and Bridge.floorStuck >= 900 then
+        elseif not mpFloor and tier < 3 and Bridge.floorStuck >= 900 then
             Bridge.floorTier = 3
             if Bridge.verbose then
                 local asnNow, onFloorNow = "?", "?"
@@ -9911,7 +9917,14 @@ function Bridge.lostBodyCheck()
         local dx, dy = red:getX() - st.waitX, red:getY() - st.waitY
         if math.sqrt(dx * dx + dy * dy) > CFG.HOME.NEAR or math.abs(red:getZ() - (st.waitZ or 0)) > 3 then lostReset() return end
     end
-    if Bridge.bodyInClientList(st.bodyId) then lostReset() return end
+    if Bridge.bodyInClientList(st.bodyId) then
+        local marked = false
+        local haveBody = Bridge.body ~= nil
+        if haveBody then
+            pcall(function() marked = Bridge.body:getVariableBoolean(CFG.BODY.VAR) == true end)
+        end
+        if marked or not haveBody then lostReset() return end
+    end
     if Bridge.lostId ~= st.bodyId then
         Bridge.lostId = st.bodyId
         Bridge.lostSince = Bridge.time
@@ -9944,7 +9957,7 @@ function Bridge.lostBodyCheck()
     end
     local loaded = false
     pcall(function() loaded = getCell():getGridSquare(x, y, z) ~= nil end)
-    log(string.format("body id=%s not in client list for %.1f s, respawn ask %d at %d %d %d (square loaded=%s)",
+    log(string.format("body id=%s not driven for %.1f s, respawn ask %d at %d %d %d (square loaded=%s)",
         tostring(st.bodyId), (Bridge.time - Bridge.lostSince) / 60, Bridge.lostTries, x, y, z, tostring(loaded)))
     Bridge.companionCensus("lost " .. tostring(st.bodyId) .. " ask " .. tostring(Bridge.lostTries))
     Bridge.spawnAsked = Bridge.time

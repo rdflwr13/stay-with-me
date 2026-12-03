@@ -3373,6 +3373,10 @@ end
 
 function BridgeAppearance.Window:update()
     ISCollapsableWindow.update(self)
+    if BridgeCar ~= nil and type(BridgeCar.inCarForMenu) == "function" and BridgeCar.inCarForMenu() then
+        self:close()
+        return
+    end
     if self.lookCombo ~= nil then self:refreshLookButtons() end
 end
 
@@ -3691,6 +3695,7 @@ end
 
 function BridgeAppearance.open(tab)
     if Bridge == nil or Bridge.store == nil then return nil end
+    if BridgeCar ~= nil and type(BridgeCar.inCarForMenu) == "function" and BridgeCar.inCarForMenu() then return nil end
     if BridgeAppearance.instance ~= nil then
         BridgeAppearance.instance:selectTab(tab)
         return BridgeAppearance.instance

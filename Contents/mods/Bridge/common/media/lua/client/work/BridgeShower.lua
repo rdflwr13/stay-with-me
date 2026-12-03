@@ -313,7 +313,9 @@ function BridgeShower.strip(b)
         for i = n - 1, 0, -1 do
             local it = nil
             pcall(function() it = worn:getItemByIndex(i) end)
-            if it ~= nil then
+            if it ~= nil and not (BridgeInventory ~= nil
+                    and type(BridgeInventory.isBodyAppearance) == "function"
+                    and BridgeInventory.isBodyAppearance(it)) then
                 wornCount = wornCount + 1
                 pcall(function() b:removeWornItem(it) end)
                 local here = false

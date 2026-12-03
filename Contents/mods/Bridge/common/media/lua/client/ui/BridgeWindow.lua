@@ -386,6 +386,32 @@ function BridgeWindowInfo:createChildren()
     self.exerBtn:instantiate()
     self.exerBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self:addChild(self.exerBtn)
+
+    self.renameBtn = ISButton:new(0, 0, 0, BTN_H, tr("Rename"), self, BridgeWindowInfo.onRename)
+    self.renameBtn:initialise()
+    self.renameBtn:instantiate()
+    self.renameBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.renameBtn)
+
+    self.femaleBtn = ISButton:new(0, 0, 0, BTN_H, tr("GenderFemale"), self, BridgeWindowInfo.onGenderFemale)
+    self.femaleBtn:initialise()
+    self.femaleBtn:instantiate()
+    self.femaleBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.femaleBtn)
+
+    self.maleBtn = ISButton:new(0, 0, 0, BTN_H, tr("GenderMale"), self, BridgeWindowInfo.onGenderMale)
+    self.maleBtn:initialise()
+    self.maleBtn:instantiate()
+    self.maleBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.maleBtn)
+
+    local newsLabel = tr("NewsButton")
+    local nbw = getTextManager():MeasureStringX(FONT_BODY, newsLabel) + PAD * 2
+    self.newsBtn = ISButton:new(PAD, 0, nbw, BTN_H, newsLabel, self, BridgeWindowInfo.onNews)
+    self.newsBtn:initialise()
+    self.newsBtn:instantiate()
+    self.newsBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.newsBtn)
     self.lookItemsSrc = false
     self.lookItemsKey = nil
 end
@@ -412,6 +438,11 @@ function BridgeWindowInfo:prerender()
     ISPanel.prerender(self)
     if Bridge == nil or Bridge.store == nil then return end
     self:refreshAvatar()
+    local gender = BridgeData.genderOf(Bridge.store)
+    local active = { r = 0.25, g = 0.45, b = 0.75, a = 0.55 }
+    local idle = { r = 0.12, g = 0.12, b = 0.12, a = 0.35 }
+    if self.femaleBtn ~= nil then self.femaleBtn.backgroundColor = gender == "female" and active or idle end
+    if self.maleBtn ~= nil then self.maleBtn.backgroundColor = gender == "male" and active or idle end
     self:drawRectBorder(self.avatarX - 2, self.avatarY - 2, AVATAR_W + 4, AVATAR_H + 4, 1, 0.3, 0.3, 0.3)
     self:drawTextureScaled(self.avatarBack, self.avatarX, self.avatarY, AVATAR_W, AVATAR_H, 1, 0.4, 0.4, 0.4)
 end
@@ -533,17 +564,17 @@ function BridgeWindowInfo:drawEnds(x, y, w, label, value, lr, lg, lb, vr, vg, vb
 end
 
 
-function BridgeWindowInfo:drawKills()
-    local y = self.avatarY + AVATAR_H + AVATAR_BORDER + 4
-    self:drawEnds(self.avatarX, y, AVATAR_W, tr("Kills"), tostring(Bridge.store.kills or 0), 1, 1, 1, 0.6, 0.6, 0.6)
-end
-
-
 function BridgeWindowInfo:render()
     if Bridge == nil or Bridge.store == nil then return end
     local x, y = self.textX, PAD
     local colW = self.width - x - PAD
-    self:drawText(fitText(FONT_HEAD, name(), colW), x, y, 1, 1, 1, 1, FONT_HEAD)
+    local renameW = textW(FONT_BODY, tr("Rename")) + PAD * 2
+    self:drawText(fitText(FONT_HEAD, name(), math.max(8, colW - renameW - PAD)), x, y, 1, 1, 1, 1, FONT_HEAD)
+    if self.renameBtn ~= nil then
+        self.renameBtn:setX(x + colW - renameW)
+        self.renameBtn:setY(y)
+        self.renameBtn:setWidth(renameW)
+    end
     y = y + FONT_M + 2
     self:drawRect(x, y, colW, 1, 1, 0.4, 0.4, 0.4)
     y = y + GROUP
@@ -555,14 +586,9 @@ function BridgeWindowInfo:render()
     y = y + self:drawRelBars(x, y, colW) + PAD
 
     local present = BridgeMenu.isPresent()
-
-
     local inCar = BridgeCar ~= nil and BridgeCar.inCarForMenu()
-    self.callBtn:setTitle((present or inCar) and tr("Goodbye") or tr("Call", name()))
-    self.callBtn:setEnable(not inCar)
-    self.callBtn:setY(y)
-    y = y + BTN_H + GROUP
 
+    local editW = textW(FONT_BODY, tr("Edit")) + PAD * 2
     local shown = self.shownLook
     if self.avatarKey ~= self.shownAvatarKey or shown == nil or (Bridge.time or 0) >= (self.shownAt or 0) then
         shown = tr("LookDefault")
@@ -574,15 +600,44 @@ function BridgeWindowInfo:render()
         self.shownAvatarKey = self.avatarKey
         self.shownAt = (Bridge.time or 0) + LOOKS_TICKS
     end
-    self:drawEnds(x, y, colW, tr("WindowAppearance"), shown, 1, 1, 1, 0.6, 0.6, 0.6)
-    y = y + FONT_S + PAD
+    local cardH = BOX + BTN_H + 2 + FONT_S + BOX
+    self:drawRect(x, y, colW, cardH, 0.4, 0.07, 0.07, 0.07)
+    self:drawRectBorder(x, y, colW, cardH, 0.55, 0.32, 0.32, 0.32)
+    local cardX = x + BOX
+    local cardW = colW - BOX * 2
+    self:drawText(fitText(FONT_BODY, shown, math.max(8, cardW - editW - PAD)), cardX, y + BOX + math.floor((BTN_H - FONT_S) / 2), 1, 1, 1, 1, FONT_BODY)
     local appear = self.appearBtn
     if type(appear) == "table" or type(appear) == "userdata" then
-        if appear.setX ~= nil then appear:setX(x) end
-        if appear.setWidth ~= nil then appear:setWidth(colW) end
-        if appear.setY ~= nil then appear:setY(y) end
+        if appear.setX ~= nil then appear:setX(x + colW - BOX - editW) end
+        if appear.setWidth ~= nil then appear:setWidth(editW) end
+        if appear.setY ~= nil then appear:setY(y + BOX) end
+        if appear.setEnable ~= nil then appear:setEnable(not inCar) end
+        if appear.setTitle ~= nil then appear:setTitle(tr("Edit")) end
     end
-    y = y + BTN_H + GROUP
+    self:drawText(fitText(FONT_BODY, tr("AppearanceCardHint"), cardW), cardX, y + BOX + BTN_H + 2, 0.6, 0.6, 0.6, 1, FONT_BODY)
+    y = y + cardH + PAD
+
+    local genderLabelW = textW(FONT_BODY, tr("Gender")) + PAD * 2
+    self:drawText(fitText(FONT_BODY, tr("Gender"), genderLabelW), x, y + math.floor((BTN_H - FONT_S) / 2), 1, 1, 1, 1, FONT_BODY)
+    local chipW = math.max(40, math.floor((colW - genderLabelW - PAD) / 2))
+    if self.femaleBtn ~= nil then
+        self.femaleBtn:setX(x + genderLabelW)
+        self.femaleBtn:setY(y)
+        self.femaleBtn:setWidth(chipW)
+    end
+    if self.maleBtn ~= nil then
+        self.maleBtn:setX(x + genderLabelW + chipW + PAD)
+        self.maleBtn:setY(y)
+        self.maleBtn:setWidth(chipW)
+    end
+    y = y + BTN_H + 2
+    if Bridge.genderNoticeText ~= nil and (Bridge.time or 0) < (Bridge.genderNoticeUntil or 0) then
+        self:drawText(fitText(FONT_BODY, Bridge.genderNoticeText, colW), x, y, 1, 0.9, 0.45, 1, FONT_BODY)
+    end
+    y = y + FONT_S + 2
+    self:drawRect(x, y, colW, 1, 1, 0.4, 0.4, 0.4)
+    y = y + GROUP
+
     local count, tier, pct = 0, "", 0
     if BridgeExercise ~= nil then
         pcall(function() count = BridgeExercise.count(Bridge.store) end)
@@ -592,20 +647,24 @@ function BridgeWindowInfo:render()
     local unit = tr("ExXpWord")
     if unit == nil or unit == "" or unit == "ExXpWord" or unit == "IGUI_NotAlone_ExXpWord" then unit = "XP" end
     local trained = tostring(tier or "") .. " (" .. string.format("+%d%% %s", pct, unit) .. ")"
-    local blockH = BOX + FONT_S + ROW + FONT_S + ROW + BTN_H + BOX
-    self:drawRect(x, y, colW, blockH, 0.4, 0.07, 0.07, 0.07)
-    self:drawRectBorder(x, y, colW, blockH, 0.55, 0.32, 0.32, 0.32)
-    local ix, iw = x + BOX, colW - BOX * 2
-    local lineY = y + BOX
-    self:drawEnds(ix, lineY, iw, tr("ExTrainingLevel"), trained, 1, 1, 1, 0.6, 0.6, 0.6)
-    lineY = lineY + FONT_S + ROW
-    self:drawEnds(ix, lineY, iw, tr("ExWorkouts"), tostring(count), 1, 1, 1, 0.6, 0.6, 0.6)
-    lineY = lineY + FONT_S + ROW
+    self:drawEnds(x, y, colW, tr("Kills"), tostring(Bridge.store.kills or 0), 1, 1, 1, 0.6, 0.6, 0.6)
+    y = y + FONT_S + ROW
+    self:drawEnds(x, y, colW, tr("ExTrainingLevel"), trained, 1, 1, 1, 0.6, 0.6, 0.6)
+    y = y + FONT_S + ROW
+    self:drawEnds(x, y, colW, tr("ExWorkouts"), tostring(count), 1, 1, 1, 0.6, 0.6, 0.6)
+    y = y + FONT_S + ROW + PAD
+
+    local half = math.max(40, math.floor((colW - PAD) / 2))
+    self.callBtn:setTitle((present or inCar) and tr("Goodbye") or tr("Call", name()))
+    self.callBtn:setEnable(not inCar)
+    self.callBtn:setX(x)
+    self.callBtn:setWidth(half)
+    self.callBtn:setY(y)
     local btn = self.exerBtn
     if (type(btn) == "table" or type(btn) == "userdata") and btn.setY ~= nil then
-        if btn.setX ~= nil then btn:setX(ix) end
-        if btn.setWidth ~= nil then btn:setWidth(iw) end
-        btn:setY(lineY)
+        if btn.setX ~= nil then btn:setX(x + half + PAD) end
+        if btn.setWidth ~= nil then btn:setWidth(half) end
+        btn:setY(y)
         btn:setTitle(tr("Exercise"))
         if self.blockAt == nil or (Bridge.time or 0) >= self.blockAt then
             local reason = nil
@@ -633,7 +692,11 @@ function BridgeWindowInfo:render()
             btn.tooltip = nil
         end
     end
-    self:drawKills()
+    if self.newsBtn ~= nil then
+        self.newsBtn:setX(self.avatarX)
+        self.newsBtn:setY(self.avatarY + AVATAR_H + AVATAR_BORDER + PAD)
+        self.newsBtn:setWidth(textW(FONT_BODY, tr("NewsButton")) + PAD * 2)
+    end
 end
 
 function BridgeWindowInfo:onExercise()
@@ -699,7 +762,29 @@ function BridgeWindow.beardStyles()
 end
 
 function BridgeWindowInfo:onAppearance()
+    if BridgeCar ~= nil and BridgeCar.inCarForMenu() then return end
     if BridgeAppearance ~= nil then BridgeAppearance.open("body") end
+end
+
+function BridgeWindowInfo:onGenderPick(g)
+    if g == nil or Bridge == nil or type(Bridge.setGender) ~= "function" then return end
+    Bridge.setGender(g)
+end
+
+function BridgeWindowInfo:onGenderFemale()
+    self:onGenderPick("female")
+end
+
+function BridgeWindowInfo:onGenderMale()
+    self:onGenderPick("male")
+end
+
+function BridgeWindowInfo:onRename()
+    BridgeMenu.onRename(0)
+end
+
+function BridgeWindowInfo:onNews()
+    if BridgeNews ~= nil and type(BridgeNews.open) == "function" then pcall(BridgeNews.open) end
 end
 
 function BridgeWindowInfo:new(x, y, width, height)
@@ -716,29 +801,89 @@ BridgeWindowSettings = ISPanel:derive("BridgeWindowSettings")
 
 
 BridgeWindow.TICKS = {
-    { key = "autoHeal", label = "OptAutoHeal", tip = "OptAutoHealTip" },
-
-    { key = "redKit", label = "OptRedKit", tip = "OptRedKitTip" },
-    { key = "gifts", label = "OptGifts", tip = "OptGiftsTip" },
-    { key = "romance", label = "OptRomance", tip = "OptRomanceTip" },
-    { key = "mood", label = "OptMood", tip = "OptMoodTip" },
-    { key = "xpPopups", label = "OptXpPopups", tip = "OptXpPopupsTip" },
-    { key = "relPopups", label = "OptRelPopups", tip = "OptRelPopupsTip" },
-    { key = "fatigueBar", label = "OptFatigueBar", tip = "OptFatigueBarTip" },
-    { key = "sitWithRed", label = "OptSitWithRed", tip = "OptSitWithRedTip" },
-    { key = "exerciseWithMe", label = "OptExerciseWithMe", tip = "OptExerciseWithMeTip" },
+    { key = "autoHeal", label = "OptAutoHeal", tip = "OptAutoHealTip", section = "SettingsCare" },
+    { key = "redKit", label = "OptRedKit", tip = "OptRedKitTip", section = "SettingsCare" },
+    { key = "mood", label = "OptMood", tip = "OptMoodTip", section = "SettingsCare" },
+    { key = "gifts", label = "OptGifts", tip = "OptGiftsTip", section = "SettingsSocial" },
+    { key = "romance", label = "OptRomance", tip = "OptRomanceTip", section = "SettingsSocial" },
+    { key = "sitWithRed", label = "OptSitWithRed", tip = "OptSitWithRedTip", section = "SettingsSocial" },
+    { key = "exerciseWithMe", label = "OptExerciseWithMe", tip = "OptExerciseWithMeTip", section = "SettingsSocial" },
+    { key = "xpPopups", label = "OptXpPopups", tip = "OptXpPopupsTip", section = "SettingsFeedback" },
+    { key = "relPopups", label = "OptRelPopups", tip = "OptRelPopupsTip", section = "SettingsFeedback" },
+    { key = "fatigueBar", label = "OptFatigueBar", tip = "OptFatigueBarTip", section = "SettingsFeedback" },
 }
 
 function BridgeWindowSettings:createChildren()
     ISPanel.createChildren(self)
     self.hintLines, self.hintH = BridgeWindow.hintLines(self.width, "SettingsHint", name())
-    self.scaleRowY = PAD
-    self.scaleLabelY = PAD + math.floor((BTN_H - FONT_S) / 2)
-    local scaleLabelW = textW(FONT_BODY, tr("OptUIScale")) + PAD * 2
-    local scaleX = PAD + scaleLabelW
-    local scaleW = self.width - PAD - scaleX
-    if scaleW < BTN_H * 3 then scaleW = BTN_H * 3 end
-    self.scaleCombo = ISComboBox:new(scaleX, PAD, scaleW, BTN_H, self, BridgeWindowSettings.onUIScale)
+    self.hintY = PAD
+    local top = self.hintY + self.hintH + PAD
+    local gap = PAD
+    local colW = math.floor((self.width - PAD * 2 - gap) / 2)
+    if colW < 80 then colW = 80 end
+    local leftX = PAD
+    local rightX = PAD + colW + gap
+    local headerH = FONT_S + ROW
+    local rowH = BTN_H + 2
+    local cardPad = BOX
+    self.cards = {}
+    self.tickByKey = {}
+    self.ticks = {}
+
+    local function addCard(x, y, w, key, count)
+        local h = cardPad + headerH + count * rowH + cardPad
+        self.cards[#self.cards + 1] = { x = x, y = y, w = w, h = h, key = key }
+        return y + cardPad + headerH
+    end
+
+    local function addTick(x, y, w, entry)
+        local t = ISTickBox:new(x, y, w, BTN_H, "", self, BridgeWindowSettings.onTick, entry.key)
+        t:initialise()
+        t:instantiate()
+        t:addOption(tr(entry.label))
+        t.tooltip = tr(entry.tip)
+        self:addChild(t)
+        self.ticks[#self.ticks + 1] = t
+        self.tickByKey[entry.key] = t
+        return t
+    end
+
+    local byKey = {}
+    for _, entry in ipairs(BridgeWindow.TICKS) do byKey[entry.key] = entry end
+
+    local careY = top
+    local careRow = addCard(leftX, careY, colW, "SettingsCare", 3)
+    local careKeys = { "autoHeal", "redKit", "mood" }
+    for i, key in ipairs(careKeys) do
+        local entry = byKey[key]
+        if entry ~= nil then addTick(leftX + cardPad, careRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
+    end
+
+    local socialY = careY + (cardPad + headerH + 3 * rowH + cardPad) + gap
+    local socialRow = addCard(leftX, socialY, colW, "SettingsSocial", 4)
+    local socialKeys = { "gifts", "romance", "sitWithRed", "exerciseWithMe" }
+    for i, key in ipairs(socialKeys) do
+        local entry = byKey[key]
+        if entry ~= nil then addTick(leftX + cardPad, socialRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
+    end
+
+    local feedbackY = top
+    local feedbackRow = addCard(rightX, feedbackY, colW, "SettingsFeedback", 3)
+    local feedbackKeys = { "xpPopups", "relPopups", "fatigueBar" }
+    for i, key in ipairs(feedbackKeys) do
+        local entry = byKey[key]
+        if entry ~= nil then addTick(rightX + cardPad, feedbackRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
+    end
+
+    local interfaceY = feedbackY + (cardPad + headerH + 3 * rowH + cardPad) + gap
+    local interfaceRow = addCard(rightX, interfaceY, colW, "SettingsInterface", 2)
+    local labelW = math.max(textW(FONT_BODY, tr("OptUIScale")), textW(FONT_BODY, tr("OptAimSense"))) + PAD
+    local comboX = rightX + cardPad + labelW
+    local comboW = colW - cardPad * 2 - labelW
+    if comboW < 40 then comboW = 40 end
+    self.scaleLabelX = rightX + cardPad
+    self.scaleLabelY = interfaceRow + math.floor((BTN_H - FONT_S) / 2)
+    self.scaleCombo = ISComboBox:new(comboX, interfaceRow, comboW, BTN_H, self, BridgeWindowSettings.onUIScale)
     self.scaleCombo:initialise()
     self.scaleCombo:addOptionWithData(tr("OptUIScaleAuto"), 0)
     self.scaleCombo:addOptionWithData("100%", 1.0)
@@ -747,58 +892,14 @@ function BridgeWindowSettings:createChildren()
     self.scaleCombo:addOptionWithData("175%", 1.75)
     self.scaleCombo:addOptionWithData("200%", 2.0)
     self:addChild(self.scaleCombo)
-    self.hintY = PAD + BTN_H + PAD
-    local y = self.hintY + self.hintH
-    self.ticks = {}
-    for i, entry in ipairs(BridgeWindow.TICKS) do
-        local tick = ISTickBox:new(PAD, y, self.width - PAD * 2, BTN_H, "", self, BridgeWindowSettings.onTick, entry.key)
-        tick:initialise()
-        tick:instantiate()
-        tick:addOption(tr(entry.label))
-        tick.tooltip = tr(entry.tip)
-        self:addChild(tick)
-        self.ticks[i] = tick
-        y = y + math.max(BTN_H, tick:getHeight()) + PAD
-    end
-    y = y + PAD
-    self.aimLabelY = y + math.floor((BTN_H - FONT_S) / 2)
-    local aimLabelW = textW(FONT_BODY, tr("OptAimSense")) + PAD * 2
-    local aimX = PAD + aimLabelW
-    local aimW = self.width - PAD - aimX
-    if aimW < BTN_H * 3 then aimW = BTN_H * 3 end
-    self.aimCombo = ISComboBox:new(aimX, y, aimW, BTN_H, self, BridgeWindowSettings.onAimSense)
+    self.aimLabelX = rightX + cardPad
+    self.aimLabelY = interfaceRow + rowH + math.floor((BTN_H - FONT_S) / 2)
+    self.aimCombo = ISComboBox:new(comboX, interfaceRow + rowH, comboW, BTN_H, self, BridgeWindowSettings.onAimSense)
     self.aimCombo:initialise()
     for _, lvl in ipairs(BridgeData.AIM_LEVELS) do
         self.aimCombo:addOptionWithData(tr(lvl.label), lvl.value, tr(lvl.tip))
     end
     self:addChild(self.aimCombo)
-    y = y + BTN_H + PAD
-    local frame = BridgeWindow.settingsFrame(self.width)
-    self.frameX, self.frameY, self.frameW, self.frameH = frame.x, y, frame.w, frame.h
-    self.colW = frame.col
-    self.nameLabelX, self.nameLabelY = frame.left, y + frame.labelDy
-    self.genderLabelX, self.genderLabelY = frame.right, y + frame.labelDy
-    local ctrlY = y + frame.ctrlDy
-    self.renameBtn = ISButton:new(frame.left, ctrlY, frame.col, BTN_H, tr("Rename"), self, BridgeWindowSettings.onRename)
-    self.renameBtn:initialise()
-    self.renameBtn:instantiate()
-    self.renameBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.renameBtn)
-
-    self.genderCombo = ISComboBox:new(frame.right, ctrlY, frame.col, BTN_H, self, BridgeWindowSettings.onGender)
-    self.genderCombo:initialise()
-    self.genderCombo:addOptionWithData(tr("GenderFemale"), "female")
-    self.genderCombo:addOptionWithData(tr("GenderMale"), "male")
-    self:addChild(self.genderCombo)
-
-    self.newsY = y + frame.h + PAD
-    local newsLabel = tr("NewsButton")
-    local nbw = getTextManager():MeasureStringX(FONT_BODY, newsLabel) + PAD * 2
-    self.newsBtn = ISButton:new(PAD, self.newsY, nbw, BTN_H, newsLabel, self, BridgeWindowSettings.onNews)
-    self.newsBtn:initialise()
-    self.newsBtn:instantiate()
-    self.newsBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.newsBtn)
 end
 
 function BridgeWindowSettings:prerender()
@@ -809,13 +910,12 @@ function BridgeWindowSettings:prerender()
         local req = BridgeUIScale.requested()
         if req ~= nil and self.scaleCombo:getSelectedData() ~= req then self.scaleCombo:selectData(req) end
     end
-    for i, entry in ipairs(BridgeWindow.TICKS) do
-        local want = BridgeData.optionOf(Bridge.store, entry.key)
-        if self.ticks[i]:isSelected(1) ~= want then self.ticks[i]:setSelected(1, want) end
-    end
-    if self.genderCombo ~= nil then
-        local g = BridgeData.genderOf(Bridge.store)
-        if self.genderCombo:getSelectedData() ~= g then self.genderCombo:selectData(g) end
+    for _, entry in ipairs(BridgeWindow.TICKS) do
+        local tick = self.tickByKey[entry.key]
+        if tick ~= nil then
+            local want = BridgeData.optionOf(Bridge.store, entry.key)
+            if tick:isSelected(1) ~= want then tick:setSelected(1, want) end
+        end
     end
     if self.aimCombo ~= nil then
         local s = BridgeData.aimSense(Bridge.store)
@@ -825,61 +925,40 @@ function BridgeWindowSettings:prerender()
     local g = BridgeData.genderOf(Bridge.store)
     if self.lastGender ~= g then
         self.lastGender = g
-        for i, entry in ipairs(BridgeWindow.TICKS) do
-            local tick = self.ticks[i]
-            local text = tr(entry.label)
-            if type(tick.options) == "table" then tick.options[1] = text end
-            if type(tick.optionsIndex) == "table" then tick.optionsIndex[1] = text end
-            tick.tooltip = tr(entry.tip)
+        for _, entry in ipairs(BridgeWindow.TICKS) do
+            local tick = self.tickByKey[entry.key]
+            if tick ~= nil then
+                local text = tr(entry.label)
+                if type(tick.options) == "table" then tick.options[1] = text end
+                if type(tick.optionsIndex) == "table" then tick.optionsIndex[1] = text end
+                tick.tooltip = tr(entry.tip)
+            end
         end
     end
 end
 
 function BridgeWindowSettings:render()
     if Bridge == nil or Bridge.store == nil then return end
-    if self.scaleCombo ~= nil then
-        self:drawText(fitText(FONT_BODY, tr("OptUIScale"), self.width - PAD * 2), PAD, self.scaleLabelY, 1, 1, 1, 1, FONT_BODY)
-    end
     local hy = self.hintY or PAD
     for _, line in ipairs(self.hintLines or {}) do
         self:drawText(line, PAD, hy, 0.75, 0.75, 0.75, 1, FONT_BODY)
         hy = hy + getTextManager():getFontHeight(FONT_BODY) + 2
     end
-    if self.frameY == nil then return end
-    self:drawRect(self.frameX, self.frameY, self.frameW, self.frameH, 0.4, 0.07, 0.07, 0.07)
-    self:drawRectBorder(self.frameX, self.frameY, self.frameW, self.frameH, 0.55, 0.32, 0.32, 0.32)
-    local col = self.colW or 0
-    self:drawText(fitText(FONT_BODY, tr("WindowName") .. " " .. name(), col), self.nameLabelX, self.nameLabelY, 1, 1, 1, 1, FONT_BODY)
-    self:drawText(fitText(FONT_BODY, tr("Gender"), col), self.genderLabelX, self.genderLabelY, 1, 1, 1, 1, FONT_BODY)
-    if self.aimLabelY ~= nil then
-        self:drawText(fitText(FONT_BODY, tr("OptAimSense"), self.width - PAD * 2), PAD, self.aimLabelY, 1, 1, 1, 1, FONT_BODY)
+    for _, c in ipairs(self.cards or {}) do
+        self:drawRect(c.x, c.y, c.w, c.h, 0.4, 0.07, 0.07, 0.07)
+        self:drawRectBorder(c.x, c.y, c.w, c.h, 0.55, 0.32, 0.32, 0.32)
+        self:drawText(fitText(FONT_BODY, tr(c.key), c.w - BOX * 2), c.x + BOX, c.y + BOX, 0.6, 0.6, 0.6, 1, FONT_BODY)
     end
-    if Bridge.genderNoticeText ~= nil and (Bridge.time or 0) < (Bridge.genderNoticeUntil or 0) then
-        local x = PAD
-        local w = self.width - PAD * 2
-        if self.newsBtn ~= nil then
-            x = self.newsBtn:getX() + self.newsBtn:getWidth() + PAD
-            w = self.width - x - PAD
-        end
-        if w > 20 then
-            self:drawText(fitText(FONT_BODY, Bridge.genderNoticeText, w), x,
-                self.newsY + math.floor((BTN_H - FONT_S) / 2), 1, 0.9, 0.45, 1, FONT_BODY)
-        end
+    if self.scaleCombo ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptUIScale"), self.scaleCombo:getX() - self.scaleLabelX - PAD), self.scaleLabelX, self.scaleLabelY, 1, 1, 1, 1, FONT_BODY)
+    end
+    if self.aimCombo ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptAimSense"), self.aimCombo:getX() - self.aimLabelX - PAD), self.aimLabelX, self.aimLabelY, 1, 1, 1, 1, FONT_BODY)
     end
 end
 
 function BridgeWindowSettings:onTick(index, selected, key)
     Bridge.setOption(key, selected == true)
-end
-
-function BridgeWindowSettings:onGender(combo)
-    if combo == nil then return end
-    local g = combo:getSelectedData()
-    if g == nil or Bridge == nil or type(Bridge.setGender) ~= "function" then return end
-    local res = Bridge.setGender(g)
-    if res ~= "gender=" .. tostring(g) and Bridge.store ~= nil then
-        combo:selectData(BridgeData.genderOf(Bridge.store))
-    end
 end
 
 function BridgeWindowSettings:onAimSense(combo)
@@ -896,15 +975,130 @@ function BridgeWindowSettings:onUIScale(combo)
     BridgeWindow.scalePending = true
 end
 
-function BridgeWindowSettings:onRename()
-    BridgeMenu.onRename(0)
-end
-
-function BridgeWindowSettings:onNews()
-    if BridgeNews ~= nil and type(BridgeNews.open) == "function" then pcall(BridgeNews.open) end
-end
-
 function BridgeWindowSettings:new(x, y, width, height)
+    local o = ISPanel:new(x, y, width, height)
+    setmetatable(o, self)
+    self.__index = self
+    o:noBackground()
+    return o
+end
+
+
+BridgeInfoSettingsTab = ISPanel:derive("BridgeInfoSettingsTab")
+
+function BridgeInfoSettingsTab.switchHeight()
+    return PAD + FONT_S + 6
+end
+
+function BridgeInfoSettingsTab.heightFor(width)
+    local switchH = BridgeInfoSettingsTab.switchHeight()
+    local mode = BridgeWindow ~= nil and BridgeWindow.infoMode or "info"
+    local pageH = nil
+    if mode == "settings" then
+        pageH = BridgeWindow.settingsHeight(width)
+    else
+        pageH = BridgeWindow.infoHeight()
+    end
+    if type(pageH) ~= "number" or pageH <= 0 then pageH = BridgeWindow.HEIGHT or 340 end
+    return switchH + pageH
+end
+
+function BridgeInfoSettingsTab:createChildren()
+    ISPanel.createChildren(self)
+    local h = FONT_S + 6
+    self.btnH = h
+    local half = math.max(40, math.floor((self.width - PAD * 3) / 2))
+    self.infoBtn = ISButton:new(PAD, PAD, half, h, tr("WindowInfo"), self, BridgeInfoSettingsTab.onModeInfo)
+    self.infoBtn:initialise()
+    self.infoBtn:instantiate()
+    self.infoBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.infoBtn)
+    self.settingsBtn = ISButton:new(PAD + half + PAD, PAD, half, h, tr("WindowSettings"), self, BridgeInfoSettingsTab.onModeSettings)
+    self.settingsBtn:initialise()
+    self.settingsBtn:instantiate()
+    self.settingsBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self:addChild(self.settingsBtn)
+
+    local switchH = BridgeInfoSettingsTab.switchHeight()
+    self.infoPage = BridgeWindowInfo:new(0, switchH, self.width, BridgeWindow.infoHeight())
+    self.infoPage:initialise()
+    self:addChild(self.infoPage)
+    self.mode = (BridgeWindow ~= nil and BridgeWindow.infoMode) or "info"
+    self:applyMode()
+end
+
+function BridgeInfoSettingsTab:ensureSettingsPage()
+    if self.settingsPage ~= nil or BridgeWindowSettings == nil then return end
+    local switchH = BridgeInfoSettingsTab.switchHeight()
+    self.settingsPage = BridgeWindowSettings:new(0, switchH, self.width, BridgeWindow.settingsHeight(self.width))
+    self.settingsPage:initialise()
+    self:addChild(self.settingsPage)
+end
+
+function BridgeInfoSettingsTab:applyMode()
+    if self.mode == "settings" then self:ensureSettingsPage() end
+    local settings = self.mode == "settings"
+    if self.infoPage ~= nil then self.infoPage:setVisible(not settings) end
+    if self.settingsPage ~= nil then self.settingsPage:setVisible(settings) end
+    local active = { r = 0.25, g = 0.45, b = 0.75, a = 0.55 }
+    local idle = { r = 0.12, g = 0.12, b = 0.12, a = 0.35 }
+    if self.infoBtn ~= nil then self.infoBtn.backgroundColor = settings and idle or active end
+    if self.settingsBtn ~= nil then self.settingsBtn.backgroundColor = settings and active or idle end
+    local switchH = BridgeInfoSettingsTab.switchHeight()
+    if self.infoPage ~= nil then
+        self.infoPage:setX(0)
+        self.infoPage:setY(switchH)
+        self.infoPage:setWidth(self.width)
+    end
+    if self.settingsPage ~= nil then
+        self.settingsPage:setX(0)
+        self.settingsPage:setY(switchH)
+        self.settingsPage:setWidth(self.width)
+    end
+end
+
+function BridgeInfoSettingsTab:setMode(mode)
+    if mode ~= "info" and mode ~= "settings" then return end
+    self.mode = mode
+    if mode == "settings" then self:ensureSettingsPage() end
+    if BridgeWindow ~= nil then BridgeWindow.infoMode = mode end
+    self:applyMode()
+    if BridgeWindow ~= nil and type(BridgeWindow.contentHeight) == "function" then
+        self:applyHeight(BridgeWindow.contentHeight("infosettings", self.width))
+    end
+end
+
+function BridgeInfoSettingsTab:applyHeight(h)
+    self:setHeight(h)
+    local switchH = BridgeInfoSettingsTab.switchHeight()
+    local pageH = math.max(0, h - switchH)
+    if self.infoPage ~= nil then
+        if type(self.infoPage.applyHeight) == "function" then
+            self.infoPage:applyHeight(pageH)
+        else
+            self.infoPage:setHeight(pageH)
+        end
+        self.infoPage:setY(switchH)
+    end
+    if self.settingsPage ~= nil then
+        if type(self.settingsPage.applyHeight) == "function" then
+            self.settingsPage:applyHeight(pageH)
+        else
+            self.settingsPage:setHeight(pageH)
+        end
+        self.settingsPage:setY(switchH)
+    end
+end
+
+function BridgeInfoSettingsTab:onModeInfo()
+    self:setMode("info")
+end
+
+function BridgeInfoSettingsTab:onModeSettings()
+    self:setMode("settings")
+end
+
+function BridgeInfoSettingsTab:new(x, y, width, height)
     local o = ISPanel:new(x, y, width, height)
     setmetatable(o, self)
     self.__index = self
@@ -1823,8 +2017,8 @@ function BridgeWindowMain:buildPages()
         view:initialise()
         return view
     end
-    self.info = page("info", function(x, y, w, h) return BridgeWindowInfo:new(x, y, w, h) end)
-    self.panel:addView(tr("WindowInfo"), self.info)
+    self.infosettings = page("infosettings", function(x, y, w, h) return BridgeInfoSettingsTab:new(x, y, w, h) end)
+    self.panel:addView(tr("WindowInfoSettings"), self.infosettings)
     self.skills = nil
     if BridgeWindow.STATSMENU_ENABLE == 1 then
         self.skills = page("skills", function(x, y, w, h) return BridgeWindowSkills:new(x, y, w, h) end)
@@ -1838,8 +2032,6 @@ function BridgeWindowMain:buildPages()
     self.panel:addView(tr("WindowLootStorage"), self.loot)
     self.order = page("order", function(x, y, w, h) return BridgeOrder:new(x, y, w, h) end)
     self.panel:addView(tr("WindowOrder"), self.order)
-    self.settings = page("settings", function(x, y, w, h) return BridgeWindowSettings:new(x, y, w, h) end)
-    self.panel:addView(tr("WindowSettings"), self.settings)
     self.report = nil
     if BridgeReport ~= nil and BridgeReportTab ~= nil then
         self.report = page("report", function(x, y, w, h) return BridgeReportTab:new(x, y, w, h) end)
@@ -1866,8 +2058,8 @@ function BridgeWindowMain:applyScaleRevision()
     end
     if self.panel ~= nil then self:removeChild(self.panel) end
     self.panel = nil
-    self.info, self.skills, self.homechores, self.loot, self.order, self.settings, self.report =
-        nil, nil, nil, nil, nil, nil, nil
+    self.infosettings, self.skills, self.homechores, self.loot, self.order, self.report =
+        nil, nil, nil, nil, nil, nil
     self.contentBrand = nil
     self.baseWidth = BridgeWindow.neededSize()
     self:setWidth(self.baseWidth)
@@ -1891,8 +2083,7 @@ function BridgeWindowMain:prerender()
 end
 
 function BridgeWindowMain:kindOf(view)
-    if view == self.info then return "info" end
-    if view == self.settings then return "settings" end
+    if view == self.infosettings then return "infosettings" end
     if view == self.skills then return "skills" end
     if view == self.homechores then return "homechores" end
     if view == self.order then return "order" end
@@ -1922,8 +2113,8 @@ function BridgeWindowMain:fitHeight()
         value = tostring(BridgeWindow.homeMode or "home")
     elseif kind == "order" then
         value = tostring(BridgeWindow.orderMode or "menu")
-    elseif kind == "info" then
-        value = tostring(BridgeWindow.relRows())
+    elseif kind == "infosettings" then
+        value = tostring(BridgeWindow.infoMode or "info") .. "|" .. tostring(BridgeWindow.relRows())
     end
     local brand = kind .. "|" .. tostring(self:getWidth()) .. "|" .. name() .. "|" .. tostring(FONT_S) .. "|" .. value
     if brand ~= self.contentBrand then
@@ -1983,45 +2174,42 @@ end
 
 function BridgeWindow.infoHeight()
     refreshFonts()
-    local text = PAD + FONT_M + 2 + GROUP
+    local cardH = BOX + BTN_H + 2 + FONT_S + BOX
+    local text = PAD
+        + FONT_M + 2 + GROUP
         + FONT_S + ROW
         + BridgeWindow.relBarsHeight() + PAD
-        + BTN_H + GROUP
-        + FONT_S + PAD + BTN_H + GROUP
-        + BOX + FONT_S + ROW + FONT_S + ROW + BTN_H + BOX
+        + cardH + PAD
+        + BTN_H + 2
+        + FONT_S + 2
+        + GROUP
+        + (FONT_S + ROW) * 3
         + PAD
-    local avatar = PAD + 1 + AVATAR_BORDER + AVATAR_H + AVATAR_BORDER + 4 + FONT_S + PAD
+        + BTN_H + PAD
+    local avatar = PAD + 1 + AVATAR_BORDER + AVATAR_H + AVATAR_BORDER + PAD + BTN_H + PAD
     return math.max(text, avatar)
-end
-
-function BridgeWindow.settingsFrame(width)
-    refreshFonts()
-    local x = PAD
-    local w = math.max(0, (width or 0) - PAD * 2)
-    local inner = math.max(0, w - BOX * 2)
-    local gap = PAD
-    local col = math.floor((inner - gap) / 2)
-    if col < 1 then col = 1 end
-    return {
-        x = x, w = w, h = BOX + FONT_S + ROW + BTN_H + BOX,
-        left = x + BOX, right = x + BOX + col + gap, col = col,
-        labelDy = BOX, ctrlDy = BOX + FONT_S + ROW,
-    }
 end
 
 function BridgeWindow.settingsHeight(width)
     refreshFonts()
-    local frameH = BOX + FONT_S + ROW + BTN_H + BOX
-    local aimH = BTN_H + PAD
     local _, hintH = BridgeWindow.hintLines(width, "SettingsHint", name())
-    return PAD + BTN_H + PAD + hintH + #BridgeWindow.TICKS * (BTN_H + PAD) + PAD + aimH + frameH + PAD + BTN_H + PAD
+    local headerH = FONT_S + ROW
+    local rowH = BTN_H + 2
+    local cardPad = BOX
+    local gap = PAD
+    local careH = cardPad + headerH + 3 * rowH + cardPad
+    local socialH = cardPad + headerH + 4 * rowH + cardPad
+    local feedbackH = cardPad + headerH + 3 * rowH + cardPad
+    local interfaceH = cardPad + headerH + 2 * rowH + cardPad
+    local leftH = careH + gap + socialH
+    local rightH = feedbackH + gap + interfaceH
+    return PAD + hintH + PAD + math.max(leftH, rightH) + PAD
 end
 
 function BridgeWindow.contentHeight(kind, width)
     refreshFonts()
     local h = nil
-    if kind == "info" then h = BridgeWindow.infoHeight()
-    elseif kind == "settings" then h = BridgeWindow.settingsHeight(width)
+    if kind == "infosettings" then h = BridgeInfoSettingsTab.heightFor(width)
     elseif kind == "skills" then h = BridgeWindow.skillsPageHeight(width)
     elseif kind == "homechores" and BridgeHomeChoresTab ~= nil then h = BridgeHomeChoresTab.heightFor(width)
     elseif kind == "order" and BridgeOrder ~= nil and BridgeOrder.heightFor ~= nil then h = BridgeOrder.heightFor(width)
@@ -2051,18 +2239,35 @@ function BridgeWindow.neededSize()
         textW(FONT_BODY, tr("ExWorkouts")) + PAD + textW(FONT_BODY, "1000"),
         textW(FONT_BODY, tr("Goodbye")) + PAD * 2,
         textW(FONT_BODY, tr("Call", name())) + PAD * 2,
-        textW(FONT_BODY, tr("WindowAppearance")) + PAD + textW(FONT_BODY, lookLabel),
-        textW(FONT_BODY, getText("IGUI_PlayerStats_Change")) + PAD * 2)
+        textW(FONT_BODY, tr("AppearanceCardHint")) + BOX * 2,
+        textW(FONT_BODY, lookLabel) + PAD + textW(FONT_BODY, tr("Edit")) + PAD * 2 + BOX * 2)
     local w = textX + colW + PAD
+    w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowInfoSettings")))
+    w = math.max(w, PAD * 4 + textW(FONT_BODY, tr("WindowInfo")) + textW(FONT_BODY, tr("WindowSettings")))
+    w = math.max(w, textX + textW(FONT_HEAD, name()) + PAD + textW(FONT_BODY, tr("Rename")) + PAD * 2)
+    w = math.max(w, textX + BOX * 2 + textW(FONT_BODY, tr("AppearanceCardHint")) + PAD)
+    w = math.max(w, textX + BOX * 2 + textW(FONT_BODY, lookLabel) + PAD + textW(FONT_BODY, tr("Edit")) + PAD * 2)
+    local chipMin = math.max(textW(FONT_BODY, tr("GenderFemale")), textW(FONT_BODY, tr("GenderMale"))) + PAD * 2
+    w = math.max(w, textX + textW(FONT_BODY, tr("Gender")) + PAD * 2 + chipMin * 2 + PAD)
+    w = math.max(w, textX + textW(FONT_BODY, tr("Kills")) + PAD + textW(FONT_BODY, "1000"))
+    w = math.max(w, textX + (textW(FONT_BODY, tr("Goodbye")) + PAD * 2) * 2 + PAD)
+    w = math.max(w, textX + (textW(FONT_BODY, tr("Exercise")) + PAD * 2) * 2 + PAD)
 
     local gap = UI_BORDER_SPACING or 10
     for _, entry in ipairs(BridgeWindow.TICKS) do
         w = math.max(w, PAD * 2 + BTN_H + gap + textW(FONT_BODY, tr(entry.label)) + PAD)
     end
+    local settingsLabelW = 0
+    for _, entry in ipairs(BridgeWindow.TICKS) do
+        settingsLabelW = math.max(settingsLabelW, textW(FONT_BODY, tr(entry.label)))
+    end
+    local settingsColW = settingsLabelW + 28
+    w = math.max(w, PAD * 2 + settingsColW * 2 + PAD + BOX * 4)
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("OptAimSense")) + PAD * 4 + textW(FONT_BODY, tr("AimSensNormal")))
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowName") .. " " .. name()))
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("OptUIScale")) + PAD * 2 + textW(FONT_BODY, "200%") + PAD * 4)
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowReport")))
+    w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("NewsButton")))
     if BridgeWindow.STATSMENU_ENABLE == 1 then
         w = math.max(w, BridgeWindow.skillsWidth())
     end

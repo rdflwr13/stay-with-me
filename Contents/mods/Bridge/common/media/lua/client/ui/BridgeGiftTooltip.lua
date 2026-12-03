@@ -151,6 +151,22 @@ local function hookStarlit()
             row:setLabel(tr("TooltipGift") .. ":", 1, 1, 0.8, 1)
             row:setValue(B.valueText(info), 0.6, 1, 0.6, 1)
         end)
+        pcall(function()
+            if BridgeSkills == nil then return end
+            local info = nil
+            if type(BridgeSkills.readInfo) == "function" then
+                pcall(function() info = BridgeSkills.readInfo(item) end)
+            elseif type(BridgeSkills.bookInfo) == "function" then
+                pcall(function() info = BridgeSkills.bookInfo(item) end)
+            end
+            if info == nil or info.book ~= true then return end
+            local pages = tonumber(info.pages) or 0
+            if pages <= 0 then return end
+            local read = tonumber(info.read) or 0
+            local row = layout:addItem()
+            row:setLabel(tr("TooltipReadPages") .. ":", 1, 1, 0.8, 1)
+            row:setValue(tostring(read) .. " / " .. tostring(pages), 0.6, 0.8, 1, 1)
+        end)
     end)
     B.starlitHooked = true
     log("starlit tooltip listener added")

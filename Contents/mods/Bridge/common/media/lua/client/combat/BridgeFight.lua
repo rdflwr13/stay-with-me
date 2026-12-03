@@ -2728,6 +2728,7 @@ function FOOT.fleeTick(body, red, mode, S, gunMode)
 end
 
 function BridgeFight.reset(body)
+    if body ~= nil and BridgeMove ~= nil then pcall(BridgeMove.releaseBump, body) end
     BridgeFight.target = nil
     BridgeFight.state = "idle"
     BridgeFight.hit = false
