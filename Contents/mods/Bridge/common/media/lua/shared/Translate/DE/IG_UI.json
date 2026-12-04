@@ -1720,6 +1720,7 @@
     "IGUI_NotAlone_ChoreSmoke": "Rauchen",
     "IGUI_NotAlone_ChoreRoam": "Durchs Haus streifen",
     "IGUI_NotAlone_WindowReport": "Fehlerbericht",
+    "IGUI_NotAlone_BugReportTooltip": "Erstellt einen Fehlerbericht mit Diagnosedaten und öffnet das Fehlerbericht-Fenster.",
     "IGUI_NotAlone_ReportStep1a": "1. Klicke auf „Bericht erstellen“ und lade anschließend die Berichtsdatei sowie console.txt",
     "IGUI_NotAlone_ReportStep1b": "auf pastebin.com hoch.",
     "IGUI_NotAlone_ReportStep2": "2. Veröffentliche die Pastebin-Links auf der Workshop-Seite von Stay With Me im Bereich „Bug Reports“.",

@@ -2,10 +2,27 @@ require "ISUI/ISPanel"
 require "ISUI/ISButton"
 
 local PAD = 10
+local GAP = 2
+local BTN_PAD = 6
+local BLOCK_PAD = 4
+local BASE_W = 520
+local BASE_H = 420
+local UI_SCALE = 1
 
 local FONT_BODY, FONT_HEAD, FONT_S, FONT_M = UIFont.Small, UIFont.Medium, 0, 0
 
 local function uiFonts()
+    local S = 1
+    if BridgeWindow ~= nil and type(BridgeWindow.uiScale) == "function" then
+        S = BridgeWindow.uiScale()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        S = BridgeUIScale.effectiveFor(BASE_W, BASE_H)
+    end
+    UI_SCALE = S
+    PAD = math.floor(10 * S + 0.5)
+    GAP = math.max(1, math.floor(2 * S + 0.5))
+    BTN_PAD = math.max(2, math.floor(6 * S + 0.5))
+    BLOCK_PAD = math.max(1, math.floor(4 * S + 0.5))
     FONT_BODY, FONT_HEAD = UIFont.Small, UIFont.Medium
     FONT_S = getTextManager():getFontHeight(FONT_BODY)
     FONT_M = getTextManager():getFontHeight(FONT_HEAD)
@@ -513,43 +530,46 @@ BridgeReportTab = ISPanel:derive("BridgeReportTab")
 function BridgeReportTab.heightFor(width)
     uiFonts()
     local fontS = FONT_S
-    local stepH = #BridgeReport.stepLines(width) * (fontS + 2) + 4
-    local noteH = #BridgeReport.logNoteLines(width) * (fontS + 2) + 4
-    local btnH = fontS + 6
+    local stepH = #BridgeReport.stepLines(width) * (fontS + GAP) + BLOCK_PAD
+    local noteH = #BridgeReport.logNoteLines(width) * (fontS + GAP) + BLOCK_PAD
+    local btnH = fontS + BTN_PAD
     local _, hintH = BridgeWindow.hintLines(width, "ReportHint", Bridge.companionName())
-    return PAD + hintH + stepH + PAD + btnH + PAD / 2 + btnH + PAD / 2 + btnH + PAD / 2 + noteH + PAD + 4 * (fontS + 2) + PAD
+    return PAD + hintH + stepH + PAD + btnH + PAD / 2 + btnH + PAD / 2 + btnH + PAD / 2 + noteH + PAD + 4 * (fontS + GAP) + PAD
 end
 
 function BridgeReportTab:createChildren()
     ISPanel.createChildren(self)
     uiFonts()
     local fontS = FONT_S
-    local btnH = fontS + 6
+    local btnH = fontS + BTN_PAD
     self.hintLines, self.hintH = BridgeWindow.hintLines(self.width, "ReportHint", Bridge.companionName())
     self.stepLines = BridgeReport.stepLines(self.width)
-    local stepH = #self.stepLines * (fontS + 2) + 4
+    local stepH = #self.stepLines * (fontS + GAP) + BLOCK_PAD
     local btnY = PAD + self.hintH + stepH + PAD
     self.btn = ISButton:new(PAD, btnY, self.width - PAD * 2, btnH, tr("ReportButton"), self, BridgeReportTab.onGenerate)
     self.btn:initialise()
     self.btn:instantiate()
+    self.btn:setFont(FONT_BODY)
     self.btn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self:addChild(self.btn)
     local pageY = btnY + btnH + PAD / 2
     self.pageBtn = ISButton:new(PAD, pageY, self.width - PAD * 2, btnH, tr("ReportOpenPage"), self, BridgeReportTab.onOpenPage)
     self.pageBtn:initialise()
     self.pageBtn:instantiate()
+    self.pageBtn:setFont(FONT_BODY)
     self.pageBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self:addChild(self.pageBtn)
     local logY = pageY + btnH + PAD / 2
     self.logBtn = ISButton:new(PAD, logY, self.width - PAD * 2, btnH, BridgeReportTab.logLabel(), self, BridgeReportTab.onToggleLog)
     self.logBtn:initialise()
     self.logBtn:instantiate()
+    self.logBtn:setFont(FONT_BODY)
     self.logBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self:addChild(self.logBtn)
     self.noteLines = BridgeReport.logNoteLines(self.width)
     self.noteY = logY + btnH + PAD / 2
     self.status = ""
-    self.statusY = self.noteY + #self.noteLines * (fontS + 2) + PAD
+    self.statusY = self.noteY + #self.noteLines * (fontS + GAP) + PAD
 end
 
 function BridgeReportTab.logLabel()
@@ -606,24 +626,24 @@ function BridgeReportTab:render()
     local y = PAD
     for _, line in ipairs(self.hintLines or {}) do
         self:drawText(line, PAD, y, 0.75, 0.75, 0.75, 1, FONT_BODY)
-        y = y + fontS + 2
+        y = y + fontS + GAP
     end
     y = PAD + (self.hintH or 0)
     for _, line in ipairs(self.stepLines or {}) do
         self:drawText(line, PAD, y, 0.85, 0.85, 0.85, 1, FONT_BODY)
-        y = y + fontS + 2
+        y = y + fontS + GAP
     end
     y = self.noteY or y
     for _, line in ipairs(self.noteLines or {}) do
         self:drawText(line, PAD, y, 0.8, 0.8, 0.8, 1, FONT_BODY)
-        y = y + fontS + 2
+        y = y + fontS + GAP
     end
     y = self.statusY or (y + PAD)
     local status = self.status or ""
     if status ~= "" then
         for _, line in ipairs(wrapText(FONT_BODY, status, self.width - PAD * 2)) do
             self:drawText(line, PAD, y, 0.75, 0.95, 0.75, 1, FONT_BODY)
-            y = y + fontS + 2
+            y = y + fontS + GAP
         end
     end
 end

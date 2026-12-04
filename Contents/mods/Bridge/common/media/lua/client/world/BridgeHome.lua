@@ -1,4 +1,5 @@
 require "ISUI/ISPanel"
+require "ISUI/ISPanelJoypad"
 require "ISUI/ISButton"
 require "ISUI/ISTickBox"
 require "ISUI/ISModalDialog"
@@ -585,7 +586,7 @@ end
 
 
 
-local SelectUI = ISPanel:derive("BridgeHomeSelect")
+local SelectUI = ISPanelJoypad:derive("BridgeHomeSelect")
 BridgeHome.SelectUI = SelectUI
 
 BridgeHome.select = nil
@@ -623,9 +624,27 @@ function SelectUI:valid(b)
     return self:reason(b) == nil
 end
 
+function SelectUI:releaseControllerFocus()
+    if self.playerNum ~= nil and getJoypadFocus(self.playerNum) == self then
+        local joypad = getJoypadData(self.playerNum)
+        if joypad ~= nil then
+            while joypad.prevfocus == self do
+                joypad.prevfocus = joypad.prevprevfocus
+                joypad.prevprevfocus = nil
+            end
+        end
+        setPrevFocusForPlayer(self.playerNum)
+        if joypad ~= nil then updateJoypadFocus(joypad) end
+    end
+    self.joypadFocus = nil
+    self.controller = false
+end
+
+
 function SelectUI:close()
     if self.closed then return end
     self.closed = true
+    self:releaseControllerFocus()
     self:setVisible(false)
     self:removeFromUIManager()
     if BridgeHome.select == self then BridgeHome.select = nil end
@@ -648,6 +667,12 @@ function SelectUI:showReason(key)
     modal:initialise()
     modal:addToUIManager()
     modal.moveWithMouse = true
+    if self.controller and getJoypadData(self.playerNum) ~= nil then
+        modal:centerOnScreen(self.playerNum)
+        modal.prevFocus = self
+        setJoypadFocus(self.playerNum, modal)
+        updateJoypadFocus(getJoypadData(self.playerNum))
+    end
 end
 
 
@@ -675,6 +700,12 @@ function SelectUI:confirmReplace(rect)
     modal:initialise()
     modal:addToUIManager()
     modal.moveWithMouse = true
+    if self.controller and getJoypadData(self.playerNum) ~= nil then
+        modal:centerOnScreen(self.playerNum)
+        modal.prevFocus = self
+        setJoypadFocus(self.playerNum, modal)
+        updateJoypadFocus(getJoypadData(self.playerNum))
+    end
 end
 
 function SelectUI:onReplaceDone(button)
@@ -706,31 +737,16 @@ local function overOtherUI(self)
     return yes
 end
 
-function SelectUI:onMouseDownOutside(x, y)
-    if overOtherUI(self) then return true end
-    local sq, wx, wy = self:pickSquare()
-    if sq == nil or not sq:getFloor() then return true end
+function SelectUI:anchorAt(wx, wy)
+    local sq = getCell():getGridSquare(wx, wy, self.level)
+    if sq == nil or not sq:getFloor() then return end
     self.startX, self.startY = wx, wy
     self.endX, self.endY = wx, wy
     self.dragging = true
-    return true
 end
 
-function SelectUI:onMouseMoveOutside(dx, dy)
-    local sq, wx, wy = self:pickSquare()
-    if self.dragging and sq ~= nil then
-        self.endX, self.endY = wx, wy
-    end
-    return true
-end
-
-function SelectUI:onMouseUpOutside(x, y)
+function SelectUI:confirmSelection()
     if not self.dragging then return true end
-    if overOtherUI(self) then
-        self.dragging = false
-        self.startX, self.startY, self.endX, self.endY = nil, nil, nil, nil
-        return true
-    end
     self.dragging = false
     local b = self:bounds()
     self.startX, self.startY, self.endX, self.endY = nil, nil, nil, nil
@@ -755,14 +771,134 @@ function SelectUI:onMouseUpOutside(x, y)
     return true
 end
 
-function SelectUI:onRightMouseDownOutside(x, y)
+function SelectUI:cancelSelection()
     self:close()
+end
+
+function SelectUI:onMouseDownOutside(x, y)
+    if overOtherUI(self) then return true end
+    if self.controller then self:releaseControllerFocus() end
+    local sq, wx, wy = self:pickSquare()
+    if sq == nil or not sq:getFloor() then return true end
+    self:anchorAt(wx, wy)
     return true
+end
+
+function SelectUI:onMouseMoveOutside(dx, dy)
+    local sq, wx, wy = self:pickSquare()
+    if self.dragging and sq ~= nil then
+        self.endX, self.endY = wx, wy
+    end
+    return true
+end
+
+function SelectUI:onMouseUpOutside(x, y)
+    if not self.dragging then return true end
+    if overOtherUI(self) then
+        self.dragging = false
+        self.startX, self.startY, self.endX, self.endY = nil, nil, nil, nil
+        return true
+    end
+    return self:confirmSelection()
+end
+
+function SelectUI:onRightMouseDownOutside(x, y)
+    self:cancelSelection()
+    return true
+end
+
+function SelectUI:joypadSquareAt(x, y)
+    return getCell():getGridSquare(x, y, self.level)
+end
+
+function SelectUI:joypadStep(dx, dy)
+    local fromX = self.joypadWorldX
+    local fromY = self.joypadWorldY
+    if self.startX ~= nil and self.endX ~= nil and self.endY ~= nil then
+        fromX = self.endX
+        fromY = self.endY
+    end
+    local x = fromX + dx
+    local y = fromY + dy
+    local sq = self:joypadSquareAt(x, y)
+    if sq == nil then return end
+    if not sq:getFloor() then return end
+    if self.startX == nil then
+        self.joypadWorldX, self.joypadWorldY = x, y
+    else
+        self.endX, self.endY = x, y
+    end
+end
+
+function SelectUI:padPress()
+    if self.startX == nil then
+        self:anchorAt(self.joypadWorldX, self.joypadWorldY)
+        self.holdA = self.dragging == true
+    else
+        self.holdA = false
+        self:confirmSelection()
+    end
+end
+
+function SelectUI:padRelease()
+    if not self.holdA then return end
+    self.holdA = false
+    if self.startX ~= nil and (self.endX ~= self.startX or self.endY ~= self.startY) then
+        self:confirmSelection()
+    end
+end
+
+function SelectUI:onGainJoypadFocus(joypadData)
+    ISPanelJoypad.onGainJoypadFocus(self, joypadData)
+    self.joypadFocus = joypadData
+end
+
+function SelectUI:onLoseJoypadFocus(joypadData)
+    if self.joypadFocus ~= nil then self.joypadFocus = nil end
+    ISPanelJoypad.onLoseJoypadFocus(self, joypadData)
+end
+
+function SelectUI:onJoypadDirUp(joypadData)
+    self:joypadStep(0, -1)
+end
+
+function SelectUI:onJoypadDirDown(joypadData)
+    self:joypadStep(0, 1)
+end
+
+function SelectUI:onJoypadDirLeft(joypadData)
+    self:joypadStep(-1, 0)
+end
+
+function SelectUI:onJoypadDirRight(joypadData)
+    self:joypadStep(1, 0)
+end
+
+function SelectUI:onJoypadDown(button, joypadData)
+    if button == Joypad.AButton then
+        self:padPress()
+        return
+    end
+    if button == Joypad.BButton then
+        self:cancelSelection()
+    end
+end
+
+function SelectUI:onJoypadButtonReleased(button, joypadData)
+    if button == Joypad.AButton then
+        self:padRelease()
+    end
 end
 
 function SelectUI:prerender()
     if self.closed then return end
-    local sq, wx, wy = self:pickSquare()
+    local sq, wx, wy = nil, nil, nil
+    if self.joypadFocus ~= nil then
+        wx, wy = self.joypadWorldX, self.joypadWorldY
+        sq = getCell():getGridSquare(wx, wy, self.level)
+    else
+        sq, wx, wy = self:pickSquare()
+    end
     local b = self:bounds()
     if b ~= nil then
         local ok = self:valid(b)
@@ -775,7 +911,7 @@ end
 
 
 function SelectUI:new(playerObj, mode)
-    local o = ISPanel.new(self, -1000, -1000, 1, 1)
+    local o = ISPanelJoypad.new(self, -1000, -1000, 1, 1)
     o.playerObj = playerObj
     o.mode = mode or "home"
     o.playerNum = playerObj:getPlayerNum()
@@ -786,6 +922,11 @@ function SelectUI:new(playerObj, mode)
     o.closed = false
     o.background = false
     o.border = false
+    o.joypadWorldX = sq ~= nil and sq:getX() or math.floor(playerObj:getX())
+    o.joypadWorldY = sq ~= nil and sq:getY() or math.floor(playerObj:getY())
+    o.joypadFocus = nil
+    o.controller = false
+    o.holdA = false
     o.prevSee = nil
     pcall(function()
         o.prevSee = playerObj:isSeeDesignationZone()
@@ -804,6 +945,15 @@ function BridgeHome.beginSelect(playerObj, mode)
     acquireLock()
     ui:initialise()
     ui:addToUIManager()
+    local joypad = getJoypadData(ui.playerNum)
+    local mouseRecent = true
+    pcall(function() mouseRecent = wasMouseActiveMoreRecentlyThanJoypad() == true end)
+    if joypad ~= nil and not mouseRecent then
+        ui.controller = true
+        setJoypadFocus(ui.playerNum, ui)
+        ui.joypadFocus = joypad
+        updateJoypadFocus(joypad)
+    end
     log("selection begun mode=" .. tostring(ui.mode))
     return ui
 end
@@ -942,16 +1092,14 @@ function BridgeHomeTab.heightFor(width)
     uiFonts()
     local fontS = FONT_S
     local btnH = fontS + 6
-    local headerH = fontS + 4
-    return PAD
-        + headerH + fontS + PAD
-        + (btnH + PAD)
-        + (btnH + PAD + PAD)
-        + headerH
-        + (btnH + PAD + PAD)
-        + headerH
-        + (btnH + 2)
-        + btnH
+    local HEADER_H = fontS + 6
+    local CARD_PAD = PAD
+    local CARD_GAP = PAD
+    local ROW_STEP = btnH + 2
+    local zoneH = HEADER_H + CARD_PAD + fontS + CARD_PAD + ROW_STEP + btnH + CARD_PAD
+    local storageH = HEADER_H + CARD_PAD + btnH + CARD_PAD
+    local behaviorH = HEADER_H + CARD_PAD + ROW_STEP * 2 + btnH + CARD_PAD
+    return PAD + zoneH + CARD_GAP + storageH + CARD_GAP + behaviorH
 end
 
 function BridgeHomeTab:createChildren()
@@ -959,75 +1107,126 @@ function BridgeHomeTab:createChildren()
     uiFonts()
     local fontS = FONT_S
     local btnH = fontS + 6
-    local headerH = fontS + 4
+    local HEADER_H = fontS + 6
+    local CARD_PAD = PAD
+    local CARD_GAP = PAD
+    local BTN_GAP = 4
+    local ROW_STEP = btnH + 2
     self.btnH = btnH
-    self.headerH = headerH
+    self.headerH = HEADER_H
+    local cardX = PAD
+    local cardW = self.width - PAD * 2
+    local innerX = cardX + CARD_PAD
+    local innerW = cardW - CARD_PAD * 2
+    local right = innerX + innerW
+
+    local function btnW(key)
+        local w = 0
+        pcall(function() w = getTextManager():MeasureStringX(FONT_BODY, tr(key)) end)
+        return w + PAD * 2
+    end
+
+    local function styleButton(btn, kind)
+        if kind == "set" then
+            btn.backgroundColor = { r = 0.20, g = 0.32, b = 0.45, a = 0.85 }
+            btn.borderColor = { r = 0.35, g = 0.50, b = 0.65, a = 0.9 }
+        elseif kind == "clear" then
+            btn.backgroundColor = { r = 0.42, g = 0.12, b = 0.12, a = 0.85 }
+            btn.borderColor = { r = 0.65, g = 0.25, b = 0.25, a = 0.9 }
+        elseif kind == "mark" then
+            btn.backgroundColor = { r = 0.18, g = 0.34, b = 0.30, a = 0.85 }
+            btn.borderColor = { r = 0.35, g = 0.58, b = 0.50, a = 0.9 }
+        end
+        btn.textColor = { r = 1, g = 1, b = 1, a = 1 }
+    end
+
+    local function placePair(y, key1, cb1, kind1, key2, cb2, kind2)
+        local w1, w2 = btnW(key1), btnW(key2)
+        local x1 = innerX
+        local x2 = right - w2
+        if x1 + w1 + BTN_GAP > x2 then x1 = math.max(innerX, x2 - BTN_GAP - w1) end
+        local b1 = ISButton:new(x1, y, w1, btnH, tr(key1), self, cb1)
+        b1:initialise()
+        b1:instantiate()
+        styleButton(b1, kind1)
+        self:addChild(b1)
+        local b2 = ISButton:new(x2, y, w2, btnH, tr(key2), self, cb2)
+        b2:initialise()
+        b2:instantiate()
+        styleButton(b2, kind2)
+        self:addChild(b2)
+        return b1, b2
+    end
+
+    local function placeEqualPair(y, key1, cb1, kind1, key2, cb2, kind2)
+        local gap = PAD
+        local w = math.floor((innerW - gap) / 2)
+        local x1 = innerX
+        local x2 = innerX + w + gap
+        local b1 = ISButton:new(x1, y, w, btnH, tr(key1), self, cb1)
+        b1:initialise()
+        b1:instantiate()
+        styleButton(b1, kind1)
+        self:addChild(b1)
+        local b2 = ISButton:new(x2, y, w, btnH, tr(key2), self, cb2)
+        b2:initialise()
+        b2:instantiate()
+        styleButton(b2, kind2)
+        self:addChild(b2)
+        return b1, b2
+    end
+
     local y = PAD
-    self.zoneHeaderY = y
-    self.statusY = y + headerH
-    y = self.statusY + fontS + PAD
-    local half = math.max(40, math.floor((self.width - PAD * 3) / 2))
-    self.setBtn = ISButton:new(PAD, y, half, btnH, tr("HomeSetHome"), self, BridgeHomeTab.onSet)
-    self.setBtn:initialise()
-    self.setBtn:instantiate()
-    self.setBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.setBtn)
-    self.clearBtn = ISButton:new(PAD + half + PAD, y, half, btnH, tr("HomeClear"), self, BridgeHomeTab.onClear)
-    self.clearBtn:initialise()
-    self.clearBtn:instantiate()
-    self.clearBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.clearBtn)
-    y = y + btnH + PAD
-    self.pileBtn = ISButton:new(PAD, y, half, btnH, tr("HomeSetCorpsePile"), self, BridgeHomeTab.onSetPile)
-    self.pileBtn:initialise()
-    self.pileBtn:instantiate()
-    self.pileBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.pileBtn)
-    self.clearPileBtn = ISButton:new(PAD + half + PAD, y, half, btnH, tr("HomeClearCorpsePile"), self, BridgeHomeTab.onClearPile)
-    self.clearPileBtn:initialise()
-    self.clearPileBtn:instantiate()
-    self.clearPileBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-    self:addChild(self.clearPileBtn)
-    y = y + btnH + PAD + PAD
-    self.storageHeaderY = y
-    y = y + headerH
-    self.markAllBtn = ISButton:new(PAD, y, half, btnH, tr("MarkAllHome"), self, BridgeHomeTab.onMarkAll)
-    self.markAllBtn:initialise()
-    self.markAllBtn:instantiate()
-    self.markAllBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self.zoneCardY = y
+    local zoneTop = y
+    y = y + HEADER_H + CARD_PAD
+    self.statusY = y
+    y = y + fontS + CARD_PAD
+    self.zoneRow1Y = y
+    self.setBtn, self.clearBtn = placeEqualPair(y, "HomeSetHome", BridgeHomeTab.onSet, "set", "HomeClear", BridgeHomeTab.onClear, "clear")
+    y = y + ROW_STEP
+    self.zoneRow2Y = y
+    self.pileBtn, self.clearPileBtn = placeEqualPair(y, "HomeSetCorpsePile", BridgeHomeTab.onSetPile, "set", "HomeClearCorpsePile", BridgeHomeTab.onClearPile, "clear")
+    y = y + btnH + CARD_PAD
+    self.zoneCardH = y - zoneTop
+    y = y + CARD_GAP
+
+    self.storageCardY = y
+    local storageTop = y
+    y = y + HEADER_H + CARD_PAD
+    self.storageRowY = y
+    self.markAllBtn, self.clearMarksBtn = placePair(y, "MarkAllHome", BridgeHomeTab.onMarkAll, "mark", "ClearMarks", BridgeHomeTab.onClearMarks, "clear")
     self.markAllBtn.tooltip = tr("MarkAllHomeTip")
-    self:addChild(self.markAllBtn)
-    self.clearMarksBtn = ISButton:new(PAD + half + PAD, y, half, btnH, tr("ClearMarks"), self, BridgeHomeTab.onClearMarks)
-    self.clearMarksBtn:initialise()
-    self.clearMarksBtn:instantiate()
-    self.clearMarksBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
     self.clearMarksBtn.tooltip = tr("ClearMarksTip")
-    self:addChild(self.clearMarksBtn)
-    y = y + btnH + PAD + PAD
-    self.behaviorHeaderY = y
-    y = y + headerH
-    self.resTick = ISTickBox:new(PAD, y, half, btnH, "", self, BridgeHomeTab.onResourceTick, "homeResources")
-    self.resTick:initialise()
-    self.resTick:instantiate()
-    self.resTick:addOption(tr("OptHomeResources"))
-    self.resTick.tooltip = tr("OptHomeResourcesTip")
-    self:addChild(self.resTick)
-    self.resTickY = y
-    self.ammoTick = ISTickBox:new(PAD + half + PAD, y, half, btnH, "", self, BridgeHomeTab.onAmmoTick, "homeAmmo")
-    self.ammoTick:initialise()
-    self.ammoTick:instantiate()
-    self.ammoTick:addOption(tr("OptHomeAmmo"))
-    self.ammoTick.tooltip = tr("OptHomeAmmoTip")
-    self:addChild(self.ammoTick)
-    self.ammoTickY = y
-    y = y + btnH + 2
-    self.allTick = ISTickBox:new(PAD, y, self.width - PAD * 2, btnH, "", self, BridgeHomeTab.onAllTick, "homeAllFloors")
-    self.allTick:initialise()
-    self.allTick:instantiate()
-    self.allTick:addOption(tr("OptHomeAllFloors"))
-    self.allTick.tooltip = tr("OptHomeAllFloorsTip")
-    self:addChild(self.allTick)
-    self.allTickY = y
+    y = y + btnH + CARD_PAD
+    self.storageCardH = y - storageTop
+    y = y + CARD_GAP
+
+    self.behaviorCardY = y
+    local behaviorTop = y
+    y = y + HEADER_H + CARD_PAD
+    self.behaviorRowY = {}
+
+    local function tick(key, cb, tip, row)
+        local t = ISTickBox:new(right - btnH, row, btnH, btnH, "", self, cb, key)
+        t:initialise()
+        t:instantiate()
+        t:addOption("")
+        t.tooltip = tr(tip)
+        self:addChild(t)
+        return t
+    end
+
+    self.behaviorRowY[1] = y
+    self.resTick = tick("homeResources", BridgeHomeTab.onResourceTick, "OptHomeResourcesTip", y)
+    y = y + ROW_STEP
+    self.behaviorRowY[2] = y
+    self.ammoTick = tick("homeAmmo", BridgeHomeTab.onAmmoTick, "OptHomeAmmoTip", y)
+    y = y + ROW_STEP
+    self.behaviorRowY[3] = y
+    self.allTick = tick("homeAllFloors", BridgeHomeTab.onAllTick, "OptHomeAllFloorsTip", y)
+    y = y + btnH + CARD_PAD
+    self.behaviorCardH = y - behaviorTop
 end
 
 function BridgeHomeTab:onResourceTick(index, selected, key)
@@ -1134,12 +1333,33 @@ end
 function BridgeHomeTab:render()
     if Bridge == nil or Bridge.store == nil then return end
     uiFonts()
-    self:drawText(tr("HomeZoneSection"), PAD, self.zoneHeaderY, 0.7, 0.7, 0.7, 1, FONT_BODY)
-    self:drawText(BridgeHome.statusText(), PAD, self.statusY, 1, 1, 1, 1, FONT_BODY)
+    local fontS = FONT_S
+    local HEADER_H = self.headerH or (fontS + 6)
+    local CARD_PAD = PAD
+    local cardX = PAD
+    local cardW = self.width - PAD * 2
+    local innerX = cardX + CARD_PAD
+
+    local function card(y, h, title)
+        self:drawRect(cardX, y, cardW, h, 0.4, 0.10, 0.13, 0.17)
+        self:drawRectBorder(cardX, y, cardW, h, 0.55, 0.25, 0.30, 0.36)
+        self:drawRect(cardX, y, cardW, HEADER_H, 1, 0.16, 0.20, 0.25)
+        self:drawRectBorder(cardX, y, cardW, HEADER_H, 1, 0.25, 0.30, 0.36)
+        self:drawText(title, cardX + CARD_PAD, y + math.floor((HEADER_H - fontS) / 2), 1, 1, 1, 1, FONT_BODY)
+    end
+
+    card(self.zoneCardY, self.zoneCardH, tr("HomeZoneSection"))
+    self:drawText(BridgeHome.statusText(), innerX, self.statusY, 1, 1, 1, 1, FONT_BODY)
+
     local marked = 0
     if BridgeDeposit ~= nil and type(BridgeDeposit.markedCount) == "function" then marked = BridgeDeposit.markedCount() end
-    self:drawText(tr("HomeStorageSection") .. " · " .. tr("MarkedCount", marked), PAD, self.storageHeaderY, 0.7, 0.7, 0.7, 1, FONT_BODY)
-    self:drawText(tr("HomeBehaviorSection"), PAD, self.behaviorHeaderY, 0.7, 0.7, 0.7, 1, FONT_BODY)
+    card(self.storageCardY, self.storageCardH, tr("HomeStorageSection") .. " · " .. tr("MarkedCount", marked))
+    card(self.behaviorCardY, self.behaviorCardH, tr("HomeBehaviorSection"))
+
+    local labels = { "OptHomeResources", "OptHomeAmmo", "OptHomeAllFloors" }
+    for i = 1, 3 do
+        self:drawText(tr(labels[i]), innerX, self.behaviorRowY[i] + math.floor((self.btnH - fontS) / 2), 0.75, 0.75, 0.75, 1, FONT_BODY)
+    end
 end
 
 function BridgeHomeTab:new(x, y, width, height)

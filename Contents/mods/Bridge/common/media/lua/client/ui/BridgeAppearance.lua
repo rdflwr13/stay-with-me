@@ -1836,18 +1836,18 @@ end
 BridgeAppearanceForm = ISPanel:derive("BridgeAppearanceForm")
 
 function BridgeAppearanceForm:addHeading(key, text)
-    local h = ISLabel:new(PAD, 0, FONT_S, text, 0.95, 0.95, 0.95, 1, UIFont.Small, true)
+    local h = ISLabel:new(PAD, 0, FONT_S, text, 1, 1, 1, 1, UIFont.Small, true)
     h:initialise()
     self:addChild(h)
     self.headings[key] = h
-    local d = ISRect:new(PAD, 0, 10, 1, 0.45, 0.55, 0.55, 0.55)
+    local d = ISRect:new(PAD, 0, 10, 1, 0.30, 0.35, 0.40, 0.55)
     d:initialise()
     self:addChild(d)
     self.dividers[key] = d
 end
 
 function BridgeAppearanceForm:addLabel(key, text)
-    local l = ISLabel:new(PAD, 0, FONT_S, text, 0.82, 0.82, 0.82, 1, UIFont.Small, true)
+    local l = ISLabel:new(PAD, 0, FONT_S, text, 0.75, 0.75, 0.75, 1, UIFont.Small, true)
     l:initialise()
     self:addChild(l)
     self.labels[key] = l
@@ -3441,6 +3441,9 @@ function BridgeAppearance.Window:createChildren()
     if self.height < mh then self:setHeight(mh) end
     self:layout()
     self:applyTabVisibility()
+    if BridgeWindow ~= nil and type(BridgeWindow.styleControls) == "function" then
+        BridgeWindow.styleControls(self)
+    end
 end
 
 local PREVIEW_MIN_H = 120
@@ -3565,7 +3568,7 @@ function BridgeAppearance.Window:prerender()
     if self.preview ~= nil then
         local py = self:titleBarHeight() + PAD
         local ph = self.previewH or PREVIEW_H
-        self:drawRectBorder(PAD - 2, py - 2, PREVIEW_W + 4, ph + 4, 1, 0.3, 0.3, 0.3)
+        self:drawRectBorder(PAD - 2, py - 2, PREVIEW_W + 4, ph + 4, 1, 0.25, 0.30, 0.36)
         self:drawTextureScaled(self.previewBack, PAD, py, PREVIEW_W, ph, 1, 0.4, 0.4, 0.4)
     end
 end
@@ -3894,7 +3897,8 @@ function BridgeAppearance.Window:new(x, y, width, height)
     local o = ISCollapsableWindow:new(x, y, width, height)
     setmetatable(o, self)
     self.__index = self
-    o.backgroundColor.a = 0.9
+    o.backgroundColor = { r = 0.10, g = 0.13, b = 0.17, a = 0.95 }
+    o.borderColor = { r = 0.25, g = 0.30, b = 0.36, a = 0.9 }
     o.minimumWidth = BridgeAppearance.MIN_WIDTH
     o.minimumHeight = BridgeAppearance.MIN_HEIGHT
     o:setResizable(true)

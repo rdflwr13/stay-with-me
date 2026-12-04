@@ -2149,6 +2149,7 @@
     "IGUI_NotAlone_StatusHome": "%1 is home",
     "IGUI_NotAlone_StatusHomeShort": "At home",
     "IGUI_NotAlone_WindowReport": "Bug Report",
+    "IGUI_NotAlone_BugReportTooltip": "Generate a bug report with diagnostics and open the bug report window.",
     "IGUI_NotAlone_ReportStep1a": "1. Click Generate report, then upload the report file and console.txt",
     "IGUI_NotAlone_ReportStep1b": "to pastebin.com.",
     "IGUI_NotAlone_ReportStep2": "2. Post the pastebin links on the Stay With Me workshop page under Bug reports.",

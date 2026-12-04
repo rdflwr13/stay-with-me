@@ -1872,6 +1872,7 @@
     "IGUI_NotAlone_WindowSettings": "Настройки",
     "IGUI_NotAlone_WindowOrder": "Меню",
     "IGUI_NotAlone_WindowReport": "Отчёт об ошибке",
+    "IGUI_NotAlone_BugReportTooltip": "Создаёт отчёт об ошибке с диагностикой и открывает окно отчёта.",
     "IGUI_NotAlone_ReportStep1a": "1. Нажми «Создать отчёт», потом загрузи файл отчёта и console.txt",
     "IGUI_NotAlone_ReportStep1b": "на pastebin.com.",
     "IGUI_NotAlone_ReportStep2": "2. Выложи ссылки pastebin на странице Stay With Me в мастерской, в разделе Bug reports.",

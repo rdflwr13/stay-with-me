@@ -82,8 +82,19 @@ local function refreshFonts()
 end
 refreshFonts()
 
+function BridgeWindow.refreshFonts()
+    refreshFonts()
+end
+
 function BridgeWindow.uiFonts()
     return FONT_BODY, FONT_HEAD, FONT_S, FONT_M
+end
+
+function BridgeWindow.uiScale()
+    if BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        return BridgeUIScale.effectiveFor(BASE_W, BASE_H)
+    end
+    return 1
 end
 
 local function textW(font, text)
@@ -1683,31 +1694,37 @@ end
 function BridgeWindow.skillsHeight(width)
     local _, hintH = BridgeWindow.hintLines(width, "SkillsHint", name())
     local h = PAD + hintH
-    for _, group in ipairs(BridgeWindow.SKILLS) do
-        h = h + FONT_M + 2 + PAD + #group.rows * skillRowH() + PAD
+    local groups = BridgeWindow.SKILLS or {}
+    for gi, group in ipairs(groups) do
+        h = h + PAD + FONT_M + 2 + PAD + #group.rows * skillRowH() + PAD
+        if gi < #groups then h = h + PAD end
     end
     return h
 end
 
 function BridgeWindow.skillsPageHeight(width)
-    local fontS = getTextManager():getFontHeight(FONT_BODY)
-    local btnH = fontS + 6
     local _, hintH = BridgeWindow.hintLines(width, "SkillsHint", name())
-    local listH = math.min(BridgeWindow.skillsListHeight(), 260)
-    local opts = 2 * (btnH + PAD)
-    return PAD + btnH + PAD + hintH + listH + PAD + opts + PAD
+    local cap = 260
+    if BridgeHomeChoresTab ~= nil and type(BridgeHomeChoresTab.heightFor) == "function" then
+        local choresH = BridgeHomeChoresTab.heightFor(width)
+        if type(choresH) == "number" and choresH > 0 then
+            cap = math.max(cap, choresH - PAD - hintH)
+        end
+    end
+    local listH = math.min(BridgeWindow.skillsListHeight(), cap)
+    return PAD + hintH + listH
 end
 
 function BridgeWindow.skillsListHeight()
     local rowH = skillRowH()
-    local headerH = FONT_M + 2 + PAD
+    local headerH = PAD + FONT_M + 2 + PAD
     local n = 0
     local groups = BridgeWindow.SKILLS or {}
-    for _, group in ipairs(groups) do
-        n = n + headerH
-        for _ = 1, #group.rows do n = n + rowH end
+    for gi, group in ipairs(groups) do
+        n = n + headerH + #group.rows * rowH + PAD
+        if gi < #groups then n = n + PAD end
     end
-    return n + 4
+    return n
 end
 
 function BridgeWindow.skillsWidth()
@@ -1717,7 +1734,7 @@ function BridgeWindow.skillsWidth()
             labelW = math.max(labelW, textW(FONT_BODY, BridgeWindow.skillLabel(row.perk)))
         end
     end
-    return PAD * 3 + labelW + (10 * skillUnit() + 9 * SKILL_GAP) + 32
+    return PAD * 5 + labelW + (10 * skillUnit() + 9 * SKILL_GAP) + 32
 end
 
 
@@ -1727,9 +1744,9 @@ function BridgeSkillList:new(x, y, width, height)
     local o = ISScrollingListBox:new(x, y, width, height)
     setmetatable(o, self)
     self.__index = self
-    o.backgroundColor = { r = 0.10, g = 0.13, b = 0.17, a = 0.3 }
-    o.borderColor = { r = 1, g = 1, b = 1, a = 0.2 }
-    o.drawBorder = true
+    o.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+    o.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+    o.drawBorder = false
     o.font = FONT_BODY
     o.fontHgt = getTextManager():getFontHeight(FONT_BODY)
     o.itemheight = skillRowH()
@@ -1781,18 +1798,33 @@ function BridgeSkillList:doDrawItem(y, item, alt)
         return y + item.height
     end
     if item.kind == "header" then
-        self:drawText(item.text, PAD, y, 1, 1, 1, 1, FONT_HEAD)
-        self:drawRect(PAD, y + FONT_M + 2, self.width - PAD * 2, 1, 1, 0.4, 0.4, 0.4)
+        local cardX = PAD
+        local cardW = self.width - PAD * 2
+        self:drawRect(cardX, y, cardW, item.height, 1, 0.16, 0.20, 0.25)
+        self:drawRectBorder(cardX, y, cardW, item.height, 1, 0.25, 0.30, 0.36)
+        self:drawText(item.text, PAD * 2, y + PAD, 1, 1, 1, 1, FONT_HEAD)
+        self:drawRect(PAD * 2, y + PAD + FONT_M + 2, self.width - PAD * 4, 1, 1, 0.30, 0.35, 0.40)
         return y + item.height
     end
     if item.kind == "row" then
+        local cardX = PAD
+        local cardW = self.width - PAD * 2
+        local bodyH = item.height
+        local rowH = item.rowH or item.height
+        self:drawRect(cardX, y, cardW, bodyH, 0.4, 0.10, 0.13, 0.17)
+        self:drawRect(cardX, y, 1, bodyH, 0.55, 0.25, 0.30, 0.36)
+        self:drawRect(cardX + cardW - 1, y, 1, bodyH, 0.55, 0.25, 0.30, 0.36)
+        if item.lastRow then
+            self:drawRect(cardX, y + bodyH - 1, cardW, 1, 0.55, 0.25, 0.30, 0.36)
+        end
+        local contentX = PAD * 2
         local glow = skillGlow(item.perk)
         if glow > 0 then
-            self:drawRect(PAD - 2, y, self.width - PAD * 2 + 4, item.height, glow * 0.45, 1, 0.89, 0.38)
+            self:drawRect(contentX - 2, y, self.width - contentX * 2 + 4, rowH, glow * 0.45, 1, 0.89, 0.38)
         end
-        local ty = y + (item.height - FONT_S) / 2
-        self:drawText(item.label, PAD, ty, 1, 1, 1, 1, FONT_BODY)
-        self:drawBar(self.barX, y + (item.height - self.unit) / 2, item.level or 0, item.prog or 0)
+        local ty = y + (rowH - FONT_S) / 2
+        self:drawText(item.label, contentX, ty, 1, 1, 1, 1, FONT_BODY)
+        self:drawBar(self.barX, y + (rowH - self.unit) / 2, item.level or 0, item.prog or 0)
         if item.bookMult ~= nil and item.bookMult > 1 then
             local bx = self.barX + self.barW + PAD
             self:drawText("x" .. string.format("%.1f", item.bookMult), bx, ty, 1, 0.89, 0.38, 1, FONT_BODY)
@@ -1818,7 +1850,7 @@ function BridgeWindowSkills:createChildren()
             self.labelW = math.max(self.labelW, textW(FONT_BODY, label))
         end
     end
-    self.barX = PAD + self.labelW + PAD
+    self.barX = PAD * 3 + self.labelW
     self.barW = 10 * self.unit + 9 * SKILL_GAP
     self.skillSrc = nil
     self.skillAt = 0
@@ -1844,20 +1876,23 @@ function BridgeWindowSkills:rebuildList()
     list.count = 0
     list.selected = -1
     self.rowItems = {}
-    local headerH = FONT_M + 2 + PAD
+    local headerH = PAD + FONT_M + 2 + PAD
     local rowH = self.rowH or skillRowH()
     local groups = BridgeWindow.SKILLS
     for gi, group in ipairs(groups) do
         local header = list:addItem(gameText(group.category, group.category), nil)
         header.kind = "header"
         header.height = headerH
+        header.rowCount = #group.rows
         header.index = #list.items
-        for _, row in ipairs(group.rows) do
+        for ri, row in ipairs(group.rows) do
             local item = list:addItem(self.labels[row.perk] or BridgeWindow.skillLabel(row.perk), nil)
             item.kind = "row"
             item.perk = row.perk
             item.label = item.text
-            item.height = rowH
+            item.rowH = rowH
+            item.lastRow = ri == #group.rows
+            item.height = rowH + (item.lastRow and PAD or 0)
             item.level = skillLevel(row.perk)
             item.prog = skillProgress(row.perk)
             local bm = nil
@@ -1901,13 +1936,17 @@ function BridgeWindowSkills:applyHeight(h)
     self:setHeight(h)
     self.hintLines, self.hintH = BridgeWindow.hintLines(self.width, "SkillsHint", name())
     local listY = PAD + (self.hintH or 0)
-    local listH = h - listY - PAD
+    local listH = h - listY
     if listH < 0 then listH = 0 end
     if self.list ~= nil then
         self.list:setX(0)
         self.list:setY(listY)
         self.list:setWidth(self.width)
         self.list:setHeight(listH)
+        if self.list.vscroll ~= nil then
+            self.list.vscroll:setX(self.list:getWidth() - 16)
+            self.list.vscroll:setHeight(self.list:getHeight())
+        end
     end
 end
 
@@ -1924,9 +1963,10 @@ function BridgeWindowSkills:prerender()
             self.list.itemheight = rowH
             for _, item in ipairs(self.list.items) do
                 if item.kind == "row" then
-                    item.height = rowH
+                    item.rowH = rowH
+                    item.height = rowH + (item.lastRow and PAD or 0)
                 elseif item.kind == "header" then
-                    item.height = FONT_M + 2 + PAD
+                    item.height = PAD + FONT_M + 2 + PAD
                 elseif item.kind == "space" then
                     item.height = PAD
                 end
@@ -2072,7 +2112,7 @@ function BridgeWindowMain.renderTabs(panel)
     end
 end
 
-function BridgeWindowMain:styleControls(element)
+function BridgeWindow.styleControls(element)
     if element == nil then return end
     local children = nil
     pcall(function() children = element:getChildren() end)
@@ -2080,6 +2120,7 @@ function BridgeWindowMain:styleControls(element)
     for _, child in ipairs(children) do
         local isCombo = child.getSelectedData ~= nil and child.addOptionWithData ~= nil
         local isButton = child.setTitle ~= nil and child.setImage ~= nil
+            and type(child.title) == "string" and child.title ~= ""
         if isCombo then
             child.backgroundColor = { r = 0.10, g = 0.13, b = 0.17, a = 0.95 }
             child.backgroundColorMouseOver = { r = 0.16, g = 0.20, b = 0.24, a = 1 }
@@ -2090,8 +2131,12 @@ function BridgeWindowMain:styleControls(element)
             child.borderColor = { r = 0.30, g = 0.36, b = 0.42, a = 0.9 }
             child.textColor = { r = 1, g = 1, b = 1, a = 1 }
         end
-        self:styleControls(child)
+        BridgeWindow.styleControls(child)
     end
+end
+
+function BridgeWindowMain:styleControls(element)
+    BridgeWindow.styleControls(element)
 end
 
 function BridgeWindowMain:styleInfoButtons()
@@ -2127,12 +2172,41 @@ end
 
 BridgeReportWindow = ISCollapsableWindow:derive("BridgeReportWindow")
 
-function BridgeReportWindow:createChildren()
-    ISCollapsableWindow.createChildren(self)
-    local tab = BridgeReportTab:new(0, self:titleBarHeight(), self.width, BridgeReportTab.heightFor(self.width))
+function BridgeReportWindow:applyScaleRevision()
+    if BridgeWindow ~= nil and type(BridgeWindow.refreshFonts) == "function" then
+        BridgeWindow.refreshFonts()
+    end
+    local S = 1
+    if BridgeWindow ~= nil and type(BridgeWindow.uiScale) == "function" then
+        S = BridgeWindow.uiScale()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        S = BridgeUIScale.effectiveFor(520, 420)
+    end
+    local w = math.floor(520 * S + 0.5)
+    self:setWidth(w)
+    if self.tab ~= nil then
+        self:removeChild(self.tab)
+        self.tab = nil
+    end
+    local tab = BridgeReportTab:new(0, self:titleBarHeight(), w, BridgeReportTab.heightFor(w))
     tab:initialise()
     self:addChild(tab)
     self.tab = tab
+    self:setHeight(self:titleBarHeight() + BridgeReportTab.heightFor(w) + self:resizeWidgetHeight())
+    self.uiRevision = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
+end
+
+function BridgeReportWindow:createChildren()
+    ISCollapsableWindow.createChildren(self)
+    self:applyScaleRevision()
+end
+
+function BridgeReportWindow:prerender()
+    local rev = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
+    if self.uiRevision ~= rev then
+        self:applyScaleRevision()
+    end
+    ISCollapsableWindow.prerender(self)
 end
 
 function BridgeReportWindow:close()
@@ -2147,6 +2221,7 @@ function BridgeReportWindow:new(x, y, width, height)
     self.__index = self
     o.title = tr("WindowReport")
     o:setResizable(false)
+    o.uiRevision = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
     return o
 end
 
@@ -2155,10 +2230,15 @@ function BridgeReport.openWindow()
         BridgeReport.window:close()
         BridgeReport.window = nil
     end
-    local w = 520
+    local S = 1
+    if BridgeWindow ~= nil and type(BridgeWindow.uiScale) == "function" then
+        S = BridgeWindow.uiScale()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        S = BridgeUIScale.effectiveFor(520, 420)
+    end
+    local w = math.floor(520 * S + 0.5)
     local win = BridgeReportWindow:new(100, 100, w, 100)
     win:initialise()
-    win:setHeight(win:titleBarHeight() + BridgeReportTab.heightFor(w) + win:resizeWidgetHeight())
     win:addToUIManager()
     BridgeReport.window = win
 end
@@ -2212,6 +2292,13 @@ function BridgeWindowMain:buildPages()
     end
 end
 
+function BridgeWindowMain:titleBarHeight()
+    local base = ISCollapsableWindow.titleBarHeight(self)
+    local baseButton = base - 2
+    local iconButton = math.floor(baseButton * 1.25 + 0.5)
+    return math.max(base, iconButton + 2)
+end
+
 function BridgeWindowMain:layoutTitleButtons()
     local th = self:titleBarHeight()
     local buttonHeight = th - 2
@@ -2240,7 +2327,8 @@ function BridgeWindowMain:createChildren()
     self.bugButton.borderColor.a = 0
     self.bugButton.backgroundColor.a = 0
     self.bugButton.backgroundColorMouseOver.a = 0.7
-    self.bugButton:setImage(getTexture("media/ui/BugIcon.png"))
+    self.bugButton:setImage(getTexture("media/ui/SWM/BugReport.png"))
+    self.bugButton:setTooltip(tr("BugReportTooltip"))
     self:addChild(self.bugButton)
     self:layoutTitleButtons()
     self.baseWidth = self.baseWidth or self:getWidth()
@@ -2516,16 +2604,17 @@ function BridgeWindow.neededSize()
     if BridgeHomeTab ~= nil then
         w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowHomeChores")))
         w = math.max(w, PAD * 4 + textW(FONT_BODY, tr("WindowHome")) + textW(FONT_BODY, tr("WindowChores")))
-        w = math.max(w, PAD * 2 + BTN_H + gap + textW(FONT_BODY, tr("OptHomeResources")) + PAD)
-        w = math.max(w, PAD * 2 + BTN_H + gap + textW(FONT_BODY, tr("OptHomeAmmo")) + PAD)
-        w = math.max(w, PAD * 2 + BTN_H + gap + textW(FONT_BODY, tr("OptHomeAllFloors")) + PAD)
-        w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("MarkAllHome")))
-        w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("ClearMarks")))
-        w = math.max(w, PAD * 3 + textW(FONT_BODY, tr("MarkAllHome")) + textW(FONT_BODY, tr("ClearMarks")))
-        w = math.max(w, PAD * 3 + textW(FONT_BODY, tr("OptHomeResources")) + textW(FONT_BODY, tr("OptHomeAmmo")) + BTN_H * 2)
+        local cardInset = PAD * 4
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("HomeSetHome")) + PAD * 2 + gap + textW(FONT_BODY, tr("HomeClear")) + PAD * 2)
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("HomeSetCorpsePile")) + PAD * 2 + gap + textW(FONT_BODY, tr("HomeClearCorpsePile")) + PAD * 2)
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("MarkAllHome")) + PAD * 2 + gap + textW(FONT_BODY, tr("ClearMarks")) + PAD * 2)
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("OptHomeResources")) + gap + BTN_H)
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("OptHomeAmmo")) + gap + BTN_H)
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("OptHomeAllFloors")) + gap + BTN_H)
         local marks = 0
         if BridgeDeposit ~= nil and type(BridgeDeposit.markedCount) == "function" then marks = BridgeDeposit.markedCount() end
-        w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("MarkedCount", marks)))
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("HomeStorageSection") .. " · " .. tr("MarkedCount", marks)))
+        w = math.max(w, cardInset + textW(FONT_BODY, BridgeHome.statusText()))
     end
     if BridgeChoresTab ~= nil then
         local readyText = tr("ChoreReady", 99)

@@ -194,6 +194,11 @@ function BridgeTask.kinds.eat.leave(body)
             if tostring(body:getBumpType()) == BridgeTask.EAT_ANIM then body:setBumpType("") end
         end)
     end
+    local eat = BridgeTask.eat
+    if body ~= nil and eat ~= nil then
+        local snd = eat.sound or BridgeTask.EAT_SOUND
+        pcall(function() body:getEmitter():stopSoundByName(snd) end)
+    end
     if BridgeTask.lootPending ~= nil then
         pcall(BridgeTask.lootAbortAct)
         BridgeTask.lootPending, BridgeTask.lootPendingAt = nil, nil

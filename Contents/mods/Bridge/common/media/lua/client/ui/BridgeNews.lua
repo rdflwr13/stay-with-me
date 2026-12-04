@@ -17,13 +17,14 @@ BridgeNews.FOOTER_H = 42
 BridgeNews.POSTER = 132
 BridgeNews.MAX_W = 600
 BridgeNews.MAX_H = 440
+BridgeNews.scale = 1
 
-local C_WINDOW = { r = 0.141, g = 0.110, b = 0.078 }
-local C_HEADER = { r = 0.239, g = 0.180, b = 0.118 }
-local C_BORDER = { r = 0.549, g = 0.443, b = 0.278 }
-local C_TITLE  = { r = 1.000, g = 0.839, b = 0.471 }
-local C_BODY   = { r = 0.902, g = 0.878, b = 0.839 }
-local C_FRAME  = { r = 0.851, g = 0.780, b = 0.620 }
+local C_WINDOW = { r = 0.10, g = 0.13, b = 0.17 }
+local C_HEADER = { r = 0.16, g = 0.20, b = 0.25 }
+local C_BORDER = { r = 0.25, g = 0.30, b = 0.36 }
+local C_TITLE  = { r = 1.000, g = 1.000, b = 1.000 }
+local C_BODY   = { r = 0.75, g = 0.75, b = 0.75 }
+local C_FRAME  = { r = 0.30, g = 0.35, b = 0.40 }
 
 local function log(text)
     if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeNews] " .. tostring(text)) end
@@ -77,24 +78,47 @@ local function trim(text)
     return text
 end
 
+local function round(value)
+    if type(value) ~= "number" or value ~= value then return 0 end
+    return math.floor(value + 0.5)
+end
+
+local function uiFonts(S)
+    local body, head = UIFont.Small, UIFont.Medium
+    local bodyH, headH = 0, 0
+    if BridgeWindow ~= nil and type(BridgeWindow.uiFonts) == "function" then
+        body, head, bodyH, headH = BridgeWindow.uiFonts()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.fontsFor) == "function" then
+        body, head, bodyH, headH = BridgeUIScale.fontsFor(S)
+    end
+    if type(bodyH) ~= "number" or bodyH <= 0 then bodyH = getTextManager():getFontHeight(body) end
+    if type(headH) ~= "number" or headH <= 0 then headH = getTextManager():getFontHeight(head) end
+    return body, head, bodyH, headH
+end
+
 local function indexLabel(title)
     local text = tostring(title or "")
     text = string.gsub(text, "^%s*Stay With Me%s+", "")
     return trim(text)
 end
 
-local function indexRowH(count, availH)
-    if count == nil or count < 1 then return 24 end
+local function indexRowH(count, availH, S)
+    S = S or 1
+    local maxH = round(24 * S)
+    local minH = round(16 * S)
+    if count == nil or count < 1 then return maxH end
     local h = math.floor(availH / count)
-    if h > 24 then h = 24 end
-    if h < 16 then h = 16 end
+    if h > maxH then h = maxH end
+    if h < minH then h = minH end
     return h
 end
 
-local function indexRule()
-    local w = textW(UIFont.Small, "_")
+local function indexRule(S)
+    S = S or 1
+    local body = uiFonts(S)
+    local w = textW(body, "_")
     local n = 84
-    if w > 0 then n = math.floor(400 / w) end
+    if w > 0 then n = math.floor(round(400 * S) / w) end
     if n < 1 then n = 1 end
     return string.rep("_", n)
 end
@@ -118,9 +142,11 @@ local function hashText(text)
     return hash
 end
 
-local function btnH()
-    local h = 18
-    pcall(function() h = getTextManager():getFontHeight(UIFont.Small) + 6 end)
+local function btnH(S)
+    S = S or 1
+    local _, _, bodyH = uiFonts(S)
+    local h = round(18 * S)
+    pcall(function() h = bodyH + round(6 * S) end)
     return h
 end
 
@@ -180,15 +206,17 @@ function BridgeNews.parse(text)
     return out
 end
 
-function BridgeNews.pageTags(sec)
+function BridgeNews.pageTags(sec, S)
+    S = S or BridgeNews.scale or 1
+    local headTag = (S >= 1.5) and "<SIZE:large>" or "<SIZE:medium>"
     local out = {}
     local function add(...)
         for i = 1, select("#", ...) do out[#out + 1] = select(i, ...) end
     end
 
-    add("<RGB:1,0.84,0.47>", "<SIZE:large>", esc(sec.title), "<LINE>")
-    add("<RGB:0.851,0.780,0.620>", "<SIZE:small>", indexRule(), "<LINE>")
-    add("<RGB:0.90,0.88,0.84>", "<SIZE:small>")
+    add("<RGB:1,1,1>", headTag, esc(sec.title), "<LINE>")
+    add("<RGB:0.30,0.35,0.40>", indexRule(S), "<LINE>")
+    add("<RGB:0.85,0.85,0.85>")
 
     local lines = splitLines(sec.body)
     local trimmed = {}
@@ -209,11 +237,11 @@ function BridgeNews.pageTags(sec)
                 end
             end
             if heading then
-                add("<RGB:1,0.84,0.47>", esc(line), "<LINE>")
+                add("<RGB:1,1,1>", headTag, esc(line), "<LINE>")
             elseif string.sub(line, 1, 1) == "-" then
-                add("<RGB:0.72,0.70,0.66>", esc(line), "<LINE>")
+                add("<RGB:0.75,0.75,0.75>", esc(line), "<LINE>")
             else
-                add("<RGB:0.90,0.88,0.84>", esc(line), "<LINE>")
+                add("<RGB:0.85,0.85,0.85>", esc(line), "<LINE>")
             end
         end
     end
@@ -298,18 +326,24 @@ BridgeNewsWindow = ISPanel:derive("BridgeNewsWindow")
 
 function BridgeNewsWindow:createChildren()
     ISPanel.createChildren(self)
-    local PAD = BridgeNews.PAD
-    local HEADER_H = BridgeNews.HEADER_H
-    local FOOTER_H = BridgeNews.FOOTER_H
-    local BTN_H = btnH()
+    local S = self.scale or BridgeNews.scale or 1
+    local bodyFont = uiFonts(S)
+    local PAD = round(BridgeNews.PAD * S)
+    local HEADER_H = round(BridgeNews.HEADER_H * S)
+    local FOOTER_H = round(BridgeNews.FOOTER_H * S)
+    local BTN_H = btnH(S)
+    local indexW = round(112 * S)
+    local bodyGap = round(9 * S)
+    local bodyMargin = round(4 * S)
+    local bodyRight = round(24 * S)
 
     self.poster = BridgeNews.posterTexture()
 
-    self.divX = 124
-    local bodyX = 133
-    local bodyY = 48
-    local bodyW = 455
-    local bodyH = 338
+    self.divX = PAD + indexW
+    local bodyX = self.divX + bodyGap
+    local bodyY = HEADER_H + PAD
+    local bodyW = self.width - bodyX - PAD
+    local bodyH = self.height - bodyY - FOOTER_H - PAD
 
     self.body = ISRichTextPanel:new(bodyX, bodyY, bodyW, bodyH)
     self.body:initialise()
@@ -318,30 +352,34 @@ function BridgeNewsWindow:createChildren()
     self.body.background = false
     self.body.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
     self.body.borderColor = { r = 0, g = 0, b = 0, a = 0 }
-    self.body:setMargins(4, 4, 24, 4)
+    self.body.defaultFont = bodyFont
+    self.body:setMargins(bodyMargin, bodyMargin, bodyRight, bodyMargin)
     self:addChild(self.body)
     self.body:addScrollBars()
 
     local btnY = self.height - FOOTER_H + (FOOTER_H - BTN_H) / 2
-    local closeW = textW(UIFont.Small, tr("NewsClose")) + PAD * 2
+    local closeW = textW(bodyFont, tr("NewsClose")) + PAD * 2
     self.closeBtn = ISButton:new(self.width - PAD - closeW, btnY, closeW, BTN_H, tr("NewsClose"),
         self, BridgeNewsWindow.onClose)
     self.closeBtn:initialise()
     self.closeBtn:instantiate()
-    self.closeBtn.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
+    self.closeBtn:setFont(bodyFont)
+    self.closeBtn.backgroundColor = { r = 0.16, g = 0.20, b = 0.24, a = 0.85 }
+    self.closeBtn.borderColor = { r = 0.30, g = 0.36, b = 0.42, a = 0.9 }
+    self.closeBtn.textColor = { r = 1, g = 1, b = 1, a = 1 }
     self:addChild(self.closeBtn)
 
     local pages = self.pages or {}
     local availH = self.height - HEADER_H - FOOTER_H - PAD * 2
-    local rowH = indexRowH(#pages, availH)
+    local rowH = indexRowH(#pages, availH, S)
     self.indexRows = {}
     for i = 1, #pages do
-        local row = ISButton:new(PAD, HEADER_H + PAD + (i - 1) * rowH, 112, rowH,
+        local row = ISButton:new(PAD, HEADER_H + PAD + (i - 1) * rowH, indexW, rowH,
             indexLabel(pages[i].title), self, BridgeNewsWindow.onIndex)
         row:initialise()
         row:instantiate()
         row.pageIndex = i
-        row:setFont(UIFont.Small)
+        row:setFont(bodyFont)
         row.titleLeft = true
         row.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
         self:addChild(row)
@@ -354,7 +392,7 @@ end
 function BridgeNewsWindow:refresh()
     local sec = (self.pages ~= nil) and self.pages[self.page] or nil
     if sec ~= nil and self.body ~= nil then
-        self.body.text = BridgeNews.pageTags(sec)
+        self.body.text = BridgeNews.pageTags(sec, self.scale or BridgeNews.scale or 1)
         self.body:paginate()
         pcall(function() self.body:setYScroll(0) end)
     end
@@ -363,13 +401,14 @@ function BridgeNewsWindow:refresh()
             local row = self.indexRows[i]
             if i == self.page then
                 row.background = true
-                row.backgroundColor = { r = 1.0, g = 0.839, b = 0.471, a = 0.14 }
-                row.borderColor = { r = 1.0, g = 0.839, b = 0.471, a = 0.55 }
-                row.textColor = { r = 1.0, g = 0.839, b = 0.471, a = 1 }
+                row.backgroundColor = { r = 0.22, g = 0.34, b = 0.48, a = 1 }
+                row.borderColor = { r = 0.35, g = 0.50, b = 0.65, a = 1 }
+                row.textColor = { r = 1, g = 1, b = 1, a = 1 }
             else
-                row.background = false
-                row.borderColor = { r = 1, g = 1, b = 1, a = 0.1 }
-                row.textColor = { r = 0.90, g = 0.878, b = 0.839, a = 1 }
+                row.background = true
+                row.backgroundColor = { r = 0.12, g = 0.16, b = 0.20, a = 1 }
+                row.borderColor = { r = 0.20, g = 0.25, b = 0.30, a = 1 }
+                row.textColor = { r = 0.75, g = 0.75, b = 0.75, a = 1 }
             end
         end
     end
@@ -397,34 +436,87 @@ function BridgeNewsWindow:onKeyRelease(key)
     end
 end
 
+function BridgeNewsWindow:applyScaleRevision()
+    if BridgeWindow ~= nil and type(BridgeWindow.refreshFonts) == "function" then
+        BridgeWindow.refreshFonts()
+    end
+    local S = 1
+    if BridgeWindow ~= nil and type(BridgeWindow.uiScale) == "function" then
+        S = BridgeWindow.uiScale()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        S = BridgeUIScale.effectiveFor(BridgeNews.MAX_W, BridgeNews.MAX_H)
+    end
+    self.scale = S
+    BridgeNews.scale = S
+
+    local sw, sh = 800, 600
+    pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)
+    local W = math.min(round(BridgeNews.MAX_W * S), sw - round(60 * S))
+    local H = math.min(round(BridgeNews.MAX_H * S), sh - round(100 * S))
+    if W < round(320 * S) then W = math.max(round(320 * S), sw - round(20 * S)) end
+    if H < round(220 * S) then H = math.max(round(220 * S), sh - round(20 * S)) end
+    self:setWidth(W)
+    self:setHeight(H)
+    local x = self:getX()
+    local y = self:getY()
+    if x + W > sw then x = math.max(0, sw - W) end
+    if y + H > sh then y = math.max(0, sh - H) end
+    self:setX(x)
+    self:setY(y)
+
+    if self.body ~= nil then
+        self:removeChild(self.body)
+        self.body = nil
+    end
+    if self.closeBtn ~= nil then
+        self:removeChild(self.closeBtn)
+        self.closeBtn = nil
+    end
+    if self.indexRows ~= nil then
+        for i = 1, #self.indexRows do
+            self:removeChild(self.indexRows[i])
+        end
+    end
+    self.indexRows = nil
+    self:createChildren()
+    self.uiRevision = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
+end
+
 function BridgeNewsWindow:prerender()
+    local rev = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
+    if self.uiRevision ~= rev then
+        self:applyScaleRevision()
+    end
     ISPanel.prerender(self)
-    local PAD = BridgeNews.PAD
-    local HEADER_H = BridgeNews.HEADER_H
-    local FOOTER_H = BridgeNews.FOOTER_H
-    local fontS = getTextManager():getFontHeight(UIFont.Small)
-    local fontM = getTextManager():getFontHeight(UIFont.Medium)
+    local S = self.scale or BridgeNews.scale or 1
+    local bodyFont, headFont, bodyH, headH = uiFonts(S)
+    local PAD = round(BridgeNews.PAD * S)
+    local HEADER_H = round(BridgeNews.HEADER_H * S)
+    local FOOTER_H = round(BridgeNews.FOOTER_H * S)
+    local posterSize = round(24 * S)
+    local titleGap = round(32 * S)
+    local noteGap = round(80 * S)
 
     self:drawRect(0, 0, self.width, HEADER_H, 1, C_HEADER.r, C_HEADER.g, C_HEADER.b)
     self:drawRect(0, HEADER_H - 1, self.width, 1, 1, C_BORDER.r, C_BORDER.g, C_BORDER.b)
-    local title = fitText(UIFont.Medium, tr("NewsTitle"), self.width - PAD * 2 - 32)
-    self:drawText(title, PAD, (HEADER_H - fontM) / 2, C_TITLE.r, C_TITLE.g, C_TITLE.b, 1, UIFont.Medium)
+    local title = fitText(headFont, tr("NewsTitle"), self.width - PAD * 2 - titleGap)
+    self:drawText(title, PAD, (HEADER_H - headH) / 2, C_TITLE.r, C_TITLE.g, C_TITLE.b, 1, headFont)
 
     if self.poster ~= nil then
-        self:drawTextureScaledAspect(self.poster, self.width - PAD - 24, (HEADER_H - 24) / 2, 24, 24, 1, 1, 1, 1)
+        self:drawTextureScaledAspect(self.poster, self.width - PAD - posterSize, (HEADER_H - posterSize) / 2, posterSize, posterSize, 1, 1, 1, 1)
     end
 
     self:drawRect(self.divX, HEADER_H + PAD, 1, self.height - HEADER_H - FOOTER_H - PAD * 2,
         0.4, C_FRAME.r, C_FRAME.g, C_FRAME.b)
 
     self:drawText(tr("NewsVersion", BridgeNews.version()), PAD,
-        self.height - FOOTER_H - PAD - fontS,
-        C_BODY.r, C_BODY.g, C_BODY.b, 1, UIFont.Small)
+        self.height - FOOTER_H - PAD - bodyH,
+        C_BODY.r, C_BODY.g, C_BODY.b, 1, bodyFont)
 
     self:drawRect(0, self.height - FOOTER_H, self.width, 1, 0.4, C_BORDER.r, C_BORDER.g, C_BORDER.b)
-    local note = fitText(UIFont.Small, tr("NewsFooter"), self.width - PAD * 2 - 80)
-    self:drawText(note, PAD, self.height - FOOTER_H + (FOOTER_H - fontS) / 2,
-        C_BODY.r, C_BODY.g, C_BODY.b, 0.85, UIFont.Small)
+    local note = fitText(bodyFont, tr("NewsFooter"), self.width - PAD * 2 - noteGap)
+    self:drawText(note, PAD, self.height - FOOTER_H + (FOOTER_H - bodyH) / 2,
+        C_BODY.r, C_BODY.g, C_BODY.b, 0.85, bodyFont)
 end
 
 function BridgeNewsWindow:close()
@@ -460,6 +552,8 @@ function BridgeNewsWindow:new(x, y, width, height)
     o.pages = {}
     o.player = 0
     o.prevFocus = nil
+    o.scale = BridgeNews.scale or 1
+    o.uiRevision = BridgeUIScale ~= nil and BridgeUIScale.revision or 0
     o:setWantKeyEvents(true)
     return o
 end
@@ -480,14 +574,22 @@ function BridgeNews.show(force)
         if seen ~= nil and seen == data.marker then return end
     end
 
+    local S = 1
+    if BridgeWindow ~= nil and type(BridgeWindow.uiScale) == "function" then
+        S = BridgeWindow.uiScale()
+    elseif BridgeUIScale ~= nil and type(BridgeUIScale.effectiveFor) == "function" then
+        S = BridgeUIScale.effectiveFor(BridgeNews.MAX_W, BridgeNews.MAX_H)
+    end
+    BridgeNews.scale = S
+
     local sw, sh = 800, 600
     pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)
-    local W = math.min(BridgeNews.MAX_W, sw - 60)
-    local H = math.min(BridgeNews.MAX_H, sh - 100)
-    if W < 320 then W = math.max(320, sw - 20) end
-    if H < 220 then H = math.max(220, sh - 20) end
+    local W = math.min(round(BridgeNews.MAX_W * S), sw - round(60 * S))
+    local H = math.min(round(BridgeNews.MAX_H * S), sh - round(100 * S))
+    if W < round(320 * S) then W = math.max(round(320 * S), sw - round(20 * S)) end
+    if H < round(220 * S) then H = math.max(round(220 * S), sh - round(20 * S)) end
     local x = math.floor((sw - W) / 2)
-    local y = math.floor(math.min(sh * 0.16, 110))
+    local y = math.floor(math.min(sh * 0.16, round(110 * S)))
 
     local w = BridgeNewsWindow:new(x, y, W, H)
     w.pages = data.pages
