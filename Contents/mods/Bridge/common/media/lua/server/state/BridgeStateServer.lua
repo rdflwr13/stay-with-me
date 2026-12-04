@@ -363,13 +363,13 @@ local function applyAppearance(ctx)
     local changed = false
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil or args.details ~= nil
         or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil or args.beardColor ~= nil
-        or args.vsmBody ~= nil or args.rbsWeight ~= nil or args.rbsHeight ~= nil then
+        or args.vsmBody ~= nil or args.rbsWeight ~= nil or args.rbsHeight ~= nil or args.animSet ~= nil then
         pcall(function() BridgeServer.lookAt[player:getUsername()] = getTimestampMs() end)
     end
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil
         or args.details ~= nil or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil
         or args.beardColor ~= nil or args.voice ~= nil or args.vsmBody ~= nil
-        or args.rbsWeight ~= nil or args.rbsHeight ~= nil then
+        or args.rbsWeight ~= nil or args.rbsHeight ~= nil or args.animSet ~= nil then
         local app = BridgeData.appearanceOf(rec)
         if args.hair ~= nil then
             local hair = BridgeData.cleanHair(args.hair)
@@ -482,6 +482,13 @@ local function applyAppearance(ctx)
                     app.voice = voice
                     changed = true
                 end
+            end
+        end
+        if args.animSet ~= nil then
+            local animSet = BridgeData.cleanAnimSet(args.animSet) or "default"
+            if (app.animSet or "default") ~= animSet then
+                app.animSet = animSet
+                changed = true
             end
         end
         if args.vsmBody ~= nil and BridgeSizeMatterCompat ~= nil

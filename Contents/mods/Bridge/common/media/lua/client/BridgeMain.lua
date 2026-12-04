@@ -4291,6 +4291,24 @@ function Bridge.setSkin(name)
 end
 
 
+function Bridge.setAnimSet(id)
+    local clean = BridgeData.cleanAnimSet(id) or "default"
+    if Bridge.store ~= nil then BridgeData.appearanceOf(Bridge.store).animSet = clean end
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { animSet = clean }) end)
+    end
+    if Bridge.alive() and Bridge.kind == "zombie" then
+        pcall(function()
+            BridgeInventory.skin(Bridge.body, Bridge.store)
+            Bridge.body:resetModelNextFrame()
+            Bridge.body:resetModel()
+        end)
+    end
+    log("animSet=" .. clean)
+    return "animSet=" .. clean
+end
+
+
 function Bridge.setHairColor(r, g, b)
     local color = BridgeData.cleanHairColor({ r = r, g = g, b = b })
     if color == nil then return "bad hair color" end

@@ -54,7 +54,7 @@ function BridgeOrderList:new(x, y, width, height)
     local o = ISScrollingListBox:new(x, y, width, height)
     setmetatable(o, self)
     self.__index = self
-    o.backgroundColor = { r = 0, g = 0, b = 0, a = 0.3 }
+    o.backgroundColor = { r = 0.10, g = 0.13, b = 0.17, a = 0.3 }
     o.borderColor = { r = 1, g = 1, b = 1, a = 0.2 }
     o.drawBorder = true
     o.font = FONT_BODY

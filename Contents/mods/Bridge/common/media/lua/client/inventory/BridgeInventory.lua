@@ -403,6 +403,13 @@ function BridgeInventory.skin(b, rec)
     end)
     local skin = BridgeData.skinOf(rec)
     hv:setSkinTextureName(skin)
+    local animVars = BridgeData.animSetVars(BridgeData.animSetOf(rec))
+    pcall(function()
+        for _, name in ipairs(BridgeData.ANIM_SET_VARS) do
+            local on = animVars[name] == true
+            if b:getVariableBoolean(name) ~= on then b:setVariable(name, on) end
+        end
+    end)
     hv:setHairModel(BridgeData.hairOf(rec))
     local hc = BridgeData.hairColorOf(rec)
     hv:setHairColor(ImmutableColor.new(hc.r, hc.g, hc.b))

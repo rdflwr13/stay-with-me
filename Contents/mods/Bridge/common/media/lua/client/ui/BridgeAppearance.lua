@@ -403,6 +403,16 @@ function BridgeAppearance.uiStore()
     return Bridge.store
 end
 
+function BridgeAppearance.animSetOptions()
+    local out = {}
+    for _, entry in ipairs(BridgeData.ANIM_SETS or {}) do
+        if entry.mod == nil or BridgeData.animSetModActive(entry.mod) then
+            out[#out + 1] = { label = entry.label, id = entry.id }
+        end
+    end
+    return out
+end
+
 function BridgeAppearance.defaultCandidate(gender)
     local male = gender == "male"
     local color = male and BridgeData.DEFAULT_MALE_HAIR_COLOR or BridgeData.DEFAULT_HAIR_COLOR
@@ -420,6 +430,7 @@ function BridgeAppearance.defaultCandidate(gender)
         beardColor = beardColor,
         fur = nil,
         voice = BridgeData.defaultVoice(gender),
+        animSet = "default",
         vsmBody = nil,
         rbsWeight = nil,
         rbsHeight = nil,
@@ -455,6 +466,7 @@ function BridgeAppearance.captureCandidate(c)
         beard = c.beard,
         beardColor = c.beardColor ~= nil and copyColor(c.beardColor) or nil,
         fur = c.fur,
+        animSet = c.animSet,
         voice = nil,
         gender = c.gender,
         vsmBody = nil,
@@ -491,6 +503,7 @@ function BridgeAppearance.restoreCandidate(snap)
     c.beard = snap.beard
     c.beardColor = snap.beardColor ~= nil and copyColor(snap.beardColor) or nil
     c.fur = snap.fur
+    c.animSet = snap.animSet or "default"
     if type(snap.voice) == "table" then
         c.voice = {
             name = snap.voice.name,
@@ -747,6 +760,7 @@ function BridgeAppearance.applyToRecord(rec, c, gender)
     if compat ~= nil and c.vsmBody ~= nil then
         target.vsmBody = compat.copyProfile(c.vsmBody)
     end
+    target.animSet = BridgeData.cleanAnimSet(c.animSet) or "default"
     return true
 end
 
@@ -813,6 +827,19 @@ function BridgeAppearance.updateSizePreview()
     preview.vsmMorphFemale = BridgeData.genderOf(BridgeAppearance.uiStore()) ~= "male"
 end
 
+function BridgeAppearance.applyPreviewAnimSet(preview, c)
+    if preview == nil then return end
+    local id = BridgeData.cleanAnimSet(c ~= nil and c.animSet or nil) or "default"
+    local vars = BridgeData.animSetVars(id)
+    pcall(function() preview:setAnimSetName("zombie") end)
+    pcall(function() preview:setState("idle") end)
+    pcall(function() preview:setVariable("NotAloneBody", true) end)
+    for _, name in ipairs(BridgeData.ANIM_SET_VARS) do
+        local on = vars[name] == true
+        pcall(function() preview:setVariable(name, on) end)
+    end
+end
+
 function BridgeAppearance.refreshPreview()
     local w = BridgeAppearance.instance
     if w == nil or w.preview == nil then return end
@@ -828,6 +855,9 @@ function BridgeAppearance.refreshPreview()
     local clothing = BridgeAppearance.previewClothing
     local ok, err = pcall(function() w.preview:setSurvivorDesc(BridgeAppearance.makePreviewDesc(starter, clothing)) end)
     if not ok then warn("preview failed: " .. tostring(err)) end
+    if w.form ~= nil then
+        BridgeAppearance.applyPreviewAnimSet(w.preview, BridgeAppearance.previewOverride or BridgeAppearance.candidate)
+    end
 end
 
 BridgeAppearance.previewAgainAt = nil
@@ -1843,6 +1873,7 @@ function BridgeAppearanceForm:previewCandidate()
         beard = c.beard,
         beardColor = c.beardColor ~= nil and copyColor(c.beardColor) or nil,
         fur = c.fur,
+        animSet = c.animSet,
         voice = c.voice,
         vsmBody = nil,
     }
@@ -1905,6 +1936,7 @@ function BridgeAppearanceForm:createChildren()
     self:addLabel("muscle", tr("AppearanceBody"))
     self:addLabel("species", gameText("IGUI_NotAlone_AppearanceFur", "Species"))
     self:addLabel("voice", gameText("UI_characreation_voicetype", "Voice type"))
+    self:addLabel("animSet", gameText("IGUI_NotAlone_AppearanceAnimSet", "Animation set"))
     self:addLabel("hairStyle", tr("PregameStyle"))
     self:addLabel("hairColor", tr("PregameColor"))
     self:addLabel("beardStyle", tr("PregameStyle"))
@@ -1956,6 +1988,19 @@ function BridgeAppearanceForm:createChildren()
             self.voiceCombo:addOptionWithData(label, s)
         end
         self:addControl(self.voiceCombo)
+    end
+
+    self.animSetCombo = nil
+    if self.gender ~= "male" then
+        local animOptions = BridgeAppearance.animSetOptions()
+        if #animOptions > 1 then
+            self.animSetCombo = ISComboBox:new(PAD, 0, 10, BTN_H, self, BridgeAppearanceForm.onAnimSet)
+            self.animSetCombo:initialise()
+            for _, entry in ipairs(animOptions) do
+                self.animSetCombo:addOptionWithData(entry.label, entry.id)
+            end
+            self:addControl(self.animSetCombo)
+        end
     end
 
     self.sizeOn = false
@@ -2373,6 +2418,13 @@ function BridgeAppearanceForm:refresh()
         self.speciesCombo:selectData(fur)
     end
     if self.voiceCombo ~= nil then self:refreshVoice() end
+    if self.animSetCombo ~= nil then
+        local animSet = c.animSet or "default"
+        self.animSetCombo:selectData(animSet)
+        if self.animSetCombo:getSelectedData() ~= animSet then
+            self.animSetCombo:selectData("default")
+        end
+    end
     if self.hairCombo ~= nil then self.hairCombo:selectData(c.hair) end
     if self.beardCombo ~= nil then self.beardCombo:selectData(c.beard) end
     if self.faceCombo ~= nil then
@@ -2720,6 +2772,7 @@ function BridgeAppearanceForm:layout()
     if controlW < 60 then controlW = 60 end
     local comboList = {
         self.skinCombo, self.muscleCombo, self.speciesCombo, self.voiceCombo,
+        self.animSetCombo,
         self.hairCombo, self.beardCombo, self.faceCombo, self.detailCombo,
         self.modelCombo,
     }
@@ -2799,6 +2852,7 @@ function BridgeAppearanceForm:layout()
     end
     row("species", self.speciesCombo)
     row("voice", self.voiceCombo)
+    row("animSet", self.animSetCombo)
 
     local sizeMod = sizeCompat()
     local sizeVisible = (not furry) and self.sizeOn == true and sizeMod ~= nil
@@ -3122,6 +3176,12 @@ end
 function BridgeAppearanceForm:onHair(combo)
     if self.filling then return end
     BridgeAppearance.setHair(combo:getSelectedData())
+end
+
+function BridgeAppearanceForm:onAnimSet(combo)
+    if self.filling then return end
+    BridgeAppearance.candidate.animSet = combo:getSelectedData()
+    BridgeAppearance.refreshPreview()
 end
 
 function BridgeAppearanceForm:onBeard(combo)
@@ -3791,6 +3851,7 @@ function BridgeAppearance.Window:onApply()
         end
     end
     if c.voice ~= nil then pcall(function() Bridge.setVoice(c.voice) end) end
+    if c.animSet ~= nil then pcall(function() Bridge.setAnimSet(c.animSet) end) end
     if BridgeAppearance.furOn() and c.fur ~= nil then
         local worn = BridgeAppearance.furSpeciesOf(Bridge.body)
         if c.fur ~= worn then pcall(function() BridgeAppearance.setFur(c.fur) end) end
@@ -3903,6 +3964,7 @@ function BridgeAppearance.open(tab)
     c.beardColor = BridgeData.beardColorOf(BridgeAppearance.uiStore())
     c.fur = BridgeAppearance.furOn() and BridgeAppearance.furSpeciesOf(Bridge.body) or nil
     c.voice = BridgeData.voiceOf(BridgeAppearance.uiStore())
+    c.animSet = BridgeData.animSetOf(Bridge.store)
     local compat = sizeCompat()
     c.vsmBody = compat ~= nil and compat.profileOf(Bridge.store) or nil
     if c.vsmBody ~= nil then c.vsmBody = compat.copyProfile(c.vsmBody) end
