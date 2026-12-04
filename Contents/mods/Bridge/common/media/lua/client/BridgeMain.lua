@@ -11496,9 +11496,10 @@ Events.OnTick.Add(Bridge.onTick)
 Events.OnPlayerUpdate.Add(Bridge.onPlayerUpdate)
 Events.OnPlayerUpdate.Add(function(player) pcall(Bridge.clearCompanionOutline, player) end)
 local function timedZombieUpdate(z)
-    local t0 = probeT()
+    local t0 = nil
+    if Bridge.probe then t0 = probeT() end
     Bridge.onZombieUpdate(z)
-    probeAdd("zupd", t0, probeT())
+    if t0 ~= nil then probeAdd("zupd", t0, probeT()) end
     if Bridge.probe and Bridge.every(300) then pcall(Bridge.probeFlush) end
 end
 Bridge.zombieUpdateHandler = timedZombieUpdate

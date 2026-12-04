@@ -3806,6 +3806,8 @@ end
 
 
 function BridgeMove.closeBehind(body)
+    if body == nil then return end
+    BridgeMove.rememberDoorNear(body)
     local list = BridgeMove.opened
     local st = BridgeMove.closeStats
     if st == nil then
@@ -3862,7 +3864,7 @@ function BridgeMove.closeBehind(body)
                     if red ~= nil then
                         local rside = DOOR.doorSide(rec, red:getX(), red:getY())
                         local rd = dist2d(red:getX(), red:getY(), rec.cx, rec.cy)
-                        if rside == rec.side and rd >= 4 then alone = true end
+                        if rside == rec.side and rd <= 2.5 then alone = true end
                     end
                 end
                 if alone then

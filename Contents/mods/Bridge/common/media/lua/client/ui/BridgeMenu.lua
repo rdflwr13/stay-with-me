@@ -2591,6 +2591,12 @@ function BridgeMenu.onPryOpen(target)
     log("pry open from menu: " .. tostring(res))
 end
 
+function BridgeMenu.onSmashWindow(target)
+    if BridgeTask == nil or target == nil then return end
+    local res = BridgeTask.start("smashWindow", { target })
+    log("smash window from menu: " .. tostring(res))
+end
+
 local function curtainUnder(worldobjects)
     for _, o in ipairs(worldobjects or {}) do
         local c = nil
@@ -2621,6 +2627,35 @@ local function curtainUnder(worldobjects)
         for i = 0, n - 1 do
             local o = list:get(i)
             if o ~= nil and instanceof(o, "IsoCurtain") and o:getObjectIndex() >= 0 then found = o return end
+        end
+    end
+    pcall(function() scan(sq:getObjects()) end)
+    if found == nil then pcall(function() scan(sq:getSpecialObjects()) end) end
+    if found == nil then pcall(function() scan(sq:getWorldObjects()) end) end
+    return found
+end
+
+local function windowUnder(worldobjects)
+    for _, o in ipairs(worldobjects or {}) do
+        local w = nil
+        pcall(function()
+            if instanceof(o, "IsoWindow") and o:getObjectIndex() >= 0 then w = o end
+        end)
+        if w ~= nil then return w end
+    end
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        pcall(function() sq = o:getSquare() end)
+        if sq ~= nil then break end
+    end
+    if sq == nil then return nil end
+    local found = nil
+    local function scan(list)
+        if list == nil or found ~= nil then return end
+        local n = list:size()
+        for i = 0, n - 1 do
+            local o = list:get(i)
+            if o ~= nil and instanceof(o, "IsoWindow") and o:getObjectIndex() >= 0 then found = o return end
         end
     end
     pcall(function() scan(sq:getObjects()) end)
@@ -2740,9 +2775,42 @@ function BridgeMenu.onOpeningsMenu(playerNum, context, worldobjects, test)
             end
         end
     end
+
+    if BridgeTask.SMASH_ENABLED == 1 then
+        local window = windowUnder(worldobjects)
+        if window ~= nil then
+            local ok = false
+            pcall(function()
+                ok = not window:IsOpen()
+                    and not window:isSmashed()
+                    and not window:isBarricaded()
+                    and not window:isInvincible()
+                    and window:getObjectIndex() >= 0
+            end)
+            if ok then
+                local sq = nil
+                pcall(function() sq = window:getSquare() end)
+                if sq ~= nil then
+                    local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), obj = window }
+                    local opt = addCompanion(context, window, tr("SmashWindow"), target, BridgeMenu.onSmashWindow, true)
+                    if opt ~= nil then
+                        local hasWeapon = false
+                        pcall(function() hasWeapon = BridgeTask.findSmashWeapon(Bridge.body) ~= nil end)
+                        if BridgeTask.active or not hasWeapon then opt.notAvailable = true end
+                        if not hasWeapon then tip(opt, tr("Need_Weapon")) end
+                    end
+                end
+            end
+        end
+    end
 end
 
 local PRY_DOOR_IDS = { "DoorFrontLeft", "DoorFrontRight", "DoorRearLeft", "DoorRearRight", "DoorMiddleLeft", "DoorMiddleRight" }
+local SMASH_WINDOW_IDS = {
+    "WindowFrontLeft", "WindowFrontRight",
+    "WindowRearLeft", "WindowRearRight",
+    "Windshield", "WindshieldRear",
+}
 
 local function pryablePart(part)
     if part == nil then return false end
@@ -2827,6 +2895,74 @@ function BridgeMenu.pryVehicleSlice(playerObj)
         return
     end
     menu:addSlice(label, icon, BridgeMenu.onPryOpen, target)
+end
+
+function BridgeMenu.smashVehicleTarget(playerObj)
+    if playerObj == nil then return nil end
+    local vehicle = nil
+    pcall(function()
+        if ISVehicleMenu ~= nil and type(ISVehicleMenu.getVehicleToInteractWith) == "function" then
+            vehicle = ISVehicleMenu.getVehicleToInteractWith(playerObj)
+        end
+    end)
+    if vehicle == nil then
+        pcall(function() vehicle = IsoObjectPicker.Instance:PickVehicle(getMouseXScaled(), getMouseYScaled()) end)
+    end
+    if vehicle == nil then return nil end
+    local part, window = nil, nil
+    for _, id in ipairs(SMASH_WINDOW_IDS) do
+        local p = nil
+        pcall(function() p = vehicle:getPartById(id) end)
+        if p ~= nil then
+            local w = nil
+            pcall(function() w = p:getWindow() end)
+            if w ~= nil and not w:isDestroyed() and not w:isOpen() then
+                part, window = p, w
+                break
+            end
+        end
+    end
+    if part == nil or window == nil then return nil end
+    local sq = nil
+    pcall(function() sq = vehicle:getSquare() end)
+    if sq == nil then return nil end
+    return { x = sq:getX(), y = sq:getY(), z = sq:getZ(),
+             v = vehicle:getId(), part = part:getId() }, vehicle, part
+end
+
+function BridgeMenu.smashVehicleSlice(playerObj)
+    if playerObj == nil or playerObj:getVehicle() ~= nil then return end
+    if Bridge == nil or Bridge.store == nil or not present() then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 or BridgeTask.SMASH_ENABLED ~= 1 then return end
+    local target = BridgeMenu.smashVehicleTarget(playerObj)
+    if target == nil then return end
+    local menu = getPlayerRadialMenu(playerObj:getPlayerNum())
+    if menu == nil or menu:isEmpty() == true then return end
+    local weapon = nil
+    pcall(function() weapon = BridgeTask.findSmashWeapon(Bridge.body) end)
+    local icon = nil
+    if weapon ~= nil then pcall(function() icon = weapon:getTex() end) end
+    if icon == nil then pcall(function() icon = getTexture("media/textures/RadialMenu/WorkWindowsMenu.png") end) end
+    if icon == nil then return end
+    local label = tr("SmashWindow")
+    pcall(function() label = name() .. ": " .. tr("SmashWindow") end)
+    if weapon == nil then
+        menu:addSlice(label, icon, function()
+            pcall(function() Bridge.speakText(tr("Need_Weapon")) end)
+        end)
+        return
+    end
+    if BridgeTask.active then
+        menu:addSlice(label, icon, nil)
+        return
+    end
+    menu:addSlice(label, icon, BridgeMenu.onSmashVehicle, target)
+end
+
+function BridgeMenu.onSmashVehicle(target)
+    if BridgeTask == nil or target == nil then return end
+    local res = BridgeTask.start("smashWindow", { target })
+    log("smash vehicle window from radial: " .. tostring(res))
 end
 
 function BridgeMenu.onPryMenu(playerNum, context, worldobjects, test)
@@ -3973,6 +4109,7 @@ function BridgeMenu.installPryWheel()
             BridgeMenu.pryWheelOff = true
             warn("pry wheel slice disabled for this session: " .. tostring(err))
         end
+        pcall(BridgeMenu.smashVehicleSlice, playerObj)
     end
     return true
 end

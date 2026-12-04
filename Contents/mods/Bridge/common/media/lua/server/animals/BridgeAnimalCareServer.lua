@@ -39,7 +39,7 @@ BridgeServer.Commands.petAnimals = function(player, args)
         pcall(function() animal:getBehavior():setBlockMovement(true) end)
         local before = nil
         pcall(function() before = animal:getStress() end)
-        local ok = BridgeAnimalCare.petNoPlayerXp(animal, player, true)
+        local ok = BridgeAnimalCare.petInteraction(animal, player)
         local after = nil
         pcall(function() after = animal:getStress() end)
         pcall(function() animal:getBehavior():setBlockMovement(false) end)

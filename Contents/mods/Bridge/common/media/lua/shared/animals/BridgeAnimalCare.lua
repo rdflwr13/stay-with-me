@@ -136,6 +136,20 @@ function BridgeAnimalCare.petNoPlayerXp(a, chr, serverSide)
     return true
 end
 
+function BridgeAnimalCare.petInteraction(a, chr)
+    if a == nil or chr == nil then return false end
+    local lvl = 0
+    pcall(function() lvl = chr:getPerkLevel(Perks.Husbandry) or 0 end)
+    local ok = pcall(function() a:changeStress(ZombRand(-11, -7) - lvl) end)
+    if not ok then return false end
+    pcall(function()
+        a:setDebugAcceptance(chr,
+            math.min(100, a:getAcceptanceLevel(chr) + ZombRand(2, 7)))
+    end)
+    pcall(function() chr:petAnimal() end)
+    return true
+end
+
 local function isTendedRaw(a)
     if a == nil then return false, "nil" end
     local dead = false
@@ -907,7 +921,7 @@ local function applyPet(a, body)
     local red = nil
     if BridgeData ~= nil and BridgeData.owner ~= nil then red = BridgeData.owner() end
     if red == nil then return false end
-    local ok = BridgeAnimalCare.petNoPlayerXp(a, red, false)
+    local ok = BridgeAnimalCare.petInteraction(a, red)
     if not ok then return false end
     BridgeAnimalCare.notePet(a)
     addPetXp()

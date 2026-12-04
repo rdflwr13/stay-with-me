@@ -214,6 +214,7 @@ end
 local cleaned = setmetatable({}, { __mode = "k" })
 if Events ~= nil and Events.OnZombieUpdate ~= nil then
     Events.OnZombieUpdate.Add(function(z)
+        if rawget(_G, "CrossedCore") == nil then return end
         if z == nil or cleaned[z] then return end
         local marked = false
         pcall(function() marked = z:getVariableBoolean("NotAloneBody") == true end)

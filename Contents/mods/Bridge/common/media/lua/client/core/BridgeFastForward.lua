@@ -131,7 +131,7 @@ local SAFE = { bumped = true, walktoward = true, pathfind = true, turnalerted = 
 local FF_KINDS = {
     chopTree = true, clearPlants = true, cleanUp = true, moveCorpses = true,
     washSink = true, brushTeeth = true, smoke = true, eat = true, fillWater = true,
-    emptyFluid = true, pryDoor = true,
+    emptyFluid = true, pryDoor = true, smashWindow = true,
     shower = true, bath = true, deposit = true,
     lootArea = true, harvestCrops = true,
     digFurrows = true, sowSeeds = true,

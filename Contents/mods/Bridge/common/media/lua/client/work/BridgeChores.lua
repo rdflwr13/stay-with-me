@@ -2587,7 +2587,6 @@ function BridgeChores.tick(body)
     local tickNow = Bridge.tick or 0
     if BridgeMove ~= nil and tickNow >= (S.closeAt or 0) + 10 then
         S.closeAt = tickNow
-        pcall(function() BridgeMove.rememberDoorNear(body) end)
         pcall(function() BridgeMove.closeBehind(body) end)
         pcall(function() BridgeMove.closeWindows(body) end)
     end
