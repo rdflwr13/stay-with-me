@@ -667,12 +667,7 @@ function BridgeGunfight.reloadSourceReady(body)
             and c.at ~= nil and now - c.at < presenceTtl() then
         return c.value
     end
-    local magazine, count = BridgeGunRules.findLoadedMagazine(body, gun, items)
-    local result = magazine ~= nil and (tonumber(count) or 0) > 0
-    if not result and gun.magazineType == nil then
-        local _, loose = BridgeGunRules.findLooseRounds(body, gun, 1, items)
-        result = (tonumber(loose) or 0) > 0
-    end
+    local result = BridgeGunRules.hasReloadSource(body, gun, items)
     M.reloadReadyCache.body = body
     M.reloadReadyCache.gunItem = BridgeGunfight.gunItem
     M.reloadReadyCache.rounds = BridgeGunfight.rounds or 0

@@ -3035,13 +3035,24 @@ end
 
 
 function BridgeGunRules.hasReloadSource(body, desc, items)
-    if body == nil or type(desc) ~= "table" then return false end
-    if desc.hasMagazineProfile ~= true then BridgeGunRules.refreshMagazineProfile(desc) end
-    if desc.magazineType ~= nil or desc.hasClipProfile == true then
-        return BridgeGunRules.findLoadedMagazine(body, desc, items) ~= nil
+    local canCheckReloadSource = body ~= nil and type(desc) == "table"
+    if not canCheckReloadSource then
+        return false
     end
-    local _, total = BridgeGunRules.findLooseRounds(body, desc, 1, items)
-    return total > 0
+
+    -- The lookup refreshes the weapon's magazine profile before we check magazineType.
+    local loadedMagazine = BridgeGunRules.findLoadedMagazine(body, desc, items)
+    if loadedMagazine ~= nil then
+        return true
+    end
+
+    local requiresDetachableMagazine = desc.magazineType ~= nil
+    if requiresDetachableMagazine then
+        return false
+    end
+
+    local _, looseRoundCount = BridgeGunRules.findLooseRounds(body, desc, 1, items)
+    return looseRoundCount > 0
 end
 
 
@@ -4000,6 +4011,36 @@ function BridgeGunRules.selftest()
     check("insertMagazine rounds", inserted, 2)
     check("insertMagazine AmmoList kept",
         syntheticWeapon.md.AmmoList and #syntheticWeapon.md.AmmoList, 2)
+
+    local revolver = {
+        ammoTypeKey = "Base.Bullets38",
+        hasMagazineProfile = true,
+        hasClipProfile = true,
+        magazineSet = { ["MarzGuns.38357SpeedLoader6"] = true },
+    }
+    local looseRounds = {
+        getFullType = function() return "Base.Bullets38" end,
+        getCount = function() return 5 end,
+    }
+    local speedloader = {
+        getFullType = function() return "MarzGuns.38357SpeedLoader6" end,
+        getCurrentAmmoCount = function(self) return self.rounds end,
+        rounds = 0,
+    }
+    check("revolver reload with loose rounds and an empty speedloader",
+        BridgeGunRules.hasReloadSource({}, revolver, { looseRounds, speedloader }), true)
+    check("revolver cannot reload from an empty speedloader alone",
+        BridgeGunRules.hasReloadSource({}, revolver, { speedloader }), false)
+    speedloader.rounds = 6
+    check("revolver reload with a loaded speedloader",
+        BridgeGunRules.hasReloadSource({}, revolver, { speedloader }), true)
+    local pistol = {
+        ammoTypeKey = "Base.Bullets38",
+        magazineType = "Base.TestMagazine",
+        hasMagazineProfile = true,
+    }
+    check("detachable-magazine weapon cannot reload from loose rounds alone",
+        BridgeGunRules.hasReloadSource({}, pistol, { looseRounds }), false)
 
     local de44 = descOf("Base.DE44")
     if de44 ~= nil then
