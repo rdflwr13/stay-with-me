@@ -871,6 +871,7 @@ BridgeWindow.TICKS = {
     { key = "xpPopups", label = "OptXpPopups", tip = "OptXpPopupsTip", section = "SettingsFeedback" },
     { key = "relPopups", label = "OptRelPopups", tip = "OptRelPopupsTip", section = "SettingsFeedback" },
     { key = "fatigueBar", label = "OptFatigueBar", tip = "OptFatigueBarTip", section = "SettingsFeedback" },
+    { key = "followCloseDoors", label = "OptFollowCloseDoors", tip = "OptFollowCloseDoorsTip", section = "SettingsCare" },
 }
 
 function BridgeWindowSettings:createChildren()
@@ -912,14 +913,14 @@ function BridgeWindowSettings:createChildren()
     for _, entry in ipairs(BridgeWindow.TICKS) do byKey[entry.key] = entry end
 
     local careY = top
-    local careRow = addCard(leftX, careY, colW, "SettingsCare", 3)
-    local careKeys = { "autoHeal", "redKit", "mood" }
+    local careRow = addCard(leftX, careY, colW, "SettingsCare", 4)
+    local careKeys = { "autoHeal", "redKit", "mood", "followCloseDoors" }
     for i, key in ipairs(careKeys) do
         local entry = byKey[key]
         if entry ~= nil then addTick(leftX + cardPad, careRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
     end
 
-    local socialY = careY + (cardPad + headerH + 3 * rowH + cardPad) + gap
+    local socialY = careY + (cardPad + headerH + 4 * rowH + cardPad) + gap
     local socialRow = addCard(leftX, socialY, colW, "SettingsSocial", 4)
     local socialKeys = { "gifts", "romance", "sitWithRed", "exerciseWithMe" }
     for i, key in ipairs(socialKeys) do
@@ -2506,7 +2507,7 @@ function BridgeWindow.settingsHeight(width)
     local rowH = BTN_H + 2
     local cardPad = BOX
     local gap = PAD
-    local careH = cardPad + headerH + 3 * rowH + cardPad
+    local careH = cardPad + headerH + 4 * rowH + cardPad
     local socialH = cardPad + headerH + 4 * rowH + cardPad
     local feedbackH = cardPad + headerH + 3 * rowH + cardPad
     local interfaceH = cardPad + headerH + 2 * rowH + cardPad

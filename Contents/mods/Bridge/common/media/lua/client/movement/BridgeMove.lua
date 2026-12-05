@@ -3807,6 +3807,10 @@ end
 
 function BridgeMove.closeBehind(body)
     if body == nil then return end
+    if Bridge ~= nil and Bridge.follow == true
+            and (BridgeData == nil or BridgeData.optionOf(Bridge.store, "followCloseDoors") ~= true) then
+        return
+    end
     BridgeMove.rememberDoorNear(body)
     local list = BridgeMove.opened
     local st = BridgeMove.closeStats

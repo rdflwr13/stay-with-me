@@ -1921,6 +1921,8 @@
     "IGUI_NotAlone_SettingsSocial": "Social",
     "IGUI_NotAlone_SettingsFeedback": "Avisos",
     "IGUI_NotAlone_SettingsInterface": "Interface",
+    "IGUI_NotAlone_OptFollowCloseDoors": "Fechar portas atrás de mim (seguir)",
+    "IGUI_NotAlone_OptFollowCloseDoorsTip": "Ao seguir, fecha as portas depois que vocês dois passarem. Desativado por padrão. Trabalho e tarefas domésticas não são afetados.",
     "IGUI_NotAlone_SettingsHint": "Comportamento geral de %1. Essas opções se aplicam a todos os lugares.",
     "IGUI_NotAlone_ReportHint": "Gere um relatório de diagnóstico, abra a página do bug ou alterne o registro detalhado.",
     "IGUI_NotAlone_MenuReset": "Redefinir pedido",

@@ -4313,6 +4313,8 @@
     "IGUI_NotAlone_SettingsSocial": "Social",
     "IGUI_NotAlone_SettingsFeedback": "Avisos",
     "IGUI_NotAlone_SettingsInterface": "Interfaz",
+    "IGUI_NotAlone_OptFollowCloseDoors": "Cerrar puertas detrás de mí (seguir)",
+    "IGUI_NotAlone_OptFollowCloseDoorsTip": "Al seguir, cierra las puertas después de que ambos pasen. Desactivado por defecto. El trabajo y las tareas del hogar no se ven afectados.",
     "IGUI_NotAlone_SettingsHint": "Comportamiento general de %1. Estas opciones se aplican en todas partes.",
     "IGUI_NotAlone_ReportHint": "Genere un informe de diagnóstico, abra la página de error o active el registro detallado.",
     "IGUI_NotAlone_PregameTitle": "Compañero",

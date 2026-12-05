@@ -526,7 +526,7 @@ BridgeData.DEFAULT_AMMO_RESERVE = "free"
 
 BridgeData.OPTIONS = { autoHeal = true, gifts = true, redKit = true, mood = true, sitWithRed = true, xpPopups = false,
     relPopups = false, romance = true, fatigueBar = false, torch = "auto", equipScale = 1, exerciseWithMe = false, homeResources = true,
-    homeAmmo = false, homeAllFloors = false, startUnarmed = false,
+    homeAmmo = false, homeAllFloors = false, startUnarmed = false, followCloseDoors = false,
     gunMelee = true, gunReloadIdle = true, gunMagCare = false, gunUse = "always",
     ammoReserve = "free", lootMenu = true,
     storeMatch = true, storeKeepTools = true, storeKeepMeds = true, storeKeepLight = true,

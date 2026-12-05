@@ -2004,6 +2004,8 @@
     "IGUI_NotAlone_SettingsSocial": "Sociale",
     "IGUI_NotAlone_SettingsFeedback": "Feedback",
     "IGUI_NotAlone_SettingsInterface": "Interfaccia",
+    "IGUI_NotAlone_OptFollowCloseDoors": "Chiudi le porte dietro di me (segui)",
+    "IGUI_NotAlone_OptFollowCloseDoorsTip": "Mentre segue, chiude le porte dopo che siete passati entrambi. Disattivato per impostazione predefinita. Lavoro e faccende domestiche non sono interessati.",
     "IGUI_NotAlone_SettingsHint": "Comportamento generale di %1. Queste opzioni si applicano ovunque.",
     "IGUI_NotAlone_ReportHint": "Genera un rapporto diagnostico, apri la pagina per segnalare i problemi oppure attiva o disattiva la registrazione dettagliata.",
     "IGUI_NotAlone_MenuReset": "Ripristina ordine",

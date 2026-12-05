@@ -2209,6 +2209,8 @@
   "IGUI_NotAlone_SettingsSocial": "Social",
   "IGUI_NotAlone_SettingsFeedback": "Feedback",
   "IGUI_NotAlone_SettingsInterface": "Interface",
+  "IGUI_NotAlone_OptFollowCloseDoors": "Close doors behind me (follow)",
+  "IGUI_NotAlone_OptFollowCloseDoorsTip": "While following, shut doors after you both pass through. Off by default. Work and chore door closing is not affected.",
   "IGUI_NotAlone_SettingsHint": "General behavior for %1. These options apply everywhere.",
     "IGUI_NotAlone_ReportHint": "Generate a diagnostic report, open the bug page, or toggle verbose logging.",
     "IGUI_NotAlone_MenuReset": "Reset order",

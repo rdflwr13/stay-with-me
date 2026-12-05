@@ -4864,6 +4864,8 @@
     "IGUI_NotAlone_SettingsSocial": "Общение",
     "IGUI_NotAlone_SettingsFeedback": "Уведомления",
     "IGUI_NotAlone_SettingsInterface": "Интерфейс",
+    "IGUI_NotAlone_OptFollowCloseDoors": "Закрывать двери за мной (следование)",
+    "IGUI_NotAlone_OptFollowCloseDoorsTip": "При следовании закрывает двери после того, как вы оба прошли. По умолчанию выключено. Работа и домашние дела не затрагиваются.",
     "IGUI_NotAlone_SettingsHint": "Общее поведение %1. Эти настройки действуют везде.",
     "IGUI_NotAlone_ReportHint": "Создать отчёт об ошибке, открыть страницу ошибок или включить подробный лог.",
     "IGUI_NotAlone_PregameTitle": "Компаньон",
