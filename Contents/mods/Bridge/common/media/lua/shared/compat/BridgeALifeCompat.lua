@@ -446,7 +446,7 @@ function M.install()
             tostring(isBody(shell)), tostring(reason), tostring(caller)))
     end
 
-    if type(alife.SpawnService) == "table" then
+    if type(alife) == "table" and type(alife.SpawnService) == "table" then
         hook(alife.SpawnService, "dehydrate", "alife.dehydrate", function(original)
             return function(uid, reason, ...)
                 local binding = alife.Watchdog and alife.Watchdog.bindings and alife.Watchdog.bindings[uid]
@@ -459,7 +459,7 @@ function M.install()
         end)
     end
 
-    if type(alife.ShellAdapter) == "table" then
+    if type(alife) == "table" and type(alife.ShellAdapter) == "table" then
         hook(alife.ShellAdapter, "cleanupShell", "alife.cleanup", function(original)
             return function(shell, reason, ...)
                 if isBody(shell) then
@@ -479,7 +479,7 @@ function M.install()
         end)
     end
 
-    if type(alife.Executor) == "table" then
+    if type(alife) == "table" and type(alife.Executor) == "table" then
         hook(alife.Executor, "release", "alife.release", function(original)
             return function(uid, reason, ...)
                 local entry = alife.Executor.executed and alife.Executor.executed[uid]
