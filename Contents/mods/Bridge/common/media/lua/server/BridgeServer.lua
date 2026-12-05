@@ -2625,10 +2625,14 @@ BridgeServer.guestTick = guestTick
 
 function BridgeServer.sweepStaleBodies(reason)
     local md = world()
+    if md == nil or md.players == nil then return 0 end
     local prev, spots = BridgeData.prevIndex(md.players, BridgeData.prevNow())
-    local removed, reclaimed = 0, 0
+    local removed, reclaimed, kept = 0, 0, 0
     local batch = {}
     local changed = false
+    local toRemove = {}
+    local issued = nil
+    pcall(function() issued = issuedMap() end)
     local list = nil
     pcall(function() list = getCell():getZombieList() end)
     if list == nil then return 0 end
@@ -2638,7 +2642,8 @@ function BridgeServer.sweepStaleBodies(reason)
             local pid = nil
             pcall(function() pid = z:getPersistentOutfitID() end)
             if pid ~= nil then
-                local marked = BridgeServer.hasMark(pid) == true
+                local hasMark = BridgeServer.hasMark(pid) == true
+                local marked = hasMark and issued ~= nil and issued[pid] ~= nil
                 local candidate = marked or (prev[pid] ~= nil and staleNearSpot(spots, z, 10))
                 if not candidate then
                     local mdFlag = false
@@ -2655,6 +2660,9 @@ function BridgeServer.sweepStaleBodies(reason)
                         pcall(function() varSurvivor = z:getVariableBoolean("SurvivorNPC") == true end)
                     end
                     candidate = mdFlag or varBody or varSurvivor
+                end
+                if not candidate and hasMark then
+                    kept = kept + 1
                 end
                 if candidate then
                     local dead, foreign, dragged, reanim = false, false, false, false
@@ -2679,8 +2687,7 @@ function BridgeServer.sweepStaleBodies(reason)
                                 reclaimed = reclaimed + 1
                             else
                                 tripwire("sweepStale", z, reason, "BridgeServer.sweepStaleBodies")
-                                staleRemoveBody(z, batch)
-                                removed = removed + 1
+                                toRemove[#toRemove + 1] = z
                             end
                         end
                     end
@@ -2688,10 +2695,22 @@ function BridgeServer.sweepStaleBodies(reason)
             end
         end
     end
+    for _, z in ipairs(toRemove) do
+        if staleRemoveBody(z, batch) ~= nil then
+            removed = removed + 1
+        end
+    end
     if #batch > 0 then sendServerCommand("Bridge", "stale", { items = batch }) end
     if changed then transmit() end
     if removed > 0 or reclaimed > 0 then
         log(string.format("stale sweep %s: removed=%d reclaimed=%d", tostring(reason), removed, reclaimed))
+    end
+    if kept > 0 then
+        local now = nowMs()
+        if BridgeServer.keptAt == nil or now - BridgeServer.keptAt >= 60000 then
+            BridgeServer.keptAt = now
+            log(string.format("stale sweep %s: kept %d marked body(ies) with no issued record", tostring(reason), kept))
+        end
     end
     return removed + reclaimed
 end

@@ -4200,6 +4200,23 @@ function Bridge.setStoreCat(cat, on)
     return tostring(cat) .. "=" .. tostring(on == true)
 end
 
+function Bridge.setDoorIgnore(x, y, z, north, ignore, key)
+    if Bridge.store == nil then return nil end
+    if type(key) ~= "string" or key == "" then
+        key = tostring(x) .. "," .. tostring(y) .. "," .. tostring(z) .. (north and "N" or "W")
+    end
+    local set = Bridge.store.doorIgnore
+    if type(set) ~= "table" then set = {} end
+    if ignore == true then set[key] = true else set[key] = nil end
+    local clean = BridgeData.cleanDoorIgnore(set) or {}
+    Bridge.store.doorIgnore = clean
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { doorIgnore = clean }) end)
+    end
+    log("doorIgnore " .. key .. "=" .. tostring(ignore == true))
+    return key
+end
+
 function Bridge.setLootOption(key, value)
     if key ~= "lootCorpses" and key ~= "lootVehicles" then
         return "no such loot option: " .. tostring(key)
@@ -9679,6 +9696,7 @@ function Bridge.sweepStaleBodies(reason)
         prev, spots = BridgeData.prevIndex(Bridge.world and Bridge.world.players, BridgeData.prevNow())
     end)
     local n = 0
+    local toRemove = {}
     pcall(function()
         local cell = getCell()
         if cell == nil then return end
@@ -9689,7 +9707,10 @@ function Bridge.sweepStaleBodies(reason)
             if z ~= nil and z ~= Bridge.body then
                 local pid = zombieOutfitId(z)
                 if pid ~= nil then
-                    local marked = BridgeRemnant ~= nil and BridgeRemnant.hasMark(pid) == true
+                    local marked = BridgeRemnant ~= nil
+                        and BridgeRemnant.hasMark(pid) == true
+                        and type(BridgeRemnant.isIssued) == "function"
+                        and BridgeRemnant.isIssued(pid) == true
                     local candidate = marked or (prev[pid] ~= nil and staleNear(spots, z, 10))
                     if not candidate then
                         local mdFlag = false
@@ -9715,19 +9736,22 @@ function Bridge.sweepStaleBodies(reason)
                         pcall(function() dragged = BridgeData.dragged(z) == true end)
                         pcall(function() reanim = z:isReanimatedPlayer() == true end)
                         if not dead and not foreign and not dragged and not reanim then
-                            if staleRemove(z) then
-                                n = n + 1
-                                if n == 1 then
-                                    log(string.format("stale sweep %s: first body id=%s at %.1f %.1f %.0f",
-                                        tostring(reason), tostring(pid), bx, by, bz))
-                                end
-                            end
+                            toRemove[#toRemove + 1] = { body = z, pid = pid, x = bx, y = by, z = bz }
                         end
                     end
                 end
             end
         end
     end)
+    for _, e in ipairs(toRemove) do
+        if staleRemove(e.body) then
+            n = n + 1
+            if n == 1 then
+                log(string.format("stale sweep %s: first body id=%s at %.1f %.1f %.0f",
+                    tostring(reason), tostring(e.pid), e.x, e.y, e.z))
+            end
+        end
+    end
     return n
 end
 

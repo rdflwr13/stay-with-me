@@ -2237,6 +2237,8 @@ BridgeData.VISITED_NAME_MAX = 32
 BridgeData.CITIES_MAX = 32
 BridgeData.CITY_KEY_MAX = 32
 
+BridgeData.DOOR_IGNORE_MAX = 64
+
 
 function BridgeData.cleanCities(t)
     if type(t) ~= "table" then return nil end
@@ -2287,6 +2289,27 @@ function BridgeData.cleanVisited(t)
         end
         if oldestKey == nil then break end
         out[oldestKey] = nil
+        n = n - 1
+    end
+    return out
+end
+
+
+function BridgeData.cleanDoorIgnore(t)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    local n = 0
+    for k, v in pairs(t) do
+        if type(k) == "string" and v == true and string.match(k, "^%-?%d+,%-?%d+,%-?%d+[NW]$") ~= nil then
+            out[k] = true
+            n = n + 1
+        end
+    end
+    while n > BridgeData.DOOR_IGNORE_MAX do
+        local drop = nil
+        for k in pairs(out) do drop = k break end
+        if drop == nil then break end
+        out[drop] = nil
         n = n - 1
     end
     return out

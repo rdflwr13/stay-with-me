@@ -2591,6 +2591,17 @@ function BridgeMenu.onPryOpen(target)
     log("pry open from menu: " .. tostring(res))
 end
 
+function BridgeMenu.onToggleDoorIgnore(target)
+    if Bridge == nil or target == nil or type(Bridge.setDoorIgnore) ~= "function" then return end
+    local key = target.key
+    if key == nil and BridgeMove ~= nil and type(BridgeMove.doorKey) == "function" then
+        key = BridgeMove.doorKey(target.obj)
+    end
+    if key == nil then return end
+    local marked = Bridge.store ~= nil and Bridge.store.doorIgnore ~= nil and Bridge.store.doorIgnore[key] == true
+    Bridge.setDoorIgnore(target.x, target.y, target.z, target.north, not marked, key)
+end
+
 function BridgeMenu.onSmashWindow(target)
     if BridgeTask == nil or target == nil then return end
     local res = BridgeTask.start("smashWindow", { target })
@@ -2723,6 +2734,24 @@ function BridgeMenu.onOpeningsMenu(playerNum, context, worldobjects, test)
                 local opt = addCompanion(context, door, label, target, function(t) BridgeMenu.onOpeningHere(kind, t) end, true)
                 if opt ~= nil and (BridgeTask.active or BridgeTask.doorBlocked(door, mode) ~= nil) then
                     opt.notAvailable = true
+                end
+            end
+        end
+    end
+
+    if BridgeMove ~= nil and type(BridgeMove.doorKey) == "function" then
+        local door = doorHere(worldobjects)
+        if door ~= nil then
+            local key = BridgeMove.doorKey(door)
+            if key ~= nil then
+                local marked = Bridge.store.doorIgnore ~= nil and Bridge.store.doorIgnore[key] == true
+                local label = tr(marked and "DoorIgnoreUnmark" or "DoorIgnoreMark")
+                local sq = nil
+                pcall(function() sq = door:getSquare() end)
+                if sq ~= nil then
+                    local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), north = door:getNorth() == true, key = key }
+                    local opt = addCompanion(context, door, label, target, BridgeMenu.onToggleDoorIgnore, true)
+                    if opt ~= nil then tip(opt, tr(marked and "DoorIgnoreUnmarkTip" or "DoorIgnoreMarkTip")) end
                 end
             end
         end

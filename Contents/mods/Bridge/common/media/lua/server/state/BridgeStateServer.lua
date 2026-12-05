@@ -284,6 +284,19 @@ local function applyLists(ctx)
             end
         end
     end
+    if args.doorIgnore ~= nil then
+        local list = BridgeData.cleanDoorIgnore(args.doorIgnore)
+        if list ~= nil then
+            local old = BridgeData.cleanDoorIgnore(rec.doorIgnore) or {}
+            local same = true
+            for k, v in pairs(old) do if list[k] ~= v then same = false break end end
+            for k, v in pairs(list) do if old[k] ~= v then same = false break end end
+            if not same then
+                rec.doorIgnore = list
+                changed = true
+            end
+        end
+    end
     if args.storeCats ~= nil then
         local cats = BridgeData.cleanLootCats(args.storeCats)
         if cats ~= nil then

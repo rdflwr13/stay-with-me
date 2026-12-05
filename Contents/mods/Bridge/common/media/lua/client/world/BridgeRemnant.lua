@@ -101,6 +101,13 @@ local function issue(id)
 end
 
 
+function BridgeRemnant.isIssued(id)
+    if type(id) ~= "number" then return false end
+    local ok, known = pcall(function() return issuedMap()[id] ~= nil end)
+    return ok and known == true
+end
+
+
 local function modsKey()
     local key = nil
     pcall(function()

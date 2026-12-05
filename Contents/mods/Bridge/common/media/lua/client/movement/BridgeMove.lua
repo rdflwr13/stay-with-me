@@ -3543,6 +3543,28 @@ function DOOR.doorSide(rec, x, y)
     return (v < rec.edge) and -1 or 1, math.abs(v - rec.edge)
 end
 
+function BridgeMove.doorKey(door)
+    if door == nil then return nil end
+    local key = nil
+    pcall(function()
+        local kind = DOOR.doorKind(door)
+        local anchor = DOOR.doorAnchor(door, kind)
+        key = BridgeDoors.key(anchor)
+    end)
+    return key
+end
+
+
+function BridgeMove.doorIgnored(door)
+    if door == nil then return false end
+    local key = BridgeMove.doorKey(door)
+    if key == nil then return false end
+    local set = Bridge ~= nil and Bridge.store ~= nil and Bridge.store.doorIgnore or nil
+    if type(set) ~= "table" then return false end
+    return set[key] == true
+end
+
+
 function BridgeMove.rememberDoor(body, door, kind, cells, north)
     if #cells == 0 then return end
     local rec = { door = door, kind = kind, cells = cells, north = north, tick = Bridge.time }
@@ -3605,7 +3627,7 @@ function BridgeMove.rememberDoorNear(body)
                             for _, r in ipairs(BridgeMove.opened) do
                                 if r.door == object then have = true end
                             end
-                            if not have then
+                            if not have and not BridgeMove.doorIgnored(object) then
                                 local adopted = false
                                 pcall(function()
                                     local kind = DOOR.doorKind(object)
@@ -3825,6 +3847,20 @@ function BridgeMove.closeBehind(body)
             st.closed, st.skipRoute, st.skipJob, st.skipKeep, st.waits, st.walkedAway, st.other, #list))
     end
     if #list == 0 then return end
+    for i = #list, 1, -1 do
+        local rec = list[i]
+        if BridgeMove.doorIgnored(rec.door) then
+            table.remove(list, i)
+            if rec.ignoredLogged ~= true then
+                rec.ignoredLogged = true
+                st.other = st.other + 1
+                BridgeMove.doorLast = sformat("left open: ignored %s at %d,%d", tostring(rec.kind),
+                    rec.cells[1].x, rec.cells[1].y)
+                log("door " .. BridgeMove.doorLast)
+            end
+        end
+    end
+    if #list == 0 then return end
     local bx, by, bz = body:getX(), body:getY(), body:getZ()
     local jobDoor = nil
     if BridgeTask ~= nil and BridgeTask.active == true and BridgeTask.current ~= nil
@@ -3934,6 +3970,13 @@ function BridgeMove.closeNow(body, rec, passed)
     local idx = nil
     for i, r in ipairs(list) do if r == rec then idx = i end end
     if idx == nil then return nil end
+    if rec ~= nil and BridgeMove.doorIgnored(rec.door) then
+        table.remove(list, idx)
+        BridgeMove.doorLast = sformat("left open: ignored %s at %d,%d", tostring(rec.kind),
+            rec.cells[1].x, rec.cells[1].y)
+        log("door " .. BridgeMove.doorLast)
+        return nil
+    end
     local why = nil
     local open = false
     pcall(function() open = rec.door:getObjectIndex() ~= -1 and rec.door:IsOpen() end)
