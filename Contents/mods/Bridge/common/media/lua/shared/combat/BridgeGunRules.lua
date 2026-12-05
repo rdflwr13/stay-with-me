@@ -2471,6 +2471,35 @@ function BridgeGunRules.setAmmoList(item, list)
 end
 
 
+function BridgeGunRules.magazineDesc(magazine)
+    if magazine == nil then return nil end
+    local desc = {
+        fullType = nil,
+        maxAmmo = 0,
+        ammoTypeKey = nil,
+        ammoFamily = nil,
+        reloadFamily = "rifle",
+    }
+    pcall(function() desc.fullType = magazine:getFullType() end)
+    pcall(function() desc.maxAmmo = math.floor(tonumber(magazine:getMaxAmmo()) or 0) end)
+    pcall(function()
+        local ammo = magazine:getAmmoType()
+        if ammo ~= nil then desc.ammoTypeKey = ammo:getItemKey() end
+    end)
+    local ammoMod = gunworksAmmo()
+    if ammoMod ~= nil and type(desc.ammoTypeKey) == "string" then
+        pcall(function() desc.ammoFamily = ammoMod.GetFamilyForItem(magazine) end)
+        if desc.ammoFamily == nil then
+            pcall(function()
+                local _, family = ammoMod.FindBulletEntry(desc.ammoTypeKey)
+                if family ~= nil then desc.ammoFamily = family end
+            end)
+        end
+    end
+    return desc
+end
+
+
 function BridgeGunRules.popGunRound(body, item)
     if item == nil or not BridgeGunRules.isGun(item) then return nil, 0 end
     local n = BridgeGunRules.roundsOf(item)
@@ -2529,6 +2558,45 @@ function BridgeGunRules.popGunRound(body, item)
     end
     if type(BridgeGunRules.ggsSyncCount) == "function" and not internal then
         pcall(function() BridgeGunRules.ggsSyncCount(item) end)
+    end
+    return roundItem, n - 1
+end
+
+
+function BridgeGunRules.popMagazineRound(body, magazine)
+    if magazine == nil or BridgeGunRules.isGun(magazine) then return nil, 0 end
+    local n = BridgeGunRules.roundsOf(magazine)
+    if n <= 0 then return nil, 0 end
+    local roundType = BridgeGunRules.loadedRoundType(magazine)
+    if type(roundType) ~= "string" or roundType == "" then return nil, n end
+    local roundItem = nil
+    pcall(function() roundItem = instanceItem(roundType) end)
+    if roundItem == nil then return nil, n end
+    BridgeGunRules.setRounds(magazine, n - 1, false)
+    local list = BridgeGunRules.ammoListOf(magazine)
+    if type(list) == "table" and #list > 0 then
+        local removed = false
+        for i = #list, 1, -1 do
+            if list[i] == roundType then
+                table.remove(list, i)
+                removed = true
+                break
+            end
+        end
+        if not removed then table.remove(list, #list) end
+        BridgeGunRules.setAmmoList(magazine, list)
+        if #list > 0 then
+            local ammoMod = gunworksAmmo()
+            if ammoMod ~= nil and ammoMod.AmmoProfileSetter ~= nil then
+                pcall(function() ammoMod.AmmoProfileSetter(magazine, list[#list]) end)
+            end
+        end
+        if type(BridgeGunRules.ggsConsumeRound) == "function" then
+            pcall(function() BridgeGunRules.ggsConsumeRound(magazine) end)
+        end
+    end
+    if type(BridgeGunRules.ggsSyncCount) == "function" then
+        pcall(function() BridgeGunRules.ggsSyncCount(magazine) end)
     end
     return roundItem, n - 1
 end
@@ -2698,6 +2766,21 @@ function BridgeGunRules.refreshMagazineProfile(desc)
                         addMag(t)
                     end
                 end
+            end
+        end
+    end
+    if ggsItem ~= nil then
+        local clip = nil
+        pcall(function() clip = ggsItem:getWeaponPart("Clip") end)
+        if clip ~= nil then
+            local full = nil
+            pcall(function() full = clip:getFullType() end)
+            if type(full) == "string" and full ~= "" then
+                if not desc.clipSet[full] then
+                    desc.clipSet[full] = true
+                    desc.clipTypes[#desc.clipTypes + 1] = full
+                end
+                addMag(full)
             end
         end
     end
@@ -3035,13 +3118,23 @@ end
 
 
 function BridgeGunRules.hasReloadSource(body, desc, items)
-    if body == nil or type(desc) ~= "table" then return false end
-    if desc.hasMagazineProfile ~= true then BridgeGunRules.refreshMagazineProfile(desc) end
-    if desc.magazineType ~= nil or desc.hasClipProfile == true then
-        return BridgeGunRules.findLoadedMagazine(body, desc, items) ~= nil
+    local canCheckReloadSource = body ~= nil and type(desc) == "table"
+    if not canCheckReloadSource then
+        return false
     end
-    local _, total = BridgeGunRules.findLooseRounds(body, desc, 1, items)
-    return total > 0
+
+    local loadedMagazine = BridgeGunRules.findLoadedMagazine(body, desc, items)
+    if loadedMagazine ~= nil then
+        return true
+    end
+
+    local requiresDetachableMagazine = desc.magazineType ~= nil
+    if requiresDetachableMagazine then
+        return false
+    end
+
+    local _, looseRoundCount = BridgeGunRules.findLooseRounds(body, desc, 1, items)
+    return looseRoundCount > 0
 end
 
 
@@ -4000,6 +4093,36 @@ function BridgeGunRules.selftest()
     check("insertMagazine rounds", inserted, 2)
     check("insertMagazine AmmoList kept",
         syntheticWeapon.md.AmmoList and #syntheticWeapon.md.AmmoList, 2)
+
+    local revolver = {
+        ammoTypeKey = "Base.Bullets38",
+        hasMagazineProfile = true,
+        hasClipProfile = true,
+        magazineSet = { ["MarzGuns.38357SpeedLoader6"] = true },
+    }
+    local looseRounds = {
+        getFullType = function() return "Base.Bullets38" end,
+        getCount = function() return 5 end,
+    }
+    local speedloader = {
+        getFullType = function() return "MarzGuns.38357SpeedLoader6" end,
+        getCurrentAmmoCount = function(self) return self.rounds end,
+        rounds = 0,
+    }
+    check("revolver reload with loose rounds and an empty speedloader",
+        BridgeGunRules.hasReloadSource({}, revolver, { looseRounds, speedloader }), true)
+    check("revolver cannot reload from an empty speedloader alone",
+        BridgeGunRules.hasReloadSource({}, revolver, { speedloader }), false)
+    speedloader.rounds = 6
+    check("revolver reload with a loaded speedloader",
+        BridgeGunRules.hasReloadSource({}, revolver, { speedloader }), true)
+    local pistol = {
+        ammoTypeKey = "Base.Bullets38",
+        magazineType = "Base.TestMagazine",
+        hasMagazineProfile = true,
+    }
+    check("detachable-magazine weapon cannot reload from loose rounds alone",
+        BridgeGunRules.hasReloadSource({}, pistol, { looseRounds }), false)
 
     local de44 = descOf("Base.DE44")
     if de44 ~= nil then

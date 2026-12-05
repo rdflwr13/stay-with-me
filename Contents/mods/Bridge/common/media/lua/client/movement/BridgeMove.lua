@@ -186,8 +186,10 @@ function BridgeMove.followDebug(tag, body, why, pend, force)
     local now = Bridge.time or 0
     local key = tostring(tag) .. "|" .. tostring(why) .. "|" .. tostring(BridgeMove.moving)
         .. "|" .. tostring(BridgeMove.steering) .. "|" .. tostring(BridgeMove.pathing)
-    if not force and BridgeMove.followDbgKey == key and now - (BridgeMove.followDbgAt or -999) < 10 then return end
-    BridgeMove.followDbgKey, BridgeMove.followDbgAt = key, now
+    BridgeMove.followDbgSeen = BridgeMove.followDbgSeen or {}
+    local seen = BridgeMove.followDbgSeen[tostring(tag)]
+    if not force and seen ~= nil and seen.key == key and now - (seen.at or -999) < 30 then return end
+    BridgeMove.followDbgSeen[tostring(tag)] = { key = key, at = now }
     local bump, asn, bmoving = "?", "?", "?"
     pcall(function()
         bump = tostring(body:getBumpType())

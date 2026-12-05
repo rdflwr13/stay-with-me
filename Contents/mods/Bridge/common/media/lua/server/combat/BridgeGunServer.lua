@@ -753,6 +753,45 @@ end
 
 
 
+BridgeServer.Commands.gunUnloadMagOne = function(player, args)
+    local who = player:getUsername()
+    local rec = BridgeServer.record(who)
+    local magId = tonumber(type(args) == "table" and args.magId or nil)
+    if magId == nil then return end
+    local body = BridgeServer.currentBody(who, rec)
+    if body == nil then return end
+    local magazine = nil
+    if BridgeServer.magRef == nil then BridgeServer.magRef = {} end
+    local ref = BridgeServer.magRef[tostring(who)]
+    if ref ~= nil and ref.id == magId and ref.item ~= nil then
+        local live = false
+        pcall(function() live = ref.item:getContainer() ~= nil end)
+        if live then magazine = ref.item end
+    end
+    if magazine == nil then
+        pcall(function() magazine = BridgeGunRules.findItemById(body, magId) end)
+        if magazine ~= nil then BridgeServer.magRef[tostring(who)] = { id = magId, item = magazine } end
+    end
+    if magazine == nil then
+        BridgeServer.log("gunUnloadMagOne: magazine not found for " .. tostring(who))
+        return
+    end
+    local roundItem, remaining = BridgeGunRules.popMagazineRound(body, magazine)
+    if roundItem == nil then
+        BridgeServer.log("gunUnloadMagOne: no round to unload for " .. tostring(who))
+        return
+    end
+    BridgeGunRules.placeItem(body, roundItem)
+    local dest = nil
+    pcall(function() dest = roundItem:getContainer() end)
+    if dest ~= nil then pcall(function() sendAddItemToContainer(dest, roundItem) end) end
+    pcall(function() sendItemStats(roundItem) end)
+    pcall(function() sendItemStats(magazine) end)
+    BridgeServer.logf("gunUnloadMagOne %s left=%d", tostring(roundItem:getFullType()), remaining)
+end
+
+
+
 BridgeServer.Commands.chopHit = function(player, args)
     local body, sq = BridgeServer.companionAtRelaxed(player, args, 6)
     if body == nil or sq == nil then return end
