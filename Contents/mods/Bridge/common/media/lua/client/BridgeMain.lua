@@ -678,6 +678,18 @@ local function aliveUncached()
         if Bridge.time - (Bridge.markLostLogAt or -99999) >= 60 then
             Bridge.markLostLogAt = Bridge.time
             log("body mark gone: the object is not hers any more (reused by the game or reset)")
+            pcall(function()
+                local md = Bridge.body:getModData()
+                local keys = {}
+                if type(md) == "table" then for k in pairs(md) do keys[#keys + 1] = tostring(k) end end
+                table.sort(keys)
+                log(string.format("markgone diag: onlineId=%s pid=%s storeId=%s inList=%s pos=%d,%d,%d md=[%s]",
+                    tostring(Bridge.body:getOnlineID()), tostring(Bridge.body:getPersistentOutfitID()),
+                    tostring(Bridge.store ~= nil and Bridge.store.bodyId or nil),
+                    tostring(Bridge.bodyInClientList(Bridge.store ~= nil and Bridge.store.bodyId or nil)),
+                    math.floor(Bridge.body:getX()), math.floor(Bridge.body:getY()), math.floor(Bridge.body:getZ()),
+                    table.concat(keys, ",")))
+            end)
         end
         return false
     end
@@ -1457,6 +1469,10 @@ function Bridge.guardOutfit(b)
         return false
     end
     local hit, now, skin = Bridge.redressedByGame(b)
+    if hit then
+        local okM, marked = pcall(function() return b:getVariableBoolean(CFG.BODY.VAR) end)
+        log(string.format("guardOutfit re-dress: skin=%s marked=%s", tostring(skin), tostring(okM and marked)))
+    end
     if not hit then
         local visuals = -1
         pcall(function() visuals = b:getItemVisuals():size() end)
@@ -2081,7 +2097,12 @@ function Bridge.adoptServerBody(zombie)
     Bridge.kind = "zombie"
     local adoptedId = -1
     pcall(function() adoptedId = zombie:getPersistentOutfitID() end)
-    log("adopted body id=" .. tostring(adoptedId))
+    local adoptedOid = -1
+    pcall(function() adoptedOid = zombie:getOnlineID() end)
+    warn("adopted body id=" .. tostring(adoptedId)
+        .. " [SWM-TRIPWIRE] side=client event=readopt storeId=" .. tostring(adoptedId)
+        .. " onlineId=" .. tostring(adoptedOid)
+        .. " lastCmds=" .. table.concat(Bridge.swmCmdRing or {}, ","))
     Bridge.companionCensus("adopt " .. tostring(adoptedId))
     pcall(function()
         local list = Bridge.companionBodies()
@@ -4944,6 +4965,15 @@ function Bridge.compat(parts)
     return module.status()
 end
 
+
+Bridge.swmCmdRing = Bridge.swmCmdRing or {}
+Events.OnServerCommand.Add(function(module, command, args)
+    if module == "Bridge" or module == "ProjectALife" then
+        local ring = Bridge.swmCmdRing
+        ring[#ring + 1] = tostring(module) .. "/" .. tostring(command)
+        while #ring > 8 do table.remove(ring, 1) end
+    end
+end)
 
 Events.OnServerCommand.Add(function(module, command, args)
     if module ~= "ProjectALife" or type(command) ~= "string" then return end
@@ -10000,6 +10030,13 @@ function Bridge.lostBodyCheck()
         Bridge.lostNext = math.max(Bridge.time, (Bridge.lostSince or Bridge.time) + CFG.LOST.AFTER)
     end
     if Bridge.time < Bridge.lostNext then return end
+    pcall(function()
+        local marked = false
+        if Bridge.body ~= nil then marked = Bridge.body:getVariableBoolean(CFG.BODY.VAR) == true end
+        log(string.format("lostBodyCheck: id=%s alive=%s inList=%s marked=%s lostSince=%s lostTries=%s",
+            tostring(st.bodyId), tostring(Bridge.alive()), tostring(Bridge.bodyInClientList(st.bodyId)),
+            tostring(marked), tostring(Bridge.lostSince), tostring(Bridge.lostTries)))
+    end)
     Bridge.lostTries = (Bridge.lostTries or 0) + 1
     Bridge.lostNext = Bridge.time + CFG.LOST.RETRY[math.min(Bridge.lostTries, #CFG.LOST.RETRY)]
     local x, y, z

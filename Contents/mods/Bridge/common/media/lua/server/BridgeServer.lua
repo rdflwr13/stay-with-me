@@ -49,6 +49,23 @@ local function logf(fmt, ...)
     if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeServer] " .. string.format(fmt, ...)) end
 end
 local function warn(text) print("[BridgeServer] " .. tostring(text)) end
+local function tripwire(event, body, reason, caller)
+    local sid, oid, pid, ex, inList, asn = nil, nil, nil, nil, nil, nil
+    if body ~= nil then
+        pcall(function() sid = body:getPersistentOutfitID() end)
+        pcall(function() oid = body:getOnlineID() end)
+        pcall(function() pid = body:getID() end)
+        pcall(function() ex = body:isExistInTheWorld() end)
+        pcall(function() asn = body:getActionStateName() end)
+        pcall(function()
+            local list = getCell():getZombieList()
+            inList = list ~= nil and list:contains(body) == true
+        end)
+    end
+    warn(string.format("[SWM-TRIPWIRE] side=server event=%s storeId=%s onlineId=%s id=%s exist=%s inList=%s state=%s reason=%s caller=%s",
+        tostring(event), tostring(sid), tostring(oid), tostring(pid), tostring(ex), tostring(inList),
+        tostring(asn), tostring(reason), tostring(caller)))
+end
 local function nowMs()
     local t = 0
     pcall(function() t = getTimestampMs() end)
@@ -322,6 +339,7 @@ end
 
 local function releaseBody(body)
     if body == nil then return end
+    tripwire("releaseBody", body, "release", "BridgeServer.releaseBody")
     unmarkHuman(body)
     pcall(function() body:setInvulnerable(false) end)
     pcall(function() body:setGodMod(false, true) end)
@@ -351,6 +369,7 @@ local function currentBody(who, rec)
         pcall(function() ok = b:getPersistentOutfitID() == rec.bodyId and not b:isDead() and b:isExistInTheWorld() end)
     end
     if not ok then
+        tripwire("currentBody_lost", b, "pid=" .. tostring(rec.bodyId), "BridgeServer.currentBody")
         if b ~= nil then
             local alive, inWorld, ours, pidNow = false, false, false, nil
             pcall(function()
@@ -405,6 +424,7 @@ end
 
 local function forget(who, rec, why)
     local b = BridgeServer.bodies[who]
+    tripwire("forget", b, why, "BridgeServer.forget")
     rec.horse = nil
     if stillBody(b, rec.bodyId) then releaseBody(b) end
     if b ~= nil and not stillBody(b, rec.bodyId) then
@@ -425,6 +445,7 @@ end
 local function removeBody(who, rec)
     rec.horse = nil
     local body = currentBody(who, rec)
+    tripwire("removeBody", body, "who=" .. tostring(who), "BridgeServer.removeBody")
     if body ~= nil then
         pcall(function()
             BridgeData.notePrevBody(rec, body:getPersistentOutfitID(),
@@ -815,6 +836,7 @@ BridgeServer.Commands.despawn = function(player, args)
         return
     end
     local id = rec.bodyId
+    tripwire("despawn", currentBody(who, rec), "owner", "BridgeServer.Commands.despawn")
     local found = removeBody(who, rec)
 
 
@@ -839,6 +861,7 @@ BridgeServer.Commands.respawn = function(player, args)
     if args.id ~= nil and rec.bodyId ~= nil and args.id ~= rec.bodyId then return end
     if rec.bodyId ~= nil then
         local body = currentBody(who, rec)
+        tripwire("respawn", body, "client_missed", "BridgeServer.Commands.respawn")
         local online, owner = "?", "?"
         if body ~= nil then
             pcall(function() online = tostring(body:getOnlineID()) end)
@@ -1338,6 +1361,7 @@ end
 
 local function staleRemoveBody(z, batch)
     if z == nil then return nil end
+    tripwire("staleRemoveBody", z, "batch", "BridgeServer.staleRemoveBody")
     local pid, oid, x, y, zz = nil, nil, nil, nil, nil
     pcall(function()
         pid = z:getPersistentOutfitID()
@@ -2654,6 +2678,7 @@ function BridgeServer.sweepStaleBodies(reason)
                                 changed = true
                                 reclaimed = reclaimed + 1
                             else
+                                tripwire("sweepStale", z, reason, "BridgeServer.sweepStaleBodies")
                                 staleRemoveBody(z, batch)
                                 removed = removed + 1
                             end
@@ -2748,6 +2773,7 @@ function BridgeServer.restartPass()
                     e.s = nil
                     log("restart pass: reclaimed body id=" .. tostring(pid) .. " for " .. tostring(s.who))
                 else
+                    tripwire("restartPass", found, "restart", "BridgeServer.restartPass")
                     local did = staleRemoveBody(found, batch)
                     if did ~= nil then done = done + 1 end
                     used[found] = true
