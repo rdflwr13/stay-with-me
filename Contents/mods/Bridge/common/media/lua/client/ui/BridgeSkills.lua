@@ -315,6 +315,7 @@ function BridgeSkills.categoryOf(item)
     local skillInfo = nil
     pcall(function() skillInfo = BridgeSkills.bookInfo(item) end)
     if skillInfo ~= nil then return "skill" end
+    if not instanceof(item, "Literature") then return nil end
     local full = nil
     pcall(function() full = item:getFullType() end)
     if type(full) ~= "string" then return nil end
