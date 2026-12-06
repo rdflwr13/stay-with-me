@@ -234,6 +234,62 @@ function BridgeTorchShared.isFlashlight(item)
 end
 
 
+local function isWeaponLightPart(part)
+    if part == nil then return false end
+    local strength = 0
+    pcall(function() strength = tonumber(part:getLightStrength()) or 0 end)
+    return strength > 0
+end
+
+local weaponMemo = setmetatable({}, { __mode = "k" })
+
+local function partCount(gun)
+    if gun == nil then return 0 end
+    if type(gun.getAllWeaponParts) ~= "function" then return 0 end
+    local n = 0
+    pcall(function()
+        local parts = gun:getAllWeaponParts()
+        if parts ~= nil then n = parts:size() end
+    end)
+    return tonumber(n) or 0
+end
+
+function BridgeTorchShared.weaponLight(body)
+    if body == nil then return nil end
+    if BridgeGunRules == nil or type(BridgeGunRules.eachWeaponPart) ~= "function" then return nil end
+    local hands = {}
+    pcall(function() hands[1] = body:getPrimaryHandItem() end)
+    pcall(function() hands[2] = body:getSecondaryHandItem() end)
+    local now = memoClock()
+    local memo = now ~= nil and weaponMemo[body] or nil
+    if memo ~= nil and now - memo.at < memoTtl()
+        and memo.p == hands[1] and memo.s == hands[2]
+        and memo.pn == partCount(hands[1]) and memo.sn == partCount(hands[2]) then
+        return memo.part
+    end
+    local found = nil
+    for i = 1, 2 do
+        local gun = hands[i]
+        if gun ~= nil and (i == 1 or gun ~= hands[1]) then
+            local isGun = false
+            pcall(function() isGun = instanceof(gun, "HandWeapon") == true and gun:isRanged() == true end)
+            if isGun then
+                local part = BridgeGunRules.eachWeaponPart(gun, function(p)
+                    if isWeaponLightPart(p) then return p end
+                    return nil
+                end)
+                if part ~= nil then found = part break end
+            end
+        end
+    end
+    if now ~= nil then
+        weaponMemo[body] = { at = now, p = hands[1], s = hands[2],
+            pn = partCount(hands[1]), sn = partCount(hands[2]), part = found }
+    end
+    return found
+end
+
+
 function BridgeTorchShared.charge(item)
     local c = 1
     pcall(function()
@@ -369,6 +425,8 @@ end
 
 function BridgeTorchShared.findTorch(body)
     if body == nil then return nil end
+    local weapon = BridgeTorchShared.weaponLight(body)
+    if weapon ~= nil then return weapon end
     local now = memoClock()
     local memo = now ~= nil and itemMemo[body] or nil
     if memo ~= nil and now - memo.at < memoTtl() then return memo.item end
@@ -641,6 +699,7 @@ function BridgeTorchShared.drain(body, dt)
     if body == nil then return false, "none" end
     local item = BridgeTorchShared.findTorch(body)
     if item == nil then return false, "none" end
+    if BridgeTorchShared.weaponLight(body) ~= nil then return false, "weapon-light" end
     if not BridgeTorchShared.isDrainable(item) then return false, "not-drainable" end
     local c = BridgeTorchShared.charge(item)
     if c <= 0.0001 then return true, "empty" end

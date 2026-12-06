@@ -2809,6 +2809,8 @@ local function finishMagCare(body, reason)
     BridgeGunfight.magCareMode = nil
     BridgeGunfight.magCareDesc = nil
     BridgeGunfight.magCareBody = nil
+    BridgeGunfight.magCareBoxAt = nil
+    BridgeGunfight.magCareBoxTicks = 0
     BridgeGunfight.careUiAt = nil
     BridgeGunfight.magCareAt = Bridge.time or 0
     BridgeGunfight.info = "magazine ready"
@@ -2881,15 +2883,47 @@ local function advanceMagCare(body, gun)
     if items == nil then items = BridgeGunRules.itemsOf(body) end
     local removed = BridgeGunRules.removeOneLooseRound(body, gun, items)
     if removed == nil then
-        finishMagCare(body, "no loose rounds")
-        return false
+        local box = BridgeGunRules.findAmmoBox(body, gun, items)
+        if box == nil then
+            finishMagCare(body, "no loose rounds")
+            return false
+        end
+        if BridgeGunfight.magCareBoxAt == nil then
+            BridgeGunfight.magCareBoxAt = now
+            BridgeGunfight.magCareBoxTicks = math.max(15, tonumber(box.ticks) or 75)
+            BridgeGunfight.info = "opening " .. tostring(box.type)
+            U.logf("magazine care: opening box %s -> %s", tostring(box.type), tostring(box.out))
+            if uiDue and not BridgeGunfight.reloadFleeMoving and not BridgeGunfight.standoffMoving then
+                maintenancePlant(body, "NA_OpenAmmoBox")
+            end
+            return true
+        end
+        if not U.actionElapsed(BridgeGunfight.magCareBoxAt, BridgeGunfight.magCareBoxTicks) then
+            if uiDue and not BridgeGunfight.reloadFleeMoving and not BridgeGunfight.standoffMoving then
+                maintenancePlant(body, "NA_OpenAmmoBox")
+            end
+            return true
+        end
+        BridgeGunfight.magCareBoxAt = nil
+        BridgeGunfight.magCareBoxTicks = 0
+        local opened = false
+        pcall(function() opened = BridgeGunRules.openAmmoBox(body, box.item, box.out, box.amount) == true end)
+        if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() end
+        clearAmmoPresence()
+        BridgeGunfight.magCareItems = BridgeGunRules.itemsOf(body)
+        if not opened then
+            finishMagCare(body, "ammo box failed")
+            return false
+        end
+        U.logf("magazine care: opened box %s +%d %s", tostring(box.type), box.amount or 0, tostring(box.out))
+        return true
     end
     clearAmmoPresence()
     items = BridgeGunRules.itemsOf(body)
     BridgeGunfight.magCareItems = items
     local got = 1
     U.tellLoadOne(removed, BridgeGunfight.magCareMagId)
-    local maxAmmo = tonumber(gun.maxAmmo) or 0
+    local maxAmmo = tonumber(gun and gun.maxAmmo) or 0
     local magMax = 0
     pcall(function() magMax = math.floor(tonumber(magazine:getMaxAmmo()) or 0) end)
     if magMax > 0 then maxAmmo = magMax end
@@ -2917,7 +2951,7 @@ local function advanceMagCare(body, gun)
         return false
     end
     local _, total = BridgeGunRules.findLooseRounds(body, gun, 1, items)
-    if total <= 0 then
+    if total <= 0 and BridgeGunRules.findAmmoBox(body, gun, items) == nil then
         finishMagCare(body, "no loose rounds")
         return false
     end
@@ -3005,6 +3039,8 @@ local function magazineCare(body, gun, force, items)
     BridgeGunfight.magCareMag = magazine
     BridgeGunfight.magCareItems = items
     BridgeGunfight.magCareRounds = BridgeGunRules.roundsOf(magazine)
+    BridgeGunfight.magCareBoxAt = nil
+    BridgeGunfight.magCareBoxTicks = 0
     BridgeGunfight.magCareUntil = (Bridge.time or 0) + (firstTicks / U.speedMult())
     local startType, startCap = nil, 0
     pcall(function() startType = magazine:getFullType() end)
@@ -3042,7 +3078,7 @@ function BridgeGunfight.magazineCareNow(body, magazine, mode)
         mode = "load"
         if maxAmmo > 0 and rounds >= maxAmmo then return false end
         local _, total = BridgeGunRules.findLooseRounds(body, desc, 1, items)
-        if (tonumber(total) or 0) <= 0 then return false end
+        if (tonumber(total) or 0) <= 0 and BridgeGunRules.findAmmoBox(body, desc, items) == nil then return false end
     end
     local firstTicks = U.stageTicks(RELOAD.ROUND_MAGAZINE)
     BridgeGunfight.magCareMode = mode
@@ -3056,6 +3092,8 @@ function BridgeGunfight.magazineCareNow(body, magazine, mode)
     BridgeGunfight.magCareMag = magazine
     BridgeGunfight.magCareItems = items
     BridgeGunfight.magCareRounds = rounds
+    BridgeGunfight.magCareBoxAt = nil
+    BridgeGunfight.magCareBoxTicks = 0
     BridgeGunfight.magCareUntil = (Bridge.time or 0) + (firstTicks / U.speedMult())
     BridgeGunfight.info = (mode == "unload") and "unloading magazine" or "loading magazine"
     magCareBegin(body, magazine, BridgeGunfight.reloadFleeMoving or BridgeGunfight.standoffMoving)
@@ -4499,7 +4537,7 @@ function BridgeGunfight.fastForwardTick(body)
         return ammoOpenTick(body)
     end
     if BridgeGunfight.magCareStage ~= nil then
-        return advanceMagCare(body, BridgeGunfight.gun)
+        return advanceMagCare(body, BridgeGunfight.magCareDesc or BridgeGunfight.gun)
     end
     return false
 end
@@ -6740,7 +6778,7 @@ function BridgeGunfight.tick()
     local now = (Bridge ~= nil and Bridge.time) or 0
     if BridgeGunfight.magCareStage ~= nil and BridgeGunfight.magCareMode ~= nil then
         local mb = BridgeGunfight.magCareBody or BridgeGunfight.body
-        if mb ~= nil then pcall(function() advanceMagCare(mb, BridgeGunfight.magCareDesc) end) end
+        if mb ~= nil then pcall(function() advanceMagCare(mb, BridgeGunfight.magCareDesc or BridgeGunfight.gun) end) end
     end
     if BridgeGunfight.ejectOnly and BridgeGunfight.reloadStage ~= nil and BridgeGunfight.body ~= nil then
         pcall(function() reloadTick(BridgeGunfight.body) end)
@@ -6923,6 +6961,8 @@ BridgeGunfight.reserveN = 0
     BridgeGunfight.magCareAt = nil
     BridgeGunfight.magCareHand1 = nil
     BridgeGunfight.magCareHand2 = nil
+    BridgeGunfight.magCareBoxAt = nil
+    BridgeGunfight.magCareBoxTicks = 0
     BridgeGunfight.ejectOnly = false
     BridgeGunfight.ejectItemId = nil
     BridgeGunfight.ejectItem = nil

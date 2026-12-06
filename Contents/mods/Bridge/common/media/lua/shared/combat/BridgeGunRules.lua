@@ -963,25 +963,34 @@ end
 
 BridgeGunRules.isSuppressorPart = isSuppressorPart
 
+function BridgeGunRules.eachWeaponPart(gun, fn)
+    if gun == nil or type(fn) ~= "function" then return nil end
+    if type(gun.getAllWeaponParts) ~= "function" then return nil end
+    local parts = nil
+    pcall(function() parts = gun:getAllWeaponParts() end)
+    if parts == nil then return nil end
+    local count = 0
+    pcall(function() count = parts:size() end)
+    count = tonumber(count) or 0
+    for i = 0, count - 1 do
+        local part = nil
+        pcall(function() part = parts:get(i) end)
+        if part ~= nil then
+            local hit = fn(part)
+            if hit ~= nil and hit ~= false then return hit end
+        end
+    end
+    return nil
+end
+
 local silencerMemo = {}
 
 function BridgeGunRules.applySilencer(desc, item)
     if type(desc) ~= "table" or item == nil then return desc end
-    local parts = nil
-    pcall(function() parts = item:getAllWeaponParts() end)
-    if parts == nil then return desc end
-    local count = 0
-    pcall(function() count = parts:size() end)
-    count = tonumber(count) or 0
-    local suppressor = nil
-    for i = 0, count - 1 do
-        local part = nil
-        pcall(function() part = parts:get(i) end)
-        if part ~= nil and isSuppressorPart(part) then
-            suppressor = part
-            break
-        end
-    end
+    local suppressor = BridgeGunRules.eachWeaponPart(item, function(part)
+        if isSuppressorPart(part) then return part end
+        return nil
+    end)
     if suppressor == nil then return desc end
     local copy = {}
     for k, v in pairs(desc) do copy[k] = v end
