@@ -212,6 +212,7 @@ RELOAD.FLEE_STUCK        = 20
 K.STOW_TICKS = 180
 K.RECHECK = 12
 K.CLEAR_PENALTY = 20.0
+K.PICK_RAY_MAX = 8
 K.BLOCK_RETARGET_TICKS = 30
 K.BLOCK_RETARGET_RETRY = 60
 K.HOLD_RELEASE_TICKS = 45
@@ -1600,6 +1601,9 @@ local function pickTarget(body, red, opts)
     local function chosen(z, why)
         BridgeGunfight.lockSince = Bridge.time
         BridgeGunfight.lockReason = why
+        BridgeGunfight.lineTarget = z
+        BridgeGunfight.lineAt = Bridge.time or 0
+        BridgeGunfight.lineOk = true
         if Bridge.verbose then
             local typ = "?"
             pcall(function() typ = tostring(z:getType()) end)
@@ -1656,9 +1660,14 @@ local function pickTarget(body, red, opts)
     end
 
     BridgeGunfight.shovePreferred = nil
-    table.sort(cands, function(a, b) return a.score < b.score end)
+    table.sort(cands, function(a, b)
+        local ab, bb = a.blocked ~= nil, b.blocked ~= nil
+        if ab ~= bb then return bb end
+        if math.abs(a.d - b.d) > 0.0001 then return a.d < b.d end
+        return a.score < b.score
+    end)
     for _, c in ipairs(cands) do
-        if usable(c.z, c.blocked) then return chosen(c.z, "player priority") end
+        if usable(c.z, c.blocked) then return chosen(c.z, "nearest priority") end
     end
     return nil
 end
@@ -2315,7 +2324,7 @@ local function applyGunHit(body, item, gun, target, damage, crit)
 end
 
 
-local function gunCandidates(body, red, primary)
+local function gunCandidates(body, red, primary, mode)
     local out = {}
     local range = BridgeGunfight.modeRange or (BridgeGunfight.gun and BridgeGunfight.gun.range) or 0
     if range <= 0 then return out end
@@ -2323,8 +2332,10 @@ local function gunCandidates(body, red, primary)
     if cell == nil then return out end
     local friends = U.friendlies(body)
     local bz = body:getZ()
+    local bx, by = body:getX(), body:getY()
     local list = M.pickState.nearForGun(body, range + 1.0, "gun.candidates")
     local listSize = list:size()
+    local cands = {}
     for i = 0, listSize - 1 do
         local z = list:get(i)
         if z ~= nil and z ~= primary and targetOk(z, body, red)
@@ -2333,9 +2344,60 @@ local function gunCandidates(body, red, primary)
             if d <= range + 0.9
                 and BridgeGunRules.targetVisible(body, red, z)
                 and BridgeGunRules.friendlyInLine(body, z, friends) == nil then
-                local okClear, clearVal = pcall(lineClearFor, cell, body, z)
-                if okClear and clearVal == true then out[#out + 1] = z end
+                cands[#cands + 1] = { z = z, d = d }
             end
+        end
+    end
+    if #cands == 0 then return out end
+    if primary ~= nil and (mode == "pierce" or mode == "aty" or mode == "shotgun") then
+        local px, py = primary:getX(), primary:getY()
+        local pdx, pdy = px - bx, py - by
+        local pd = math.sqrt(pdx * pdx + pdy * pdy)
+        if pd < 0.001 then return out end
+        local ux, uy = pdx / pd, pdy / pd
+        local half = nil
+        local cone = nil
+        if mode == "aty" then
+            local desc = BridgeGunfight.gun
+            if desc ~= nil and BridgeGunRules.atyShotgun(desc) then
+                half = BridgeGunRules.ATY_CORRIDOR_SHOTGUN
+            else
+                half = BridgeGunRules.ATY_CORRIDOR
+            end
+        elseif mode == "shotgun" then
+            cone = BridgeGunRules.shotgunConeDot(BridgeGunfight.gun)
+        end
+        local kept = {}
+        for _, c in ipairs(cands) do
+            local dx, dy = c.z:getX() - bx, c.z:getY() - by
+            local along = dx * ux + dy * uy
+            local lateral = math.abs(dx * uy - dy * ux)
+            local keep = false
+            if mode == "pierce" then
+                keep = along > pd + 0.3 and along <= range + 0.3
+                    and lateral <= 0.35 + 0.05 * along
+            elseif mode == "shotgun" then
+                keep = c.d > 0.001 and (along / c.d) >= cone
+            else
+                keep = along > 0 and along <= range + 0.9 and lateral <= half
+            end
+            if keep then kept[#kept + 1] = c end
+        end
+        cands = kept
+    end
+    table.sort(cands, function(a, b) return a.d < b.d end)
+    local n = #cands
+    local first = math.min(n, K.PICK_RAY_MAX)
+    for i = 1, first do
+        local c = cands[i]
+        local okClear, clearVal = pcall(lineClearFor, cell, body, c.z)
+        if okClear and clearVal == true then out[#out + 1] = c.z end
+    end
+    if #out < first then
+        for i = first + 1, n do
+            local c = cands[i]
+            local okClear, clearVal = pcall(lineClearFor, cell, body, c.z)
+            if okClear and clearVal == true then out[#out + 1] = c.z end
         end
     end
     return out
@@ -2447,14 +2509,14 @@ local function fire(body)
         shellDamage = BridgeGunRules.rollDamage(gun)
         if crit then shellDamage = shellDamage * math.max(1, math.min(5, gun.critMult or 2)) end
         if not aty then
-            plan = BridgeGunRules.multiPlan(body, t, gun, gunCandidates(body, red, t), range, {})
+            plan = BridgeGunRules.multiPlan(body, t, gun, gunCandidates(body, red, t, "shotgun"), range, {})
         end
     end
 
     local roll = 0
     local hit = false
     if aty then
-        plan = BridgeGunRules.atyPlan(body, t, gun, gunCandidates(body, red, t), range)
+        plan = BridgeGunRules.atyPlan(body, t, gun, gunCandidates(body, red, t, "aty"), range)
         hit = true
         chance = 100
     else
@@ -2471,7 +2533,7 @@ local function fire(body)
             primaryDamage = BridgeGunRules.rollDamage(gun)
             if crit then primaryDamage = primaryDamage * math.max(1, math.min(5, gun.critMult or 2)) end
             if gun.piercingBullets == true and not aty then
-                plan = BridgeGunRules.multiPlan(body, t, gun, gunCandidates(body, red, t), range, {})
+                plan = BridgeGunRules.multiPlan(body, t, gun, gunCandidates(body, red, t, "pierce"), range, {})
                 primaryShare = tonumber(plan.primaryShare) or 1
             end
         end

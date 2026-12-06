@@ -1619,6 +1619,17 @@ end
 
 local function tallFenceSeeThrough(o)
     if o == nil then return false end
+    local flagged = nil
+    pcall(function()
+        local props = o:getProperties()
+        if props == nil then return end
+        local collideN = props:has(IsoFlagType.collideN) == true
+        local collideW = props:has(IsoFlagType.collideW) == true
+        local transN = props:has(IsoFlagType.transparentN) == true
+        local transW = props:has(IsoFlagType.transparentW) == true
+        flagged = not ((collideN and not transN) or (collideW and not transW))
+    end)
+    if flagged ~= nil then return flagged end
     local parts = {}
     pcall(function()
         local sprite = o:getSprite()
@@ -1642,6 +1653,35 @@ local function tallFenceSeeThrough(o)
 end
 
 
+local function edgeWallSolid(a, b)
+    if a == nil or b == nil then return nil end
+    local north = a:getX() == b:getX()
+    local owner = nil
+    if north then
+        owner = (a:getY() > b:getY()) and a or b
+    else
+        owner = (a:getX() > b:getX()) and a or b
+    end
+    local collide, trans = false, false
+    pcall(function()
+        if type(owner.RecalcPropertiesIfNeeded) == "function" then
+            owner:RecalcPropertiesIfNeeded()
+        end
+        local props = owner:getProperties()
+        if props == nil then return end
+        if north then
+            collide = props:has(IsoFlagType.collideN) == true
+            trans = props:has(IsoFlagType.transparentN) == true
+        else
+            collide = props:has(IsoFlagType.collideW) == true
+            trans = props:has(IsoFlagType.transparentW) == true
+        end
+    end)
+    if not collide then return nil end
+    return not trans
+end
+
+
 local function edgeStopsBullet(a, b)
     if a == nil or b == nil then return true, "no_square" end
     local w = edgeWindow(a, b)
@@ -1659,7 +1699,11 @@ local function edgeStopsBullet(a, b)
     end
     local blocked = false
     pcall(function() blocked = a:isBlockedTo(b) == true or b:isBlockedTo(a) == true end)
-    if blocked then return true, "wall_or_door" end
+    if blocked then
+        local solid = edgeWallSolid(a, b)
+        if solid == false then return false, nil end
+        return true, "wall_or_door"
+    end
     return false, nil
 end
 BridgeGunRules.edgeStopsBullet = edgeStopsBullet
@@ -1673,19 +1717,20 @@ function BridgeGunRules.fireLineClear(cell, x1, y1, z1, x2, y2, z2)
         local z = math.floor(z1 or 0)
         local prev = cell:getGridSquare(math.floor(x1), math.floor(y1), z)
         if prev == nil then ok = false why = "no_square" return end
+        local px, py = prev:getX(), prev:getY()
         local dist = dist2(x1, y1, x2, y2)
         local steps = math.max(1, math.ceil(dist / 0.4))
         for i = 1, steps do
             local t = i / steps
             local sx = math.floor(x1 + (x2 - x1) * t)
             local sy = math.floor(y1 + (y2 - y1) * t)
-            if sx ~= prev:getX() or sy ~= prev:getY() then
+            if sx ~= px or sy ~= py then
                 local sq = cell:getGridSquare(sx, sy, z)
                 if sq == nil then ok = false why = "no_square" return end
                 local stopped, reason = false, nil
-                if sx ~= prev:getX() and sy ~= prev:getY() then
-                    local a = cell:getGridSquare(sx, prev:getY(), z)
-                    local b = cell:getGridSquare(prev:getX(), sy, z)
+                if sx ~= px and sy ~= py then
+                    local a = cell:getGridSquare(sx, py, z)
+                    local b = cell:getGridSquare(px, sy, z)
                     if a == nil or b == nil then ok = false why = "no_square" return end
                     stopped, reason = edgeStopsBullet(prev, a)
                     if not stopped then stopped, reason = edgeStopsBullet(a, sq) end
@@ -1696,6 +1741,7 @@ function BridgeGunRules.fireLineClear(cell, x1, y1, z1, x2, y2, z2)
                 end
                 if stopped then ok = false why = reason or "wall_or_door" return end
                 prev = sq
+                px, py = sq:getX(), sq:getY()
             end
         end
     end)
