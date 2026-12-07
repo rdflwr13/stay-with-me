@@ -373,6 +373,9 @@ end
 
 function BridgeInventory.skin(b, rec)
     if BridgeSizeMatterCompat ~= nil then pcall(BridgeSizeMatterCompat.neutralize, b, rec) end
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.apply) == "function" then
+        pcall(BridgeRealBodyShapeCompat.apply, b, rec)
+    end
     local female = BridgeData.isFemale(rec)
     pcall(function() b:setFemaleEtc(female) end)
     pcall(function() b:setFemale(female) end)
@@ -400,6 +403,13 @@ function BridgeInventory.skin(b, rec)
     end)
     local skin = BridgeData.skinOf(rec)
     hv:setSkinTextureName(skin)
+    local animVars = BridgeData.animSetVars(BridgeData.animSetOf(rec))
+    pcall(function()
+        for _, name in ipairs(BridgeData.ANIM_SET_VARS) do
+            local on = animVars[name] == true
+            if b:getVariableBoolean(name) ~= on then b:setVariable(name, on) end
+        end
+    end)
     hv:setHairModel(BridgeData.hairOf(rec))
     local hc = BridgeData.hairColorOf(rec)
     hv:setHairColor(ImmutableColor.new(hc.r, hc.g, hc.b))
@@ -954,6 +964,12 @@ end
 
 function BridgeInventory.gestureReset()
     if BridgeQueue ~= nil then pcall(BridgeQueue.clear, "new body") end
+    local gb = BridgeInventory.gestureBody
+    if gb ~= nil then
+        pcall(function()
+            if isGestureAnim(tostring(gb:getBumpType())) then gb:setBumpType("") end
+        end)
+    end
     BridgeInventory.gestures = {}
     BridgeInventory.frozen = nil
     BridgeInventory.gestureAt = nil
@@ -3143,6 +3159,26 @@ function BridgeInventory.ejectOnHer(b, item)
 end
 
 
+function BridgeInventory.loadMagOnHer(b, magazine)
+    local ok = false
+    if BridgeGunfight ~= nil and type(BridgeGunfight.magazineCareNow) == "function" then
+        pcall(function() ok = BridgeGunfight.magazineCareNow(b, magazine, "load") == true end)
+    end
+    if not ok then log("load magazine on her failed: " .. tostring(magazine ~= nil and magazine:getType() or "?")) end
+    return ok
+end
+
+
+function BridgeInventory.unloadMagOnHer(b, magazine)
+    local ok = false
+    if BridgeGunfight ~= nil and type(BridgeGunfight.magazineCareNow) == "function" then
+        pcall(function() ok = BridgeGunfight.magazineCareNow(b, magazine, "unload") == true end)
+    end
+    if not ok then log("unload magazine on her failed: " .. tostring(magazine ~= nil and magazine:getType() or "?")) end
+    return ok
+end
+
+
 function BridgeInventory.assignOnHer(player, item, mode)
     local b = body()
     if b == nil or item == nil then return false end
@@ -3233,6 +3269,23 @@ function BridgeInventory.isGun(item)
     local gun = false
     pcall(function() gun = instanceof(item, "HandWeapon") and item:isRanged() end)
     return gun
+end
+
+
+function BridgeInventory.isMagazine(item)
+    if item == nil then return false end
+    local mag = false
+    pcall(function()
+        mag = item:getMaxAmmo() > 0 and not instanceof(item, "HandWeapon")
+    end)
+    if mag then return true end
+    local clip = false
+    pcall(function()
+        if instanceof(item, "WeaponPart") then
+            clip = item:getPartType() == "Clip"
+        end
+    end)
+    return clip
 end
 
 
@@ -3872,8 +3925,9 @@ function BridgeInventory.onFill(playerNum, context, items)
         if BridgeParked ~= nil and BridgeParked.active then
             pcall(BridgeParked.onFill, playerNum, context, items)
             pcall(BridgeInventory.giftCarMenu, playerNum, context, items)
+            b = Bridge ~= nil and Bridge.body or nil
         end
-        return
+        if b == nil then return end
     end
     local inv = b:getInventory()
     local list = actualItems(items)
@@ -3996,6 +4050,54 @@ function BridgeInventory.onFill(playerNum, context, items)
                 context:removeOptionByName(getText("ContextMenu_UnloadRounds", ejectItem:getDisplayName()))
             end)
             rin:addOption(label("MenuUnloadRounds"), b, BridgeInventory.ejectOnHer, ejectItem)
+        end
+    end
+
+    local magItem = nil
+    if #list == 1 then
+        magItem = list[1]
+    elseif #list > 1 then
+        local firstType = nil
+        pcall(function() firstType = list[1]:getFullType() end)
+        local same = firstType ~= nil
+        if same then
+            for i = 2, #list do
+                local t = nil
+                pcall(function() t = list[i]:getFullType() end)
+                if t ~= firstType then same = false break end
+            end
+        end
+        if same then magItem = list[1] end
+    end
+    if magItem ~= nil and BridgeInventory.isMagazine(magItem) and BridgeInventory.inBody(magItem:getContainer()) then
+        local magRounds = 0
+        local magCap = 0
+        local magDesc = nil
+        if BridgeGunRules ~= nil then
+            pcall(function() magRounds = BridgeGunRules.roundsOf(magItem) end)
+            pcall(function() magCap = math.floor(tonumber(magItem:getMaxAmmo()) or 0) end)
+            pcall(function() magDesc = BridgeGunRules.magazineDesc(magItem) end)
+        end
+        if magCap > 0 and magRounds < magCap then
+            local loose = 0
+            local box = false
+            if BridgeGunRules ~= nil and type(magDesc) == "table" then
+                pcall(function()
+                    local _, total = BridgeGunRules.findLooseRounds(b, magDesc, 1, BridgeGunRules.itemsOf(b))
+                    loose = tonumber(total) or 0
+                end)
+                pcall(function() box = BridgeGunRules.findAmmoBox(b, magDesc, BridgeGunRules.itemsOf(b)) ~= nil end)
+            end
+            local opt = rin:addOption(label("MenuLoadMagazine"), b, BridgeInventory.loadMagOnHer, magItem)
+            if loose <= 0 and not box then
+                opt.notAvailable = true
+                local tip = ISInventoryPaneContextMenu.addToolTip()
+                tip.description = getText("IGUI_NotAlone_MenuNoLooseRounds")
+                opt.toolTip = tip
+            end
+        end
+        if magRounds > 0 then
+            rin:addOption(label("MenuUnloadMagazine"), b, BridgeInventory.unloadMagOnHer, magItem)
         end
     end
 
@@ -4228,6 +4330,11 @@ end
 local function skippedItem(item)
     return hasTag(item, "Face") or hasTag(item, "BodyDetail") or hasTag(item, "Muscle")
         or isMuscleItem(item) or isMakeupItem(item)
+end
+
+function BridgeInventory.isBodyAppearance(item)
+    return hasTag(item, "Face") or hasTag(item, "BodyDetail")
+        or hasTag(item, "Muscle") or isMuscleItem(item)
 end
 
 function BridgeInventory.snapshot(b, withItems)

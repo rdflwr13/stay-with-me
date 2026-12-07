@@ -306,6 +306,7 @@ local function eachRainingBody()
 end
 
 function BridgeCompat.rainingTick()
+    if not BridgeCompat.rainingModActive() then return end
     BridgeCompat.rainingTicks = BridgeCompat.rainingTicks + 1
     if BridgeCompat.rainingTicks < RAINING_RETRY_EVERY then return end
     BridgeCompat.rainingTicks = 0

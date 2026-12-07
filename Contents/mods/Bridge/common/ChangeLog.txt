@@ -481,3 +481,68 @@ Compatibility:
 - Viewpoint - Visceral: Rin is excluded from Visceral's shot wounds, gore capture, and death effects.
 
 [ ------ ]
+
+[ v0.7.1.5 ]
+
+Changelog:
+
+New Job:
+- Right click only or Vehicle Menu: Smash Window (vehicle/door)
+
+General:
+- You can now choose Rin's Idle Animation in the Appearance menu (female only).
+- Updated the F8 main menu. Changed the color palette in the Appearance, Equipment, and What's New windows.
+- You can now right-click and issue individual orders to Rin for doors, curtains, and light switches.
+- Set corpse pile now supports controllers.
+- The Appearance window now closes and cannot be used while in a vehicle.
+- Rin now closes already-open doors when performing tasks or chores.
+
+Bug Fixes:
+- Viewpoint Patch: Fixed chat not showing while in 3rd person mode.
+- Fixed Rin removing her hidden face items from Spongie's while showering or bathing.
+- Fixed Rin getting frozen when bandaging is interrupted.
+- Fixed Rin's book-reading tooltip details not showing with the Starlit Item Tooltips mod enabled.
+- The What's New menu now scales with the UI size setting.
+- The eating sound now stops when eating is finished or canceled.
+- Fixed the player receiving Animal Care XP from Rin's actions.
+
+Compatibility:
+- Female Animation: Added support for animations.
+- [b42]Female Idle Stance Fix: Added support for animations.
+- Real Body Shape: Added support for the mod in the Appearance menu.
+- Projected Crossed: Rin is now excluded from Crossed zombie/NPC targeting and cleared of the Crossed state.
+- Zombie Age: Rin is now excluded from Zombie Age's aging effects.
+
+[ ------ ]
+
+[ v0.7.2 ]
+
+Changelog:
+
+Flashlight:
+- Added a new "Stay With Me - Flashlight Beam Replacements" Zombie Buddy plugin.
+- The plugin is optional: it replaces the companion beam with a real flashlight beam, like the player's.
+- Works in the base game and in Viewpoint.
+
+General:
+- Rin no longer closes open doors behind her while in follow mode.
+- You can now right-click a door and mark it so Rin will not close it.
+- Setting Tabs: Added a new "Close doors behind me (follow)" option: when enabled, she closes any door you leave open behind you while in follow mode. Off by default.
+- You can now right-click weapon magazines and tell Rin to unload or reload them while they are in her inventory.
+- Rin can now use weapon flashlights.
+- Rin can now shoot through tall see-through fences.
+
+Bug Fixes:
+- Fixed medical items being incorrectly flagged as readable books.
+- Fixed speedloaders not working for Guns of Marz revolvers (thanks to Carsak for this GitHub commit).
+- Fixed stale cleanup occasionally deleting ordinary zombies that happened to share her body's internal marker.
+- Fixed stale cleanup skipping leftover copies of her body, or erroring when cleaning them up after a reload.
+
+Optimizations:
+- Updated zScan to no longer read isAlive or isRemoteZombie for every zombie in the cell, reducing CPU overhead.
+- Reduced gun targeting CPU cost by sorting targets nearest-first, pre-filtering shotgun/piercing/ATY candidates before raycasting, capping line-of-sight checks to the 8 closest targets, and removing redundant square lookups from the bullet-path check.
+
+Compatibility:
+- [b42.20/B41] Gas mask breathing sound: Rin now audibly breathes when wearing a gas mask.
+
+[ ------ ]

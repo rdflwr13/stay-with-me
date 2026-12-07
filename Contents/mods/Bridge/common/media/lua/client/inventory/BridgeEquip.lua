@@ -988,10 +988,10 @@ BridgeEquip.drawItemBox = drawItemBox
 
 local function drawPlate(self, w, h, occupied, revealed, hovered)
     local fillA = occupied and 0.5 or (revealed and 0.35 or 0.0)
-    if fillA > 0 then self:drawRect(1, 1, w - 2, h - 2, fillA, 0, 0, 0) end
+    if fillA > 0 then self:drawRect(1, 1, w - 2, h - 2, fillA, 0.10, 0.13, 0.17) end
     if hovered then self:drawRect(1, 1, w - 2, h - 2, 0.22, 1, 1, 1) end
     local borderA = occupied and 0.9 or (revealed and 0.65 or 0.14)
-    self:drawRectBorder(0, 0, w, h, borderA, 0.62, 0.65, 0.7)
+    self:drawRectBorder(0, 0, w, h, borderA, 0.30, 0.36, 0.42)
 end
 BridgeEquip.drawPlate = drawPlate
 
@@ -1481,8 +1481,8 @@ end
 
 function BridgeEquipPopup:prerender()
     ISPanel.prerender(self)
-    self:drawRect(0, 0, self:getWidth(), self:getHeight(), 0.9, 0, 0, 0)
-    self:drawRectBorder(0, 0, self:getWidth(), self:getHeight(), 0.8, 1, 1, 1)
+    self:drawRect(0, 0, self:getWidth(), self:getHeight(), 0.95, 0.10, 0.13, 0.17)
+    self:drawRectBorder(0, 0, self:getWidth(), self:getHeight(), 0.9, 0.25, 0.30, 0.36)
 end
 
 function BridgeEquipPopup:onMouseUpOutside(x, y)
@@ -1561,6 +1561,9 @@ function BridgeEquipWindow:createChildren()
         end
     end
     self:addChild(self.scaleCombo)
+    if BridgeWindow ~= nil and type(BridgeWindow.styleControls) == "function" then
+        BridgeWindow.styleControls(self)
+    end
 end
 
 function BridgeEquipWindow:onScale(combo)
@@ -1888,7 +1891,7 @@ function BridgeEquipWindow:render()
     if self.scaleLineY ~= nil and self.isCollapsed ~= true then
         local inset = self.scaleInset or 8
         local lineW = (L.PANEL_WIDTH or self:getWidth()) - inset * 2
-        self:drawRect(inset, th + self.scaleLineY, lineW, 1, 1, 0.4, 0.4, 0.4)
+        self:drawRect(inset, th + self.scaleLineY, lineW, 1, 1, 0.30, 0.35, 0.40)
         local fontH = self.scaleFontH or 14
         local y = th + (self.scaleLabelY or (self.scaleLineY + 8))
         for _, line in ipairs(self.scaleLines or {}) do
@@ -1921,7 +1924,8 @@ function BridgeEquipWindow:new(x, y, w, h)
     local o = ISCollapsableWindow:new(x, y, w, h)
     setmetatable(o, self)
     self.__index = self
-    o.backgroundColor.a = 0.9
+    o.backgroundColor = { r = 0.10, g = 0.13, b = 0.17, a = 0.95 }
+    o.borderColor = { r = 0.25, g = 0.30, b = 0.36, a = 0.9 }
     o:setResizable(false)
     o.title = herName()
     return o

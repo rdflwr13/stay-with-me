@@ -192,6 +192,11 @@ function M.rescue(body)
             changed = true
         end
     end)
+    local exec = type(alife) == "table" and alife.Executor or nil
+    if type(exec) == "table" and type(exec.strays) == "table" and exec.strays[body] ~= nil then
+        exec.strays[body] = nil
+        changed = true
+    end
     if changed then
         M.rescues = (M.rescues or 0) + 1
         say("rescued companion from leftover A-Life state")
@@ -412,6 +417,86 @@ function M.install()
             return function(actor, zombie, ...)
                 if isBody(actor) or isBody(zombie) then return false, "bridge_companion" end
                 return original(actor, zombie, ...)
+            end
+        end)
+    end
+
+    if type(alife) == "table" and type(alife.Executor) == "table" then
+        local exec = alife.Executor
+        hookFirst(exec, "observe", "alife.executor.observe", nil)
+        hookFirst(exec, "readIdentityData", "alife.executor.id", nil)
+        hookFirst(exec, "adopt", "alife.executor.adopt", false, "bridge_companion")
+        hookFirst(exec, "reapStray", "alife.executor.stray", false, "bridge_companion")
+        hookFirst(exec, "killLocal", "alife.executor.kill", false, "bridge_companion")
+    end
+
+    local function tripwireAlife(event, shell, reason, caller)
+        local sid, oid, ex, inList = nil, nil, nil, nil
+        if shell ~= nil then
+            pcall(function() sid = shell:getPersistentOutfitID() end)
+            pcall(function() oid = shell:getOnlineID() end)
+            pcall(function() ex = shell:isExistInTheWorld() end)
+            pcall(function()
+                local list = getCell():getZombieList()
+                inList = list ~= nil and list:contains(shell) == true
+            end)
+        end
+        print("[BridgeALifeCompat] " .. string.format("[SWM-TRIPWIRE] side=server event=%s storeId=%s onlineId=%s exist=%s inList=%s companion=%s reason=%s caller=%s",
+            tostring(event), tostring(sid), tostring(oid), tostring(ex), tostring(inList),
+            tostring(isBody(shell)), tostring(reason), tostring(caller)))
+    end
+
+    if type(alife) == "table" and type(alife.SpawnService) == "table" then
+        hook(alife.SpawnService, "dehydrate", "alife.dehydrate", function(original)
+            return function(uid, reason, ...)
+                local binding = alife.Watchdog and alife.Watchdog.bindings and alife.Watchdog.bindings[uid]
+                local shell = binding and binding.shell or nil
+                if shell ~= nil and isBody(shell) then
+                    tripwireAlife("dehydrate", shell, reason, "SpawnService.dehydrate")
+                end
+                return original(uid, reason, ...)
+            end
+        end)
+    end
+
+    if type(alife) == "table" and type(alife.ShellAdapter) == "table" then
+        hook(alife.ShellAdapter, "cleanupShell", "alife.cleanup", function(original)
+            return function(shell, reason, ...)
+                if isBody(shell) then
+                    tripwireAlife("cleanupShell", shell, reason, "ShellAdapter.cleanupShell")
+                end
+                return original(shell, reason, ...)
+            end
+        end)
+        hook(alife.ShellAdapter, "clearZone", "alife.clearzone", function(original)
+            return function(at, radius, except, job, ...)
+                local result, finished = original(at, radius, except, job, ...)
+                if isBody(except) then
+                    tripwireAlife("clearZone_except", except, "zone", "ShellAdapter.clearZone")
+                end
+                return result, finished
+            end
+        end)
+    end
+
+    if type(alife) == "table" and type(alife.Executor) == "table" then
+        hook(alife.Executor, "release", "alife.release", function(original)
+            return function(uid, reason, ...)
+                local entry = alife.Executor.executed and alife.Executor.executed[uid]
+                local shell = entry and entry.shell or nil
+                if shell ~= nil and isBody(shell) then
+                    tripwireAlife("executor_release", shell, reason, "Executor.release")
+                end
+                return original(uid, reason, ...)
+            end
+        end)
+        hook(alife.Executor, "parkForOwner", "alife.park", function(original)
+            return function(binding, owner, reach, now, ...)
+                local shell = binding and binding.shell or nil
+                if shell ~= nil and isBody(shell) then
+                    tripwireAlife("parkForOwner", shell, "owner_window", "Executor.parkForOwner")
+                end
+                return original(binding, owner, reach, now, ...)
             end
         end)
     end

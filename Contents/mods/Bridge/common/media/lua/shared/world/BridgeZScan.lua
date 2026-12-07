@@ -752,22 +752,14 @@ local function refreshRefs(maxAge, needCoords)
     return buildCoords()
 end
 
-local function readOne(z, xs, ys, zs, alive, bod, rem, i, var, remoteHook, isClientNow)
+local function readOne(z, xs, ys, zs, bod, i, var)
     xs[i] = z:getX()
     ys[i] = z:getY()
     zs[i] = z:getZ()
-    alive[i] = z:isAlive() == true
     bod[i] = z:getVariableBoolean(var) == true
-    if type(remoteHook) == "function" then
-        rem[i] = remoteHook(z) == true
-    elseif isClientNow then
-        rem[i] = z:isRemoteZombie() == true
-    else
-        rem[i] = false
-    end
 end
 
-local scratch = { xs = {}, ys = {}, zs = {}, alive = {}, bod = {}, rem = {}, n = 0 }
+local scratch = { xs = {}, ys = {}, zs = {}, bod = {}, n = 0 }
 
 local bucketTop = nil
 local bucketColPool = {}
@@ -831,23 +823,17 @@ buildCoords = function()
     local xs = reuse and scratch.xs or {}
     local ys = reuse and scratch.ys or {}
     local zs = reuse and scratch.zs or {}
-    local alive = reuse and scratch.alive or {}
     local bod = reuse and scratch.bod or {}
-    local rem = reuse and scratch.rem or {}
-    local isClientNow = clientNow()
-    local remoteHook = S.isRemoteOf
     local var = bodyVar()
     local m = memoNow()
-    local ma, mr, mb = field(m, "alive"), field(m, "rem"), field(m, "bod")
+    local mb = field(m, "bod")
     local mc = nil
     local function fillOne(i)
         local z = s.refs[i]
         xs[i], ys[i], zs[i] = nil, nil, nil
-        alive[i], bod[i], rem[i] = nil, nil, nil
-        readOne(z, xs, ys, zs, alive, bod, rem, i, var, remoteHook, isClientNow)
+        bod[i] = nil
+        readOne(z, xs, ys, zs, bod, i, var)
         if z ~= nil then
-            if alive[i] ~= nil then ma[z] = alive[i] end
-            if rem[i] ~= nil then mr[z] = rem[i] end
             if bod[i] ~= nil then mb[z] = bod[i] end
             if bod[i] == true then
                 if mc == nil then mc = field(m, "comp") end
@@ -865,7 +851,7 @@ buildCoords = function()
     if reuse and scratch.n > s.n then
         for i = s.n + 1, scratch.n do
             xs[i], ys[i], zs[i] = nil, nil, nil
-            alive[i], bod[i], rem[i] = nil, nil, nil
+            bod[i] = nil
         end
     end
     if reuse then scratch.n = s.n end

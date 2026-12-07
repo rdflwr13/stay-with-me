@@ -29,6 +29,36 @@ BridgeTorch.sent = {}
 BridgeTorch.pending = {}
 BridgeTorch.dbg = {}
 
+BridgeTorch.beamMode = nil
+BridgeTorch.zt = nil
+
+local function findZombieTorch()
+    local zt = rawget(_G, "ZombieTorch")
+    if type(zt) == "table" then return zt end
+    local pkg = rawget(_G, "swmflashlight")
+    if type(pkg) == "table" then return pkg.ZombieTorch end
+    return nil
+end
+
+local function resolveBeamMode()
+    if BridgeTorch.beamMode ~= nil then return BridgeTorch.beamMode end
+    local zt = findZombieTorch()
+    if type(zt) == "table" and type(zt.available) == "function" then
+        local ok, avail = pcall(zt.available)
+        if ok and avail == true then
+            BridgeTorch.beamMode = "native"
+            BridgeTorch.zt = zt
+            return "native"
+        end
+    end
+    return nil
+end
+
+local function lockBeamMode()
+    if resolveBeamMode() == "native" then return end
+    BridgeTorch.beamMode = "point"
+end
+
 
 
 
@@ -180,6 +210,12 @@ local function beamSources(key)
 end
 
 local function setBeamActive(key, active)
+    local e = BridgeTorch.lamps[key]
+    if e ~= nil and e.native == true then
+        local zt = BridgeTorch.zt
+        if zt ~= nil then pcall(function() zt.setActive(key, active) end) end
+        return
+    end
     local srcs = beamSources(key)
     if srcs == nil then return end
     for i = 1, #srcs do
@@ -390,21 +426,35 @@ function BridgeTorch.update(body)
 
                 torchLight = nil
                 local e = BridgeTorch.lamps[key]
-                if e ~= nil and e.sources ~= nil and #e.sources > 0 then
-                    local src = e.sources[1]
-                    local sx, sy, sz, rad, cr, cg, cb = 0, 0, 0, 0, 0, 0, 0
-                    pcall(function()
-                        sx, sy, sz = src:getX(), src:getY(), src:getZ()
-                        rad = src:getRadius()
-                        cr, cg, cb = src:getR(), src:getG(), src:getB()
-                    end)
-                    local sq = nil
-                    pcall(function() sq = body:getCurrentSquare() end)
-                    if sq ~= nil and rad > 0 then
-                        local dx, dy, dz = sq:getX() - sx, sq:getY() - sy, sq:getZ() - sz
-                        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-                        if dist <= rad then
-                            torchLight = math.max(cr, cg, cb) * (1 - dist / rad)
+                if e ~= nil then
+                    local b = e.beam
+                    if b ~= nil then
+                        local sx, sy, sz, rad, cr, cg, cb = b.x, b.y, b.z, b.radius, b.r, b.g, b.b
+                        local sq = nil
+                        pcall(function() sq = body:getCurrentSquare() end)
+                        if sq ~= nil and rad > 0 then
+                            local dx, dy, dz = sq:getX() - sx, sq:getY() - sy, sq:getZ() - sz
+                            local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                            if dist <= rad then
+                                torchLight = math.max(cr, cg, cb) * (1 - dist / rad)
+                            end
+                        end
+                    elseif e.sources ~= nil and #e.sources > 0 then
+                        local src = e.sources[1]
+                        local sx, sy, sz, rad, cr, cg, cb = 0, 0, 0, 0, 0, 0, 0
+                        pcall(function()
+                            sx, sy, sz = src:getX(), src:getY(), src:getZ()
+                            rad = src:getRadius()
+                            cr, cg, cb = src:getR(), src:getG(), src:getB()
+                        end)
+                        local sq = nil
+                        pcall(function() sq = body:getCurrentSquare() end)
+                        if sq ~= nil and rad > 0 then
+                            local dx, dy, dz = sq:getX() - sx, sq:getY() - sy, sq:getZ() - sz
+                            local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                            if dist <= rad then
+                                torchLight = math.max(cr, cg, cb) * (1 - dist / rad)
+                            end
                         end
                     end
                 end
@@ -627,6 +677,13 @@ BridgeTorch.BEAM_MS = 500
 local function releaseEntry(cell, key)
     local e = BridgeTorch.lamps[key]
     if e == nil then return end
+    if e.native == true then
+        local zt = BridgeTorch.zt
+        if zt ~= nil then pcall(function() zt.clear(key) end) end
+        BridgeTorch.stats.releases = BridgeTorch.stats.releases + 1
+        BridgeTorch.lamps[key] = nil
+        return
+    end
     for i = 1, #e.sources do
         local src = e.sources[i]
         pcall(function() src:setActive(false) end)
@@ -640,8 +697,18 @@ end
 function BridgeTorch.clearAll()
     local cell = getCell()
     if cell ~= nil then
-        for key, _ in pairs(BridgeTorch.lamps) do releaseEntry(cell, key) end
+        for key, e in pairs(BridgeTorch.lamps) do
+            if e.native ~= true then
+                for i = 1, #e.sources do
+                    local src = e.sources[i]
+                    pcall(function() src:setActive(false) end)
+                    pcall(function() cell:removeLamppost(src) end)
+                end
+            end
+        end
     end
+    local zt = BridgeTorch.zt
+    if zt ~= nil then pcall(function() zt.clearAll() end) end
     BridgeTorch.lamps = {}
 end
 
@@ -984,6 +1051,26 @@ end
 
 
 local function placeBeam(cell, z, key, px, py, zz, dir, now)
+    if BridgeTorch.beamMode == "native" then
+        local zt = BridgeTorch.zt
+        local item = BridgeTorchShared.findTorch(z)
+        if zt ~= nil and item ~= nil then
+            local ok = false
+            pcall(function() ok = zt.set(key, z, item) == true end)
+            if ok then
+                local dist = BridgeTorchShared.rangeOf(item)
+                BridgeTorch.lamps[key] = {
+                    x = z:getX(), y = z:getY(), z = z:getZ(), dir = dir, at = now,
+                    body = z, item = item, native = true,
+                    beam = { x = z:getX(), y = z:getY(), z = z:getZ(), radius = dist,
+                             r = 1.0, g = 0.8235294, b = 0.7058824 },
+                    sources = {},
+                }
+                BridgeTorch.stats.places = BridgeTorch.stats.places + 1
+                return true
+            end
+        end
+    end
     local range = nil
     pcall(function() range = tonumber(z:getVariableString(BridgeTorchShared.RANGE_VAR)) end)
     local reach, radius = BridgeTorchShared.beamPoint(range)
@@ -1071,8 +1158,15 @@ function BridgeTorch.renderFrame()
 
 
                             if BridgeTorch.probe[key] == nil and (e == nil or (now - (e.at or 0)) >= BridgeTorch.BEAM_MS) then
-                                releaseEntry(cell, key)
-                                placeBeam(cell, z, key, px, py, zz, dir, now)
+                                if BridgeTorch.beamMode == "native" then
+                                    if e == nil or e.native ~= true then
+                                        if e ~= nil then releaseEntry(cell, key) end
+                                        placeBeam(cell, z, key, px, py, zz, dir, now)
+                                    end
+                                else
+                                    releaseEntry(cell, key)
+                                    placeBeam(cell, z, key, px, py, zz, dir, now)
+                                end
 
                                 if Bridge ~= nil and Bridge.verbose and now - lastTraceMs > 2000 then
                                     lastTraceMs = now
@@ -1149,9 +1243,44 @@ end
 
 
 
+local beamTries = 0
+local function beamRetry()
+    if resolveBeamMode() == "native" then
+        if Events ~= nil and Events.OnTick ~= nil then pcall(function() Events.OnTick.Remove(beamRetry) end) end
+        return
+    end
+    beamTries = beamTries + 1
+    if beamTries > 600 then
+        lockBeamMode()
+        if Events ~= nil and Events.OnTick ~= nil then pcall(function() Events.OnTick.Remove(beamRetry) end) end
+    end
+end
+
+Events.OnTick.Add(function()
+    if BridgeTorch.beamMode ~= "native" then return end
+    local zt = BridgeTorch.zt
+    if zt == nil then return end
+    pcall(function()
+        for key, e in pairs(BridgeTorch.lamps) do
+            if e.native == true and e.body ~= nil then
+                local item = BridgeTorchShared.findTorch(e.body)
+                if item ~= nil then
+                    pcall(function() zt.set(key, e.body, item) end)
+                end
+            end
+        end
+    end)
+end)
+
 Events.OnPlayerUpdate.Add(function() pcall(BridgeTorch.renderFrame) end)
 Events.OnGameStart.Add(function() pcall(BridgeTorch.clearAll) end)
+Events.OnGameStart.Add(function() resolveBeamMode() end)
 Events.OnResetLua.Add(function() pcall(BridgeTorch.clearAll) end)
 Events.OnPlayerDeath.Add(function() pcall(BridgeTorch.clearAll) end)
+
+resolveBeamMode()
+if BridgeTorch.beamMode ~= "native" then
+    if Events ~= nil and Events.OnTick ~= nil then Events.OnTick.Add(beamRetry) end
+end
 
 log("loaded")

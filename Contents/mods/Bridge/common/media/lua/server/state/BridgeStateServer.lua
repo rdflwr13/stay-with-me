@@ -284,6 +284,19 @@ local function applyLists(ctx)
             end
         end
     end
+    if args.doorIgnore ~= nil then
+        local list = BridgeData.cleanDoorIgnore(args.doorIgnore)
+        if list ~= nil then
+            local old = BridgeData.cleanDoorIgnore(rec.doorIgnore) or {}
+            local same = true
+            for k, v in pairs(old) do if list[k] ~= v then same = false break end end
+            for k, v in pairs(list) do if old[k] ~= v then same = false break end end
+            if not same then
+                rec.doorIgnore = list
+                changed = true
+            end
+        end
+    end
     if args.storeCats ~= nil then
         local cats = BridgeData.cleanLootCats(args.storeCats)
         if cats ~= nil then
@@ -363,12 +376,13 @@ local function applyAppearance(ctx)
     local changed = false
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil or args.details ~= nil
         or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil or args.beardColor ~= nil
-        or args.vsmBody ~= nil then
+        or args.vsmBody ~= nil or args.rbsWeight ~= nil or args.rbsHeight ~= nil or args.animSet ~= nil then
         pcall(function() BridgeServer.lookAt[player:getUsername()] = getTimestampMs() end)
     end
     if args.hair ~= nil or args.skin ~= nil or args.hairColor ~= nil or args.face ~= nil
         or args.details ~= nil or args.muscle ~= nil or args.makeup ~= nil or args.beard ~= nil
-        or args.beardColor ~= nil or args.voice ~= nil or args.vsmBody ~= nil then
+        or args.beardColor ~= nil or args.voice ~= nil or args.vsmBody ~= nil
+        or args.rbsWeight ~= nil or args.rbsHeight ~= nil or args.animSet ~= nil then
         local app = BridgeData.appearanceOf(rec)
         if args.hair ~= nil then
             local hair = BridgeData.cleanHair(args.hair)
@@ -483,12 +497,35 @@ local function applyAppearance(ctx)
                 end
             end
         end
+        if args.animSet ~= nil then
+            local animSet = BridgeData.cleanAnimSet(args.animSet) or "default"
+            if (app.animSet or "default") ~= animSet then
+                app.animSet = animSet
+                changed = true
+            end
+        end
         if args.vsmBody ~= nil and BridgeSizeMatterCompat ~= nil
             and type(BridgeSizeMatterCompat.cleanProfile) == "function" then
             local clean = BridgeSizeMatterCompat.cleanProfile(args.vsmBody)
             if clean ~= nil and not BridgeSizeMatterCompat.sameProfile(app.vsmBody, clean) then
                 app.vsmBody = clean
                 changed = true
+            end
+        end
+        if BridgeRealBodyShapeCompat ~= nil then
+            if args.rbsWeight ~= nil and type(BridgeRealBodyShapeCompat.cleanWeight) == "function" then
+                local weight = BridgeRealBodyShapeCompat.cleanWeight(args.rbsWeight)
+                if weight ~= app.rbsWeight then
+                    app.rbsWeight = weight
+                    changed = true
+                end
+            end
+            if args.rbsHeight ~= nil and type(BridgeRealBodyShapeCompat.cleanHeight) == "function" then
+                local height = BridgeRealBodyShapeCompat.cleanHeight(args.rbsHeight)
+                if height ~= app.rbsHeight then
+                    app.rbsHeight = height
+                    changed = true
+                end
             end
         end
     end

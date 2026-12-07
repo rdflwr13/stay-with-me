@@ -751,6 +751,7 @@ end
 
 
 function BridgeWeapon.reset()
+    if BridgeWeapon.body ~= nil and BridgeMove ~= nil then pcall(BridgeMove.releaseBump, BridgeWeapon.body) end
     BridgeWeapon.release(nil)
     BridgeWeapon.move = nil
     BridgeWeapon.want = nil

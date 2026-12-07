@@ -678,6 +678,18 @@ local function aliveUncached()
         if Bridge.time - (Bridge.markLostLogAt or -99999) >= 60 then
             Bridge.markLostLogAt = Bridge.time
             log("body mark gone: the object is not hers any more (reused by the game or reset)")
+            pcall(function()
+                local md = Bridge.body:getModData()
+                local keys = {}
+                if type(md) == "table" then for k in pairs(md) do keys[#keys + 1] = tostring(k) end end
+                table.sort(keys)
+                log(string.format("markgone diag: onlineId=%s pid=%s storeId=%s inList=%s pos=%d,%d,%d md=[%s]",
+                    tostring(Bridge.body:getOnlineID()), tostring(Bridge.body:getPersistentOutfitID()),
+                    tostring(Bridge.store ~= nil and Bridge.store.bodyId or nil),
+                    tostring(Bridge.bodyInClientList(Bridge.store ~= nil and Bridge.store.bodyId or nil)),
+                    math.floor(Bridge.body:getX()), math.floor(Bridge.body:getY()), math.floor(Bridge.body:getZ()),
+                    table.concat(keys, ",")))
+            end)
         end
         return false
     end
@@ -1457,6 +1469,10 @@ function Bridge.guardOutfit(b)
         return false
     end
     local hit, now, skin = Bridge.redressedByGame(b)
+    if hit then
+        local okM, marked = pcall(function() return b:getVariableBoolean(CFG.BODY.VAR) end)
+        log(string.format("guardOutfit re-dress: skin=%s marked=%s", tostring(skin), tostring(okM and marked)))
+    end
     if not hit then
         local visuals = -1
         pcall(function() visuals = b:getItemVisuals():size() end)
@@ -2081,7 +2097,12 @@ function Bridge.adoptServerBody(zombie)
     Bridge.kind = "zombie"
     local adoptedId = -1
     pcall(function() adoptedId = zombie:getPersistentOutfitID() end)
-    log("adopted body id=" .. tostring(adoptedId))
+    local adoptedOid = -1
+    pcall(function() adoptedOid = zombie:getOnlineID() end)
+    warn("adopted body id=" .. tostring(adoptedId)
+        .. " [SWM-TRIPWIRE] side=client event=readopt storeId=" .. tostring(adoptedId)
+        .. " onlineId=" .. tostring(adoptedOid)
+        .. " lastCmds=" .. table.concat(Bridge.swmCmdRing or {}, ","))
     Bridge.companionCensus("adopt " .. tostring(adoptedId))
     pcall(function()
         local list = Bridge.companionBodies()
@@ -4179,6 +4200,23 @@ function Bridge.setStoreCat(cat, on)
     return tostring(cat) .. "=" .. tostring(on == true)
 end
 
+function Bridge.setDoorIgnore(x, y, z, north, ignore, key)
+    if Bridge.store == nil then return nil end
+    if type(key) ~= "string" or key == "" then
+        key = tostring(x) .. "," .. tostring(y) .. "," .. tostring(z) .. (north and "N" or "W")
+    end
+    local set = Bridge.store.doorIgnore
+    if type(set) ~= "table" then set = {} end
+    if ignore == true then set[key] = true else set[key] = nil end
+    local clean = BridgeData.cleanDoorIgnore(set) or {}
+    Bridge.store.doorIgnore = clean
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { doorIgnore = clean }) end)
+    end
+    log("doorIgnore " .. key .. "=" .. tostring(ignore == true))
+    return key
+end
+
 function Bridge.setLootOption(key, value)
     if key ~= "lootCorpses" and key ~= "lootVehicles" then
         return "no such loot option: " .. tostring(key)
@@ -4291,6 +4329,24 @@ function Bridge.setSkin(name)
 end
 
 
+function Bridge.setAnimSet(id)
+    local clean = BridgeData.cleanAnimSet(id) or "default"
+    if Bridge.store ~= nil then BridgeData.appearanceOf(Bridge.store).animSet = clean end
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { animSet = clean }) end)
+    end
+    if Bridge.alive() and Bridge.kind == "zombie" then
+        pcall(function()
+            BridgeInventory.skin(Bridge.body, Bridge.store)
+            Bridge.body:resetModelNextFrame()
+            Bridge.body:resetModel()
+        end)
+    end
+    log("animSet=" .. clean)
+    return "animSet=" .. clean
+end
+
+
 function Bridge.setHairColor(r, g, b)
     local color = BridgeData.cleanHairColor({ r = r, g = g, b = b })
     if color == nil then return "bad hair color" end
@@ -4398,6 +4454,43 @@ function Bridge.setVsmBody(profile)
     end
     log(string.format("vsmBody height=%d shape=%d muscle=%d", clean.height, clean.shape, clean.muscle))
     return string.format("size height=%d shape=%d muscle=%d", clean.height, clean.shape, clean.muscle)
+end
+
+function Bridge.setRbsShape(weight, height)
+    if Bridge.store == nil then return "no store" end
+    local compat = BridgeRealBodyShapeCompat
+    local w = nil
+    local h = nil
+    if compat ~= nil then
+        if type(compat.cleanWeight) == "function" then w = compat.cleanWeight(weight) end
+        if type(compat.cleanHeight) == "function" then h = compat.cleanHeight(height) end
+    end
+    local app = BridgeData.appearanceOf(Bridge.store)
+    app.rbsWeight = w
+    app.rbsHeight = h
+    if Bridge.mp then
+        pcall(function()
+            sendClientCommand(BridgeData.owner(), "Bridge", "state", {
+                rbsWeight = w or 0,
+                rbsHeight = h or 0,
+            })
+        end)
+    end
+    if Bridge.alive() and Bridge.kind == "zombie" then
+        pcall(function()
+            BridgeInventory.skin(Bridge.body, Bridge.store)
+            Bridge.body:resetModelNextFrame()
+            Bridge.body:resetModel()
+        end)
+    end
+    if type(BridgeAppearance) == "table" and type(BridgeAppearance.refreshPreview) == "function" then
+        pcall(BridgeAppearance.refreshPreview)
+        if type(BridgeAppearance.schedulePreviewRefresh) == "function" then
+            pcall(BridgeAppearance.schedulePreviewRefresh)
+        end
+    end
+    log(string.format("rbs weight=%s height=%s", tostring(w), tostring(h)))
+    return string.format("rbs weight=%s height=%s", tostring(w), tostring(h))
 end
 
 
@@ -4889,6 +4982,15 @@ function Bridge.compat(parts)
     return module.status()
 end
 
+
+Bridge.swmCmdRing = Bridge.swmCmdRing or {}
+Events.OnServerCommand.Add(function(module, command, args)
+    if module == "Bridge" or module == "ProjectALife" then
+        local ring = Bridge.swmCmdRing
+        ring[#ring + 1] = tostring(module) .. "/" .. tostring(command)
+        while #ring > 8 do table.remove(ring, 1) end
+    end
+end)
 
 Events.OnServerCommand.Add(function(module, command, args)
     if module ~= "ProjectALife" or type(command) ~= "string" then return end
@@ -6023,7 +6125,7 @@ local function updateZombieBody(body)
 
     local floorOn = false
     pcall(function() floorOn = body:isOnFloor() == true end)
-    local floorExempt = Bridge.mp == true
+    local floorExempt = false
     if not floorExempt and BridgeTask ~= nil then
         if type(BridgeTask.isLying) == "function" then
             local lying = false
@@ -6055,7 +6157,13 @@ local function updateZombieBody(body)
         if dead then floorExempt = true end
     end
 
-    if floorOn and not floorExempt then
+    local mpFloor = Bridge.mp == true
+    local mpGetUp = false
+    if mpFloor and floorOn and not floorExempt then
+        pcall(function() mpGetUp = Bridge.drivable() == true end)
+    end
+
+    if floorOn and not floorExempt and (not mpFloor or mpGetUp) then
         Bridge.floorStuck = (Bridge.floorStuck or 0) + (Bridge.dt or 1)
         local tier = Bridge.floorTier or 0
         if tier < 1 and Bridge.floorStuck >= 300 then
@@ -6075,7 +6183,7 @@ local function updateZombieBody(body)
             pcall(function() body:setBumpType("") body:setVariable("BumpAnimFinished", true) end)
             pcall(function() body:setReanimateTimer(0) end)
             pcall(function() body:changeState(ZombieGetUpState.instance()) end)
-        elseif tier < 2 and Bridge.floorStuck >= 600 then
+        elseif not mpFloor and tier < 2 and Bridge.floorStuck >= 600 then
             Bridge.floorTier = 2
             if Bridge.verbose then
                 local asnNow, onFloorNow = "?", "?"
@@ -6090,7 +6198,7 @@ local function updateZombieBody(body)
             pcall(function() Bridge.clearHitMarks(body) end)
             pcall(function() body:setBumpType("") body:setVariable("BumpAnimFinished", true) end)
             pcall(function() body:changeState(ZombieGetUpState.instance()) end)
-        elseif tier < 3 and Bridge.floorStuck >= 900 then
+        elseif not mpFloor and tier < 3 and Bridge.floorStuck >= 900 then
             Bridge.floorTier = 3
             if Bridge.verbose then
                 local asnNow, onFloorNow = "?", "?"
@@ -9588,6 +9696,7 @@ function Bridge.sweepStaleBodies(reason)
         prev, spots = BridgeData.prevIndex(Bridge.world and Bridge.world.players, BridgeData.prevNow())
     end)
     local n = 0
+    local toRemove = {}
     pcall(function()
         local cell = getCell()
         if cell == nil then return end
@@ -9598,7 +9707,10 @@ function Bridge.sweepStaleBodies(reason)
             if z ~= nil and z ~= Bridge.body then
                 local pid = zombieOutfitId(z)
                 if pid ~= nil then
-                    local marked = BridgeRemnant ~= nil and BridgeRemnant.hasMark(pid) == true
+                    local marked = BridgeRemnant ~= nil
+                        and BridgeRemnant.hasMark(pid) == true
+                        and type(BridgeRemnant.isIssued) == "function"
+                        and BridgeRemnant.isIssued(pid) == true
                     local candidate = marked or (prev[pid] ~= nil and staleNear(spots, z, 10))
                     if not candidate then
                         local mdFlag = false
@@ -9624,19 +9736,22 @@ function Bridge.sweepStaleBodies(reason)
                         pcall(function() dragged = BridgeData.dragged(z) == true end)
                         pcall(function() reanim = z:isReanimatedPlayer() == true end)
                         if not dead and not foreign and not dragged and not reanim then
-                            if staleRemove(z) then
-                                n = n + 1
-                                if n == 1 then
-                                    log(string.format("stale sweep %s: first body id=%s at %.1f %.1f %.0f",
-                                        tostring(reason), tostring(pid), bx, by, bz))
-                                end
-                            end
+                            toRemove[#toRemove + 1] = { body = z, pid = pid, x = bx, y = by, z = bz }
                         end
                     end
                 end
             end
         end
     end)
+    for _, e in ipairs(toRemove) do
+        if staleRemove(e.body) then
+            n = n + 1
+            if n == 1 then
+                log(string.format("stale sweep %s: first body id=%s at %.1f %.1f %.0f",
+                    tostring(reason), tostring(e.pid), e.x, e.y, e.z))
+            end
+        end
+    end
     return n
 end
 
@@ -9911,7 +10026,14 @@ function Bridge.lostBodyCheck()
         local dx, dy = red:getX() - st.waitX, red:getY() - st.waitY
         if math.sqrt(dx * dx + dy * dy) > CFG.HOME.NEAR or math.abs(red:getZ() - (st.waitZ or 0)) > 3 then lostReset() return end
     end
-    if Bridge.bodyInClientList(st.bodyId) then lostReset() return end
+    if Bridge.bodyInClientList(st.bodyId) then
+        local marked = false
+        local haveBody = Bridge.body ~= nil
+        if haveBody then
+            pcall(function() marked = Bridge.body:getVariableBoolean(CFG.BODY.VAR) == true end)
+        end
+        if marked or not haveBody then lostReset() return end
+    end
     if Bridge.lostId ~= st.bodyId then
         Bridge.lostId = st.bodyId
         Bridge.lostSince = Bridge.time
@@ -9932,6 +10054,13 @@ function Bridge.lostBodyCheck()
         Bridge.lostNext = math.max(Bridge.time, (Bridge.lostSince or Bridge.time) + CFG.LOST.AFTER)
     end
     if Bridge.time < Bridge.lostNext then return end
+    pcall(function()
+        local marked = false
+        if Bridge.body ~= nil then marked = Bridge.body:getVariableBoolean(CFG.BODY.VAR) == true end
+        log(string.format("lostBodyCheck: id=%s alive=%s inList=%s marked=%s lostSince=%s lostTries=%s",
+            tostring(st.bodyId), tostring(Bridge.alive()), tostring(Bridge.bodyInClientList(st.bodyId)),
+            tostring(marked), tostring(Bridge.lostSince), tostring(Bridge.lostTries)))
+    end)
     Bridge.lostTries = (Bridge.lostTries or 0) + 1
     Bridge.lostNext = Bridge.time + CFG.LOST.RETRY[math.min(Bridge.lostTries, #CFG.LOST.RETRY)]
     local x, y, z
@@ -9944,7 +10073,7 @@ function Bridge.lostBodyCheck()
     end
     local loaded = false
     pcall(function() loaded = getCell():getGridSquare(x, y, z) ~= nil end)
-    log(string.format("body id=%s not in client list for %.1f s, respawn ask %d at %d %d %d (square loaded=%s)",
+    log(string.format("body id=%s not driven for %.1f s, respawn ask %d at %d %d %d (square loaded=%s)",
         tostring(st.bodyId), (Bridge.time - Bridge.lostSince) / 60, Bridge.lostTries, x, y, z, tostring(loaded)))
     Bridge.companionCensus("lost " .. tostring(st.bodyId) .. " ask " .. tostring(Bridge.lostTries))
     Bridge.spawnAsked = Bridge.time
@@ -11428,9 +11557,10 @@ Events.OnTick.Add(Bridge.onTick)
 Events.OnPlayerUpdate.Add(Bridge.onPlayerUpdate)
 Events.OnPlayerUpdate.Add(function(player) pcall(Bridge.clearCompanionOutline, player) end)
 local function timedZombieUpdate(z)
-    local t0 = probeT()
+    local t0 = nil
+    if Bridge.probe then t0 = probeT() end
     Bridge.onZombieUpdate(z)
-    probeAdd("zupd", t0, probeT())
+    if t0 ~= nil then probeAdd("zupd", t0, probeT()) end
     if Bridge.probe and Bridge.every(300) then pcall(Bridge.probeFlush) end
 end
 Bridge.zombieUpdateHandler = timedZombieUpdate

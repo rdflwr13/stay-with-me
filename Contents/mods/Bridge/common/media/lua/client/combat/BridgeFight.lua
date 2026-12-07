@@ -480,6 +480,7 @@ local function attackAnims(item, prone, crit)
     if prone then return { "Attack2HFloor" }, item:getSwingSound() end
     return { "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4" }, item:getSwingSound()
 end
+BridgeFight.attackAnims = attackAnims
 
 local function actionStateImpl(z)
     return z:getActionStateName()
@@ -2728,6 +2729,7 @@ function FOOT.fleeTick(body, red, mode, S, gunMode)
 end
 
 function BridgeFight.reset(body)
+    if body ~= nil and BridgeMove ~= nil then pcall(BridgeMove.releaseBump, body) end
     BridgeFight.target = nil
     BridgeFight.state = "idle"
     BridgeFight.hit = false

@@ -558,6 +558,9 @@ local function create(car, seat)
     pcall(function() p:setPrimaryHandItem(nil) end)
     pcall(function() p:setSecondaryHandItem(nil) end)
     pcall(function() p:resetModelNextFrame() end)
+    if BridgeRealBodyShapeCompat ~= nil and type(BridgeRealBodyShapeCompat.apply) == "function" then
+        pcall(BridgeRealBodyShapeCompat.apply, p, Bridge.store)
+    end
     pcall(function() p:getEmitter():stopAll() end)
     if BridgeVoice ~= nil and type(BridgeVoice.ensure) == "function" then
         pcall(BridgeVoice.ensure, p)

@@ -9,7 +9,7 @@ import zombie.iso.IsoCamera;
 
 /**
  * World-to-screen projection for Stay With Me's world-anchored overlays while
- * Viewpoint is in first person.
+ * Viewpoint is in first or third person.
  *
  * Reuses Viewpoint's own projection path (the one {@code viewpoint.game.WorldText}
  * uses): {@code WorldText.screen.set(frame, place, w, h)} then
@@ -60,10 +60,7 @@ public final class Projection {
             Object place = freeCamActiveField.getBoolean(null) ? freeCamPlaceField.get(null) : null;
             float w = IsoCamera.getScreenWidth(0);
             float h = IsoCamera.getScreenHeight(0);
-            Object setOk = setMethod.invoke(screen, frame, place, w, h);
-            if (!(setOk instanceof Boolean) || !((Boolean) setOk)) {
-                return false;
-            }
+            setMethod.invoke(screen, frame, place, w, h);
             // lift arrives in game units (same value the iso path adds to z).
             // WorldToScreen.pixel adds it after scaling z by the isometric
             // factor, so convert game units to that scaled space.

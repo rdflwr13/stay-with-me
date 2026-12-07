@@ -3845,7 +3845,6 @@ function BridgeRoute.jobPath(body, spec)
     end
     BridgeRoute.trace(body, d, needPath, stalled)
 
-    pcall(function() BridgeMove.rememberDoorNear(body) end)
     pcall(function() BridgeMove.closeBehind(body) end)
     pcall(function() BridgeMove.closeWindows(body) end)
     BridgeTask.info = string.format("walking d=%.1f spot=%.1f %s", state.d or d or 0, state.dSpot or 0, tostring(BridgeMove.pathResult))

@@ -526,7 +526,7 @@ BridgeData.DEFAULT_AMMO_RESERVE = "free"
 
 BridgeData.OPTIONS = { autoHeal = true, gifts = true, redKit = true, mood = true, sitWithRed = true, xpPopups = false,
     relPopups = false, romance = true, fatigueBar = false, torch = "auto", equipScale = 1, exerciseWithMe = false, homeResources = true,
-    homeAmmo = false, homeAllFloors = false, startUnarmed = false,
+    homeAmmo = false, homeAllFloors = false, startUnarmed = false, followCloseDoors = false,
     gunMelee = true, gunReloadIdle = true, gunMagCare = false, gunUse = "always",
     ammoReserve = "free", lootMenu = true,
     storeMatch = true, storeKeepTools = true, storeKeepMeds = true, storeKeepLight = true,
@@ -1576,6 +1576,83 @@ function BridgeData.skinsFor(gender)
     return (gender == "male") and BridgeData.MALE_SKINS or BridgeData.SKINS
 end
 
+BridgeData.ANIM_SETS = {
+    { id = "default", label = "Default", mod = nil },
+    { id = "female_idle", label = "Female Idle", mod = "SauceFemaleIdle" },
+    { id = "female_anim", label = "Female Animations", mod = "SauceFemaleIdleWalkRun" },
+    { id = "female_animations", label = "Female Animations (Full Set)", mod = "Female animations" },
+}
+
+BridgeData.ANIM_SET_VARS = {
+    "SWMFemaleIdle",
+    "SWMFemaleBobWalkSlow",
+    "SWMFemaleKateWalk",
+    "SWMFemaleKateRun",
+    "SWMFemaleKateWalkSlow",
+}
+
+function BridgeData.cleanAnimSet(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    for _, entry in ipairs(BridgeData.ANIM_SETS) do
+        if entry.id == text then return text end
+    end
+    return nil
+end
+
+function BridgeData.animSetOf(rec)
+    local app = BridgeData.appearanceOf(rec)
+    local id = app ~= nil and BridgeData.cleanAnimSet(app.animSet) or nil
+    if id == nil then return "default" end
+    if id ~= "default" then
+        local entry = nil
+        for _, item in ipairs(BridgeData.ANIM_SETS) do
+            if item.id == id then entry = item break end
+        end
+        if entry ~= nil and entry.mod ~= nil and not BridgeData.animSetModActive(entry.mod) then
+            return "default"
+        end
+    end
+    return id
+end
+
+function BridgeData.animSetVars(id)
+    local vars = {}
+    if id == "female_idle" then
+        vars.SWMFemaleIdle = true
+    elseif id == "female_anim" then
+        vars.SWMFemaleIdle = true
+        vars.SWMFemaleKateWalk = true
+        vars.SWMFemaleKateRun = true
+    elseif id == "female_animations" then
+        vars.SWMFemaleIdle = true
+        vars.SWMFemaleKateWalk = true
+        vars.SWMFemaleKateRun = true
+    end
+    return vars
+end
+
+function BridgeData.animSetModActive(id)
+    if type(id) ~= "string" or id == "" then return false end
+    BridgeData.ANIM_MOD_ACTIVE = BridgeData.ANIM_MOD_ACTIVE or {}
+    local cached = BridgeData.ANIM_MOD_ACTIVE[id]
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        if type(mods) == "table" and type(mods.contains) ~= "function" then
+            for _, value in ipairs(mods) do
+                if value == id or value == "\\" .. id then return true end
+            end
+            return false
+        end
+        return mods:contains(id) or mods:contains("\\" .. id)
+    end)
+    if not ok or active == nil then return false end
+    BridgeData.ANIM_MOD_ACTIVE[id] = active == true
+    return BridgeData.ANIM_MOD_ACTIVE[id]
+end
+
 function BridgeData.cleanHairColor(t)
     if type(t) ~= "table" then return nil end
     local out = {}
@@ -2160,6 +2237,8 @@ BridgeData.VISITED_NAME_MAX = 32
 BridgeData.CITIES_MAX = 32
 BridgeData.CITY_KEY_MAX = 32
 
+BridgeData.DOOR_IGNORE_MAX = 64
+
 
 function BridgeData.cleanCities(t)
     if type(t) ~= "table" then return nil end
@@ -2210,6 +2289,27 @@ function BridgeData.cleanVisited(t)
         end
         if oldestKey == nil then break end
         out[oldestKey] = nil
+        n = n - 1
+    end
+    return out
+end
+
+
+function BridgeData.cleanDoorIgnore(t)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    local n = 0
+    for k, v in pairs(t) do
+        if type(k) == "string" and v == true and string.match(k, "^%-?%d+,%-?%d+,%-?%d+[NW]$") ~= nil then
+            out[k] = true
+            n = n + 1
+        end
+    end
+    while n > BridgeData.DOOR_IGNORE_MAX do
+        local drop = nil
+        for k in pairs(out) do drop = k break end
+        if drop == nil then break end
+        out[drop] = nil
         n = n - 1
     end
     return out

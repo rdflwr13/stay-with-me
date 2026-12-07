@@ -1397,6 +1397,25 @@ function BridgeMenu.sidebarOverlap(panel)
 end
 
 
+function BridgeMenu.sidebarAvoid(panel, btn)
+    local other = BridgeMenu.sidebarOverlap(panel)
+    if other == nil then return false end
+    local gap = UI_BORDER_SPACING + 5
+    local y = other:getBottom() + gap
+    if btn:getY() ~= y then
+        btn:setY(y)
+        if panel:getHeight() < btn:getBottom() then panel:setHeight(btn:getBottom()) end
+        local tag = tostring(other.internal or "?")
+        if BridgeMenu.sidebarAvoidSeen ~= tag then
+            BridgeMenu.sidebarAvoidSeen = tag
+            log("sidebar avoid: " .. tag)
+        end
+        return true
+    end
+    return false
+end
+
+
 function BridgeMenu.sidebarDiag(panel, other)
     local btn = panel.notAloneBtn
     if btn == nil then return "no-btn" end
@@ -1502,6 +1521,7 @@ if ISEquippedItem ~= nil and not ISEquippedItem.notAloneWrapped then
             local screenH = nil
             pcall(function() screenH = getCore():getScreenHeight() end)
             BridgeMenu.sidebarStep(self, btn, screenH)
+            if btn:isVisible() then pcall(BridgeMenu.sidebarAvoid, self, btn) end
 
             if not BridgeMenu.windowKeyApplied and Bridge.every(60) then
                 pcall(BridgeMenu.applySandboxWindowKey)
@@ -2120,6 +2140,22 @@ local function rinInObject(context, obj)
     local menu = rinMenuForName(context, moveableName(obj))
     if menu ~= nil then return menu end
     if obj == nil then return nil end
+    local isWindow, isLight = false, false
+    pcall(function()
+        isWindow = instanceof(obj, "IsoWindow") == true
+        isLight = instanceof(obj, "IsoLightSwitch") == true
+    end)
+    if isWindow then
+        menu = rinMenuForName(context, getText("ContextMenu_Window"))
+        if menu == nil then menu = rinMenuForName(context, getText("ContextMenu_escape_rope")) end
+        if menu ~= nil then return menu end
+    end
+    if isLight then
+        local nm = nil
+        pcall(function() nm = obj:getTileName() end)
+        menu = rinMenuForName(context, nm)
+        if menu ~= nil then return menu end
+    end
     if not isDoorObject(obj) then return nil end
     local parts = doorPartObjects(obj)
     for i = 2, #parts do
@@ -2500,13 +2536,310 @@ local function doorUnder(worldobjects)
     return nil
 end
 
+local function anyDoorAtObject(o)
+    local door = nil
+    pcall(function()
+        if o == nil then return end
+        local isDoor = instanceof(o, "IsoDoor")
+            or (instanceof(o, "IsoThumpable") and o:isDoor())
+        if isDoor then door = o end
+    end)
+    return door
+end
+
+local function anyDoorInSquare(sq)
+    local door = nil
+    if sq == nil then return nil end
+    pcall(function()
+        local objs = sq:getObjects()
+        for i = 0, objs:size() - 1 do
+            local d = anyDoorAtObject(objs:get(i))
+            if d ~= nil then door = d return end
+        end
+    end)
+    return door
+end
+
+local function doorHere(worldobjects)
+    for _, o in ipairs(worldobjects or {}) do
+        local d = anyDoorAtObject(o)
+        if d ~= nil then return d end
+    end
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        pcall(function() sq = o:getSquare() end)
+        if sq ~= nil then break end
+    end
+    if sq == nil then return nil end
+    local door = anyDoorInSquare(sq)
+    if door ~= nil then return door end
+    local cell = getCell()
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local offsets = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+    for i = 1, #offsets do
+        local nsq = nil
+        pcall(function() nsq = cell:getGridSquare(x + offsets[i][1], y + offsets[i][2], z) end)
+        door = anyDoorInSquare(nsq)
+        if door ~= nil then return door end
+    end
+    return nil
+end
+
 function BridgeMenu.onPryOpen(target)
     if BridgeTask == nil or target == nil then return end
     local res = BridgeTask.start("pryDoor", { target })
     log("pry open from menu: " .. tostring(res))
 end
 
+function BridgeMenu.onToggleDoorIgnore(target)
+    if Bridge == nil or target == nil or type(Bridge.setDoorIgnore) ~= "function" then return end
+    local key = target.key
+    if key == nil and BridgeMove ~= nil and type(BridgeMove.doorKey) == "function" then
+        key = BridgeMove.doorKey(target.obj)
+    end
+    if key == nil then return end
+    local marked = Bridge.store ~= nil and Bridge.store.doorIgnore ~= nil and Bridge.store.doorIgnore[key] == true
+    Bridge.setDoorIgnore(target.x, target.y, target.z, target.north, not marked, key)
+end
+
+function BridgeMenu.onSmashWindow(target)
+    if BridgeTask == nil or target == nil then return end
+    local res = BridgeTask.start("smashWindow", { target })
+    log("smash window from menu: " .. tostring(res))
+end
+
+local function curtainUnder(worldobjects)
+    for _, o in ipairs(worldobjects or {}) do
+        local c = nil
+        pcall(function()
+            if instanceof(o, "IsoCurtain") and o:getObjectIndex() >= 0 then c = o end
+        end)
+        if c ~= nil then return c end
+    end
+    for _, o in ipairs(worldobjects or {}) do
+        local c = nil
+        pcall(function()
+            if (instanceof(o, "IsoWindow") or instanceof(o, "IsoDoor")) and o:HasCurtains() ~= nil then
+                c = o:HasCurtains()
+            end
+        end)
+        if c ~= nil then return c end
+    end
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        pcall(function() sq = o:getSquare() end)
+        if sq ~= nil then break end
+    end
+    if sq == nil then return nil end
+    local found = nil
+    local function scan(list)
+        if list == nil or found ~= nil then return end
+        local n = list:size()
+        for i = 0, n - 1 do
+            local o = list:get(i)
+            if o ~= nil and instanceof(o, "IsoCurtain") and o:getObjectIndex() >= 0 then found = o return end
+        end
+    end
+    pcall(function() scan(sq:getObjects()) end)
+    if found == nil then pcall(function() scan(sq:getSpecialObjects()) end) end
+    if found == nil then pcall(function() scan(sq:getWorldObjects()) end) end
+    return found
+end
+
+local function windowUnder(worldobjects)
+    for _, o in ipairs(worldobjects or {}) do
+        local w = nil
+        pcall(function()
+            if instanceof(o, "IsoWindow") and o:getObjectIndex() >= 0 then w = o end
+        end)
+        if w ~= nil then return w end
+    end
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        pcall(function() sq = o:getSquare() end)
+        if sq ~= nil then break end
+    end
+    if sq == nil then return nil end
+    local found = nil
+    local function scan(list)
+        if list == nil or found ~= nil then return end
+        local n = list:size()
+        for i = 0, n - 1 do
+            local o = list:get(i)
+            if o ~= nil and instanceof(o, "IsoWindow") and o:getObjectIndex() >= 0 then found = o return end
+        end
+    end
+    pcall(function() scan(sq:getObjects()) end)
+    if found == nil then pcall(function() scan(sq:getSpecialObjects()) end) end
+    if found == nil then pcall(function() scan(sq:getWorldObjects()) end) end
+    return found
+end
+
+local function lightUnder(worldobjects)
+    for _, o in ipairs(worldobjects or {}) do
+        local l = nil
+        pcall(function()
+            if instanceof(o, "IsoLightSwitch") and o:getObjectIndex() >= 0 then l = o end
+        end)
+        if l ~= nil then return l end
+    end
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        pcall(function() sq = o:getSquare() end)
+        if sq ~= nil then break end
+    end
+    if sq == nil then return nil end
+    local found = nil
+    local function scan(list)
+        if list == nil or found ~= nil then return end
+        local n = list:size()
+        for i = 0, n - 1 do
+            local o = list:get(i)
+            if o ~= nil and instanceof(o, "IsoLightSwitch") and o:getObjectIndex() >= 0 then found = o return end
+        end
+    end
+    pcall(function() scan(sq:getObjects()) end)
+    if found == nil then pcall(function() scan(sq:getSpecialObjects()) end) end
+    if found == nil then pcall(function() scan(sq:getWorldObjects()) end) end
+    return found
+end
+
+function BridgeMenu.onOpeningHere(kind, target)
+    if BridgeTask == nil or target == nil then return end
+    local res = BridgeTask.start(kind, { target })
+    log("opening from menu: " .. tostring(kind) .. " " .. tostring(res))
+end
+
+function BridgeMenu.onOpeningsMenu(playerNum, context, worldobjects, test)
+    if test or Bridge == nil or Bridge.store == nil then return end
+    if playerNum ~= nil and playerNum ~= 0 then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return end
+    if not present() then return end
+
+    if BridgeTask.DOORS_ENABLED == 1 then
+        local door = doorHere(worldobjects)
+        if door ~= nil then
+            local open = BridgeTask.doorOpen(door)
+            local mode = open and "close" or "open"
+            local kind = open and "closeDoors" or "openDoors"
+            local label = nil
+            pcall(function() label = getText(open and "ContextMenu_Close_door" or "ContextMenu_Open_door") end)
+            if label == nil or label == "" or label == (open and "ContextMenu_Close_door" or "ContextMenu_Open_door") then
+                label = tr(open and "JobCloseDoors" or "JobOpenDoors")
+            end
+            local sq = nil
+            pcall(function() sq = door:getSquare() end)
+            if sq ~= nil then
+                local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), north = door:getNorth() == true }
+                local opt = addCompanion(context, door, label, target, function(t) BridgeMenu.onOpeningHere(kind, t) end, true)
+                if opt ~= nil and (BridgeTask.active or BridgeTask.doorBlocked(door, mode) ~= nil) then
+                    opt.notAvailable = true
+                end
+            end
+        end
+    end
+
+    if BridgeMove ~= nil and type(BridgeMove.doorKey) == "function" then
+        local door = doorHere(worldobjects)
+        if door ~= nil then
+            local key = BridgeMove.doorKey(door)
+            if key ~= nil then
+                local marked = Bridge.store.doorIgnore ~= nil and Bridge.store.doorIgnore[key] == true
+                local label = tr(marked and "DoorIgnoreUnmark" or "DoorIgnoreMark")
+                local sq = nil
+                pcall(function() sq = door:getSquare() end)
+                if sq ~= nil then
+                    local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), north = door:getNorth() == true, key = key }
+                    local opt = addCompanion(context, door, label, target, BridgeMenu.onToggleDoorIgnore, true)
+                    if opt ~= nil then tip(opt, tr(marked and "DoorIgnoreUnmarkTip" or "DoorIgnoreMarkTip")) end
+                end
+            end
+        end
+    end
+
+    if BridgeTask.CURTAINS_ENABLED == 1 and BridgeDoors ~= nil then
+        local curtain = curtainUnder(worldobjects)
+        if curtain ~= nil then
+            local open = BridgeDoors.curtainOpen(curtain)
+            local mode = open and "close" or "open"
+            local kind = open and "closeCurtains" or "openCurtains"
+            local label = nil
+            pcall(function() label = getText(open and "ContextMenu_Close_curtains" or "ContextMenu_Open_curtains") end)
+            if label == nil or label == "" or label == (open and "ContextMenu_Close_curtains" or "ContextMenu_Open_curtains") then
+                label = tr(open and "JobCloseCurtains" or "JobOpenCurtains")
+            end
+            local parent = BridgeDoors.curtainParent(curtain) or curtain
+            local sq = nil
+            pcall(function() sq = curtain:getSquare() end)
+            if sq ~= nil then
+                local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), obj = curtain }
+                local opt = addCompanion(context, parent, label, target, function(t) BridgeMenu.onOpeningHere(kind, t) end, true)
+                if opt ~= nil and (BridgeTask.active or BridgeDoors.curtainBlocked(curtain) ~= nil) then
+                    opt.notAvailable = true
+                end
+            end
+        end
+    end
+
+    if BridgeTask.LIGHTS_ENABLED == 1 then
+        local light = lightUnder(worldobjects)
+        if light ~= nil then
+            local on = false
+            pcall(function() on = light:isActivated() == true end)
+            local mode = on and "close" or "open"
+            local kind = on and "lightsOff" or "lightsOn"
+            local label = nil
+            pcall(function() label = getText(on and "ContextMenu_Turn_Off" or "ContextMenu_Turn_On") end)
+            if label == nil or label == "" or label == (on and "ContextMenu_Turn_Off" or "ContextMenu_Turn_On") then
+                label = tr(on and "JobLightsOff" or "JobLightsOn")
+            end
+            local sq = nil
+            pcall(function() sq = light:getSquare() end)
+            if sq ~= nil then
+                local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), obj = light }
+                local opt = addCompanion(context, light, label, target, function(t) BridgeMenu.onOpeningHere(kind, t) end, true)
+                if opt ~= nil and (BridgeTask.active or light:canSwitchLight() ~= true) then
+                    opt.notAvailable = true
+                end
+            end
+        end
+    end
+
+    if BridgeTask.SMASH_ENABLED == 1 then
+        local window = windowUnder(worldobjects)
+        if window ~= nil then
+            local ok = false
+            pcall(function()
+                ok = not window:IsOpen()
+                    and not window:isSmashed()
+                    and not window:isBarricaded()
+                    and not window:isInvincible()
+                    and window:getObjectIndex() >= 0
+            end)
+            if ok then
+                local sq = nil
+                pcall(function() sq = window:getSquare() end)
+                if sq ~= nil then
+                    local target = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), obj = window }
+                    local opt = addCompanion(context, window, tr("SmashWindow"), target, BridgeMenu.onSmashWindow, true)
+                    if opt ~= nil then
+                        local hasWeapon = false
+                        pcall(function() hasWeapon = BridgeTask.findSmashWeapon(Bridge.body) ~= nil end)
+                        if BridgeTask.active or not hasWeapon then opt.notAvailable = true end
+                        if not hasWeapon then tip(opt, tr("Need_Weapon")) end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local PRY_DOOR_IDS = { "DoorFrontLeft", "DoorFrontRight", "DoorRearLeft", "DoorRearRight", "DoorMiddleLeft", "DoorMiddleRight" }
+local SMASH_WINDOW_IDS = {
+    "WindowFrontLeft", "WindowFrontRight",
+    "WindowRearLeft", "WindowRearRight",
+    "Windshield", "WindshieldRear",
+}
 
 local function pryablePart(part)
     if part == nil then return false end
@@ -2591,6 +2924,74 @@ function BridgeMenu.pryVehicleSlice(playerObj)
         return
     end
     menu:addSlice(label, icon, BridgeMenu.onPryOpen, target)
+end
+
+function BridgeMenu.smashVehicleTarget(playerObj)
+    if playerObj == nil then return nil end
+    local vehicle = nil
+    pcall(function()
+        if ISVehicleMenu ~= nil and type(ISVehicleMenu.getVehicleToInteractWith) == "function" then
+            vehicle = ISVehicleMenu.getVehicleToInteractWith(playerObj)
+        end
+    end)
+    if vehicle == nil then
+        pcall(function() vehicle = IsoObjectPicker.Instance:PickVehicle(getMouseXScaled(), getMouseYScaled()) end)
+    end
+    if vehicle == nil then return nil end
+    local part, window = nil, nil
+    for _, id in ipairs(SMASH_WINDOW_IDS) do
+        local p = nil
+        pcall(function() p = vehicle:getPartById(id) end)
+        if p ~= nil then
+            local w = nil
+            pcall(function() w = p:getWindow() end)
+            if w ~= nil and not w:isDestroyed() and not w:isOpen() then
+                part, window = p, w
+                break
+            end
+        end
+    end
+    if part == nil or window == nil then return nil end
+    local sq = nil
+    pcall(function() sq = vehicle:getSquare() end)
+    if sq == nil then return nil end
+    return { x = sq:getX(), y = sq:getY(), z = sq:getZ(),
+             v = vehicle:getId(), part = part:getId() }, vehicle, part
+end
+
+function BridgeMenu.smashVehicleSlice(playerObj)
+    if playerObj == nil or playerObj:getVehicle() ~= nil then return end
+    if Bridge == nil or Bridge.store == nil or not present() then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 or BridgeTask.SMASH_ENABLED ~= 1 then return end
+    local target = BridgeMenu.smashVehicleTarget(playerObj)
+    if target == nil then return end
+    local menu = getPlayerRadialMenu(playerObj:getPlayerNum())
+    if menu == nil or menu:isEmpty() == true then return end
+    local weapon = nil
+    pcall(function() weapon = BridgeTask.findSmashWeapon(Bridge.body) end)
+    local icon = nil
+    if weapon ~= nil then pcall(function() icon = weapon:getTex() end) end
+    if icon == nil then pcall(function() icon = getTexture("media/textures/RadialMenu/WorkWindowsMenu.png") end) end
+    if icon == nil then return end
+    local label = tr("SmashWindow")
+    pcall(function() label = name() .. ": " .. tr("SmashWindow") end)
+    if weapon == nil then
+        menu:addSlice(label, icon, function()
+            pcall(function() Bridge.speakText(tr("Need_Weapon")) end)
+        end)
+        return
+    end
+    if BridgeTask.active then
+        menu:addSlice(label, icon, nil)
+        return
+    end
+    menu:addSlice(label, icon, BridgeMenu.onSmashVehicle, target)
+end
+
+function BridgeMenu.onSmashVehicle(target)
+    if BridgeTask == nil or target == nil then return end
+    local res = BridgeTask.start("smashWindow", { target })
+    log("smash vehicle window from radial: " .. tostring(res))
 end
 
 function BridgeMenu.onPryMenu(playerNum, context, worldobjects, test)
@@ -3710,6 +4111,7 @@ Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onSitMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onLadderMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onLayMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onPryMenu)
+Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onOpeningsMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onWashSinkMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onTroughMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onHutchMenu)
@@ -3736,6 +4138,7 @@ function BridgeMenu.installPryWheel()
             BridgeMenu.pryWheelOff = true
             warn("pry wheel slice disabled for this session: " .. tostring(err))
         end
+        pcall(BridgeMenu.smashVehicleSlice, playerObj)
     end
     return true
 end

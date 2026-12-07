@@ -104,6 +104,7 @@ BridgeTask.WATCHDOG_ENABLED = true
 BridgeTask.WATCHDOG_WINDOW = 60
 BridgeTask.WATCHDOG_FLIPS = 24
 BridgeTask.WATCHDOG_COOLDOWN = 600
+BridgeTask.WATCHDOG_HELD = 600
 BridgeTask.DIAG_GAP = 300
 
 
@@ -224,6 +225,13 @@ BridgeTask.PRY_SOUND_SUCCESS = "BreakBarricadePlank"
 BridgeTask.PRY_SOUND_FAIL = "CrowbarBreak"
 BridgeTask.PRY_SOUND_VEHICLE = "BreakBarricadeMetal"
 BridgeTask.PRY_VEHICLE_RANGE = 1.2
+BridgeTask.SMASH_ENABLED = 1
+BridgeTask.SMASH_ANIM = "NA_WindowSmash"
+BridgeTask.SMASH_RANGE = 0.9
+BridgeTask.SMASH_VEHICLE_RANGE = 1.2
+BridgeTask.SMASH_DANGER_RADIUS = BridgeTask.PRY_DANGER_RADIUS or 3.0
+BridgeTask.SMASH_SOUND_START = "AttackShove"
+BridgeTask.SMASH_SOUND_FAIL = "CrowbarBreak"
 
 
 BridgeTask.DOORS_ENABLED = 1
@@ -663,6 +671,54 @@ function BridgeTask.resolvePryVehicle(target)
     end)
     if part == nil then return nil end
     return part, vehicle
+end
+
+function BridgeTask.findSmashWeapon(body)
+    if body == nil then return nil end
+    local item = nil
+    pcall(function() item = BridgeWeapon ~= nil and BridgeWeapon.bestOwn(body) or nil end)
+    if item == nil then return nil end
+    local ok = false
+    pcall(function()
+        ok = instanceof(item, "HandWeapon") and not item:isRanged()
+    end)
+    if not ok then return nil end
+    return item
+end
+
+function BridgeTask.resolveSmashWindow(target)
+    if target == nil then return nil end
+    local window = nil
+    pcall(function() window = U.windowObjectAt(target) end)
+    if window == nil then return nil end
+    local ok = false
+    pcall(function()
+        ok = not window:IsOpen()
+            and not window:isSmashed()
+            and not window:isBarricaded()
+            and not window:isInvincible()
+            and window:getObjectIndex() >= 0
+    end)
+    if not ok then return nil end
+    return window
+end
+
+function BridgeTask.resolveSmashVehicle(target)
+    if target == nil or target.v == nil or target.part == nil then return nil end
+    local part, vehicle, window = nil, nil, nil
+    pcall(function()
+        vehicle = getVehicleById(tonumber(target.v))
+        if vehicle == nil then return end
+        part = vehicle:getPartById(tostring(target.part))
+        if part == nil then return end
+        window = part:getWindow()
+        if window == nil then return end
+        if window:isDestroyed() or window:isOpen() then
+            part, window = nil, nil
+        end
+    end)
+    if part == nil or window == nil then return nil end
+    return part, vehicle, window
 end
 
 function BridgeTask.pryVehicleStand(body, vehicle, part)
@@ -3535,7 +3591,8 @@ function BridgeTask.speakMissing(kind, missingOverride)
     elseif missing == "smokeItem" then key = "SmokeNoCigarette"
     elseif missing == "lighter" then key = "SmokeNoLighter"
     elseif missing == "eatItem" then key = "EatNoFood"
-    elseif missing == "crowbar" then key = "JobNeedCrowbar" end
+    elseif missing == "crowbar" then key = "JobNeedCrowbar"
+    elseif missing == "weapon" then key = "Need_Weapon" end
     Bridge.speak(key)
 end
 
@@ -3659,6 +3716,7 @@ function BridgeTask.reset()
     BridgeTask.cleanKindCache, BridgeTask.cleanClassKey, BridgeTask.cleanClassAt, BridgeTask.cleanWallCache = nil, nil, nil, nil
     BridgeTask.plantKindCache, BridgeTask.plantKindKey, BridgeTask.plantKindAt = nil, nil, nil
     BridgeTask.danger, BridgeTask.dangerAt = nil, nil
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -4063,6 +4121,13 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     end
 
     BridgeTask.kind = kind
+    if kind == "smashWindow" then
+        BridgeTask.swingStart = nil
+        BridgeTask.animHold = 0
+        BridgeTask.smashAnim = nil
+        BridgeTask.openingStand = nil
+        BridgeTask.openingStandTarget = nil
+    end
     BridgeTask.walkLadder = nil
     BridgeTask.walkLadderMiss = nil
     BridgeTask.lootDestsBody = nil
@@ -4631,6 +4696,8 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         elseif kind == "roam" then
         elseif kind == "pryDoor" then
             Bridge.speak("PryStart")
+        elseif kind == "smashWindow" then
+            Bridge.speak("SmashWindowStart")
         elseif kind == "openDoors" then
             Bridge.speak("DoorsOpenStart")
         elseif kind == "closeDoors" then
@@ -4732,6 +4799,7 @@ function BridgeTask.cancel(reason)
     BridgeTask.cleanKindCache, BridgeTask.cleanClassKey, BridgeTask.cleanClassAt, BridgeTask.cleanWallCache = nil, nil, nil, nil
     BridgeTask.plantKindCache, BridgeTask.plantKindKey, BridgeTask.plantKindAt = nil, nil, nil
     BridgeTask.danger, BridgeTask.dangerAt = nil, nil
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -4856,6 +4924,7 @@ function BridgeTask.finish()
     BridgeTask.tendAnimal = nil
     BridgeTask.tendContinue = nil
     BridgeTask.cleanStowPending = false
+    BridgeTask.watchBumpSince = nil
     BridgeTask.washSink = nil
     BridgeTask.washPhase = nil
     BridgeTask.washSince = 0
@@ -4974,6 +5043,8 @@ function BridgeTask.finish()
             else
                 Bridge.speak("JobNoPath")
             end
+        elseif finishKind == "smashWindow" then
+            if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("SmashWindowDone") else Bridge.speak("SmashWindowFail") end
         elseif finishKind == "sit" or finishKind == "lay" or finishKind == "exercise" or finishKind == "washSink"
                 or finishKind == "fillWater" or finishKind == "emptyFluid" or finishKind == "pryDoor"
                 or finishKind == "shower" or finishKind == "bath" or finishKind == "anim" or finishKind == "harvestCrops"
@@ -5367,6 +5438,7 @@ function BridgeTask.watchdog(body, def)
         BridgeTask.watchFlips = 0
         BridgeTask.watchPrev = nil
         BridgeTask.watchSince = now
+        BridgeTask.watchBumpSince = nil
         return
     end
     local asn, bump, fin = "", "", false
@@ -5387,11 +5459,25 @@ function BridgeTask.watchdog(body, def)
         end
     end
     BridgeTask.watchPrev = flipState and asn or nil
+    local held = asn == "bumped" and bump ~= "" and bump ~= "nil" and not fin
+    if held then
+        if BridgeTask.watchBumpSince == nil then BridgeTask.watchBumpSince = now end
+    else
+        BridgeTask.watchBumpSince = nil
+    end
+    if BridgeTask.watchBumpSince ~= nil and (now - BridgeTask.watchBumpSince) >= BridgeTask.WATCHDOG_HELD then
+        BridgeTask.watchBumpSince = nil
+        BridgeTask.watchCooldown = now + BridgeTask.WATCHDOG_COOLDOWN
+        U.log("task watchdog: bump held " .. tostring(bump) .. " " .. BridgeTask.statusLine() .. " " .. BridgeTask.bodyLine())
+        BridgeTask.cancel("bump held")
+        return
+    end
     if (BridgeTask.watchFlips or 0) >= BridgeTask.WATCHDOG_FLIPS then
         local flips = BridgeTask.watchFlips
         BridgeTask.watchFlips = 0
         BridgeTask.watchPrev = nil
         BridgeTask.watchSince = now
+        BridgeTask.watchBumpSince = nil
         BridgeTask.watchCooldown = now + BridgeTask.WATCHDOG_COOLDOWN
         U.log("task watchdog: oscillation flips=" .. tostring(flips) .. " " .. BridgeTask.statusLine() .. " " .. BridgeTask.bodyLine())
         BridgeTask.cancel("oscillation")
