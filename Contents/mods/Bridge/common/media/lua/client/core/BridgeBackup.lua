@@ -105,20 +105,11 @@ end
 
 function BridgeBackup.idsOf(body)
     local out = {}
+    if body == nil then return out end
     pcall(function()
-        local function walk(container)
-            local items = container:getItems()
-            for i = 0, items:size() - 1 do
-                local item = items:get(i)
-                if item ~= nil then
-                    out[#out + 1] = item:getID()
-                    local isBag = false
-                    pcall(function() isBag = item:IsInventoryContainer() end)
-                    if isBag then walk(item:getInventory()) end
-                end
-            end
+        for _, item in ipairs(BridgeInventoryScan.items(body)) do
+            out[#out + 1] = item:getID()
         end
-        walk(body:getInventory())
     end)
     return out
 end

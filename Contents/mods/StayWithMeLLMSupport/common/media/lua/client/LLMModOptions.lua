@@ -8,6 +8,16 @@ options:addTickBox("enabled", "Enable LLM chat",
     LLMConfig.defaults.enabled,
     "When on, the mod silences her automatic lines, reads your chat and lets the model answer as her. When off, she talks on her own again.")
 
+options:addTickBox("awareness", "Send awareness",
+    LLMConfig.defaults.awareness,
+    "Send her a short snapshot of the world each time she replies: time, place, room contents, both bodies, threats, inventory. Turn off for a plain chatbot.")
+
+local sizeCombo = options:addComboBox("awarenessChars", "Awareness size",
+    "How much of the snapshot to send. Larger is more context and more tokens.")
+for i, label in ipairs(LLMConfig.AWARENESS_LABELS) do
+    sizeCombo:addItem(label, i == 3)
+end
+
 local combo = options:addComboBox("provider", "Provider",
     "Sets the default API host. Pick Custom to type your own endpoint below.")
 for i, p in ipairs(LLMConfig.PROVIDERS) do

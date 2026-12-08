@@ -11,6 +11,10 @@ LLMStore.dir = nil
 LLMStore.nextMem = 1
 LLMStore.nextTurn = 1
 
+LLMStore.SAVE_KEY = "SWMLLM"
+LLMStore.saveId = nil
+LLMStore.modDataReady = false
+
 local function sanitize(text)
     local s = tostring(text or "")
     s = string.gsub(s, "[^%w%-_]", "_")
@@ -18,7 +22,7 @@ local function sanitize(text)
     return s
 end
 
-local function worldKey()
+local function legacyWorldKey()
     local key = nil
     pcall(function()
         local w = getWorld()
@@ -26,6 +30,86 @@ local function worldKey()
     end)
     if key == nil or key == "" then key = "save" end
     return sanitize(key)
+end
+
+local function isMpClient()
+    local mp = false
+    pcall(function() mp = isClient() == true end)
+    return mp
+end
+
+local function readStoredId()
+    local id = nil
+    pcall(function()
+        if ModData == nil or type(ModData.get) ~= "function" then return end
+        local t = ModData.get(LLMStore.SAVE_KEY)
+        if type(t) == "table" then
+            local v = t.saveId
+            if type(v) == "string" and v ~= "" then id = v end
+        end
+    end)
+    return id
+end
+
+local function storeId(id)
+    local ok = false
+    pcall(function()
+        if ModData == nil or type(ModData.getOrCreate) ~= "function" then return end
+        local t = ModData.getOrCreate(LLMStore.SAVE_KEY)
+        if type(t) == "table" then
+            t.saveId = id
+            ok = true
+        end
+    end)
+    return ok
+end
+
+function LLMStore.resetSaveId()
+    LLMStore.saveId = nil
+end
+
+function LLMStore.saveKey()
+    if LLMStore.saveId ~= nil then return LLMStore.saveId end
+
+    if isMpClient() then
+        LLMStore.saveId = legacyWorldKey()
+        return LLMStore.saveId
+    end
+
+    local stored = readStoredId()
+    if stored ~= nil then
+        LLMStore.saveId = sanitize(stored)
+        return LLMStore.saveId
+    end
+
+    if not LLMStore.modDataReady then return legacyWorldKey() end
+
+    local id = legacyWorldKey()
+    if storeId(id) then
+        LLMStore.saveId = id
+        return id
+    end
+    return id
+end
+
+function LLMStore.onGlobalModData(key, data)
+    if key ~= LLMStore.SAVE_KEY then return end
+    LLMStore.modDataReady = true
+    local id = nil
+    if type(data) == "table" and type(data.saveId) == "string" and data.saveId ~= "" then
+        id = data.saveId
+    end
+    if id == nil then id = readStoredId() end
+    if id == nil then return end
+    local nextId = sanitize(id)
+    if LLMStore.saveId == nextId then return end
+    LLMStore.saveId = nextId
+    LLMStore.dir = nil
+    pcall(LLMStore.init)
+end
+
+local function worldKey()
+    return LLMStore.saveKey()
 end
 
 local function playerKey()
@@ -69,7 +153,26 @@ function LLMStore.init()
     LLMStore.dir = dir
     LLMStore.nextMem = 1
     LLMStore.nextTurn = 1
+    pcall(LLMStore.seedSettings)
     return dir
+end
+
+function LLMStore.seedSettings()
+    if LLMStore.dir == nil then return false end
+    local path = LLMStore.path("settings.txt")
+    if path == nil then return false end
+    local r = getFileReader(path, false)
+    if r ~= nil then
+        r:close()
+        return false
+    end
+    if LLMConfig == nil or type(LLMConfig.get) ~= "function" then return false end
+    return LLMStore.writeSettings({
+        model = LLMConfig.get("model"),
+        temperature = LLMConfig.get("temperature"),
+        maxTokens = LLMConfig.get("maxTokens"),
+        systemPrompt = LLMConfig.get("systemPrompt"),
+    })
 end
 
 function LLMStore.readLines(file)
@@ -248,7 +351,7 @@ function LLMStore.recentTurns(count)
     return out
 end
 
-function LLMStore.packMessages(systemText, memories, turns, playerText, stateText)
+function LLMStore.packMessages(systemText, memories, turns, playerText, awarenessText)
     local lines = {}
     local sys = systemText or ""
     lines[#lines + 1] = "system|" .. hex(sys)
@@ -256,13 +359,14 @@ function LLMStore.packMessages(systemText, memories, turns, playerText, stateTex
     if inject ~= nil and inject ~= "" then
         lines[#lines + 1] = "system|" .. hex(inject)
     end
+    if type(awarenessText) == "string" and awarenessText ~= "" then
+        lines[#lines + 1] = "system|" .. hex(awarenessText)
+    end
     for i = 1, #turns do
         lines[#lines + 1] = "user|" .. hex(turns[i].player)
         lines[#lines + 1] = "assistant|" .. hex(turns[i].reply)
     end
-    local user = playerText or ""
-    if stateText ~= nil and stateText ~= "" then user = user .. "\n" .. stateText end
-    lines[#lines + 1] = "user|" .. hex(user)
+    lines[#lines + 1] = "user|" .. hex(playerText or "")
     return table.concat(lines, "\n")
 end
 
@@ -325,4 +429,83 @@ function LLMStore.injectBlock()
     end
     if #parts == 0 then return nil end
     return table.concat(parts, "\n")
+end
+
+LLMStore.LAST_PROMPT = "bridge/llm/lastprompt.txt"
+
+local function stampNow()
+    local t = nil
+    pcall(function() t = os.date("%Y-%m-%d %H:%M:%S") end)
+    if type(t) ~= "string" or t == "" then t = "unknown" end
+    return t
+end
+
+function LLMStore.writeLastPrompt(messages, meta)
+    local path = LLMStore.LAST_PROMPT
+    if type(path) ~= "string" or path == "" then return false end
+
+    local out = {}
+    out[#out + 1] = "sent " .. stampNow()
+    if LLMStore.dir ~= nil then out[#out + 1] = "store " .. tostring(LLMStore.dir) end
+    if type(meta) == "table" then
+        if meta.model ~= nil and tostring(meta.model) ~= "" then
+            out[#out + 1] = "model " .. tostring(meta.model)
+        end
+        if meta.tokens ~= nil then out[#out + 1] = "maxTokens " .. tostring(meta.tokens) end
+        if meta.temp ~= nil then out[#out + 1] = "temperature " .. tostring(meta.temp) end
+        if meta.transport ~= nil then out[#out + 1] = "transport " .. tostring(meta.transport) end
+    end
+    out[#out + 1] = ""
+
+    for i = 1, #messages do
+        local m = messages[i]
+        out[#out + 1] = "=== " .. tostring(m.role) .. " ==="
+        out[#out + 1] = tostring(m.text or "")
+        out[#out + 1] = ""
+    end
+
+    local w = getFileWriter(path, true, false)
+    if w == nil then return false end
+    for i = 1, #out do w:write(out[i] .. "\r\n") end
+    w:close()
+    return true
+end
+
+function LLMStore.decodePacked(packed)
+    local messages = {}
+    if type(packed) ~= "string" then return messages end
+    for line in string.gmatch(packed .. "\n", "([^\n]*)\n") do
+        local role, body = string.match(line, "^([^|]*)|(.*)$")
+        if role ~= nil and role ~= "" then
+            messages[#messages + 1] = { role = role, text = unhex(body) }
+        end
+    end
+    return messages
+end
+
+function LLMStore.writeLastPromptPacked(packed, meta)
+    return LLMStore.writeLastPrompt(LLMStore.decodePacked(packed), meta)
+end
+
+if Events ~= nil and Events.OnReceiveGlobalModData ~= nil then
+    Events.OnReceiveGlobalModData.Add(function(key, data)
+        pcall(LLMStore.onGlobalModData, key, data)
+    end)
+end
+
+if Events ~= nil and Events.OnInitGlobalModData ~= nil then
+    Events.OnInitGlobalModData.Add(function()
+        LLMStore.modDataReady = true
+        LLMStore.saveId = nil
+        LLMStore.dir = nil
+        pcall(LLMStore.init)
+    end)
+end
+
+if Events ~= nil and Events.OnGameStart ~= nil then
+    Events.OnGameStart.Add(function()
+        LLMStore.saveId = nil
+        LLMStore.dir = nil
+        pcall(LLMStore.init)
+    end)
 end

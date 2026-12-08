@@ -5,6 +5,10 @@ LLMAgent.lastSeq = 0
 LLMAgent.lastAt = 0
 LLMAgent.count = 0
 LLMAgent.on = false
+LLMAgent.frame = 0
+
+local TICK_EVERY = 10
+local CONFIG_EVERY = 30
 
 local DEFAULT_SYSTEM = "You are %s, a survivor in Project Zomboid. Reply in one short sentence, in character. No logs, numbers, coordinates, or narration."
 
@@ -76,18 +80,15 @@ function LLMAgent.onResult(id, ok, text)
     end
 end
 
-local function stateLine()
-    local state = LLMBridge.readOut()
-    if state.red_x == nil or state.red_x == "none" then return nil end
-    return "[state] mode=" .. tostring(state.mode)
-        .. " dist=" .. tostring(state.dist)
-        .. " task=" .. tostring(state.task)
-end
-
 function LLMAgent.tick()
-    local want = LLMConfig.get("enabled") == true
-    if want and not LLMAgent.on then LLMAgent.enable() end
-    if not want and LLMAgent.on then LLMAgent.disable() end
+    LLMAgent.frame = LLMAgent.frame + 1
+    if LLMAgent.frame % TICK_EVERY ~= 0 then return end
+
+    if LLMAgent.frame % CONFIG_EVERY == 0 then
+        local want = LLMConfig.get("enabled") == true
+        if want and not LLMAgent.on then LLMAgent.enable() end
+        if not want and LLMAgent.on then LLMAgent.disable() end
+    end
 
     local api = LLMConfig.class()
     if api == nil or type(api.poll) ~= "function" then return end
@@ -110,8 +111,7 @@ function LLMAgent.tick()
     if LLMAgent.pending ~= nil then return end
     if LLMAgent.count >= (tonumber(LLMConfig.get("sessionLimit")) or 100) then return end
 
-    local now = 0
-    pcall(function() now = getTimestampMs() end)
+    local now = getTimestampMs()
     if now - LLMAgent.lastAt < 1500 then return end
 
     local lines, max = LLMBridge.readChat(LLMAgent.lastSeq)
@@ -119,20 +119,35 @@ function LLMAgent.tick()
     local name = LLMAgent.name()
     for _, m in ipairs(lines) do
         if m.author ~= name and type(m.text) == "string" and m.text ~= "" then
-            local state = stateLine()
+            local awareness = nil
+            if type(LLMAwareness) == "table" and type(LLMAwareness.build) == "function" then
+                pcall(function() awareness = LLMAwareness.build() end)
+            end
             local packed = nil
             if LLMStore.dir ~= nil then
                 local memories = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
                 local turns = LLMStore.recentTurns(LLMStore.INJECT_TURNS)
-                packed = LLMStore.packMessages(systemPrompt(name), memories, turns, m.text, state)
+                packed = LLMStore.packMessages(systemPrompt(name), memories, turns, m.text, awareness)
             end
             local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
             local temp = tonumber(LLMConfig.get("temperature")) or 0.8
+            local meta = {
+                model = LLMConfig.get("model"),
+                tokens = tokens,
+                temp = temp,
+            }
             if packed ~= nil and type(api.requestMessages) == "function" then
+                meta.transport = "requestMessages"
+                pcall(LLMStore.writeLastPromptPacked, packed, meta)
                 LLMAgent.pending = api.requestMessages(packed, tokens, temp)
             else
                 local user = m.text
-                if state ~= nil then user = user .. "\n" .. state end
+                if awareness ~= nil then user = user .. "\n" .. awareness end
+                meta.transport = "request"
+                pcall(LLMStore.writeLastPrompt, {
+                    { role = "system", text = systemPrompt(name) },
+                    { role = "user", text = user },
+                }, meta)
                 LLMAgent.pending = api.request(systemPrompt(name), user, tokens, temp)
             end
             LLMAgent.pendingText = m.text
@@ -150,6 +165,7 @@ Events.OnGameStart.Add(function()
     LLMAgent.pendingText = nil
     LLMAgent.lastSeq = 0
     LLMAgent.count = 0
+    LLMAgent.frame = 0
     LLMStore.dir = nil
     LLMStore.init()
 end)

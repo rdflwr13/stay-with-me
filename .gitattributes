@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.lua text eol=lf
+*.txt text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.java text eol=lf
+*.info text eol=lf
+*.ps1 text eol=lf
+
+*.png binary
+*.ogg binary
+*.fbx binary
+*.jar binary
+*.X binary

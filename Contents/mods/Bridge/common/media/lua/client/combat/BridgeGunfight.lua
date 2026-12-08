@@ -591,7 +591,7 @@ function BridgeGunfight.hasAmmo(body, forceMagPrep, items)
     local force = forceMagPrep == true
     local cached = presenceRead("ammoPresence", body, force, items)
     if cached ~= nil then return cached end
-    local list = items or BridgeGunRules.itemsOf(body)
+    local list = items or BridgeInventoryScan.items(body)
     local result = false
     if BridgeGunRules.hasReloadSource(body, gun, list) then
         result = true
@@ -623,7 +623,7 @@ function BridgeGunfight.hasPrepAmmo(body, items)
     if body == nil or gun == nil then return false end
     local cached = presenceRead("prepPresence", body, false, items)
     if cached ~= nil then return cached end
-    local list = items or BridgeGunRules.itemsOf(body)
+    local list = items or BridgeInventoryScan.items(body)
     local result = false
     if BridgeGunRules.hasReloadSource(body, gun, list) then
         result = true
@@ -663,7 +663,7 @@ end
 function BridgeGunfight.reloadSourceReady(body)
     local gun = BridgeGunfight.gun
     if gun == nil then return false end
-    local items = BridgeGunRules.itemsOf(body)
+    local items = BridgeInventoryScan.items(body)
     local now = Bridge.time or 0
     local c = M.reloadReadyCache
     if c ~= nil and c.body == body and c.gunItem == BridgeGunfight.gunItem
@@ -2202,7 +2202,7 @@ end
 
 local function loadableReserve(body, gun, items)
     if body == nil or gun == nil then return false end
-    if items == nil then pcall(function() items = BridgeGunRules.itemsOf(body) end) end
+    if items == nil then pcall(function() items = BridgeInventoryScan.items(body) end) end
     if hasMagProfile(gun) then
         local total, loaded = BridgeGunRules.magazineCount(body, gun)
         if (tonumber(loaded) or 0) > 0 then return true end
@@ -2245,7 +2245,7 @@ local function checkLowAmmo()
     if rounds <= magThreshold and not BridgeGunfight.magLowSaid then
         local body = BridgeGunfight.body
         local items = nil
-        if body ~= nil then pcall(function() items = BridgeGunRules.itemsOf(body) end) end
+        if body ~= nil then pcall(function() items = BridgeInventoryScan.items(body) end) end
         if loadableReserve(body, BridgeGunfight.gun, items) then
             BridgeGunfight.magLowSaid = true
             pcall(function() BridgeCallout.lowMag() end)
@@ -2269,7 +2269,7 @@ local function checkLowAmmo()
     local usable = BridgeGunfight.gun ~= nil
         and (not hasMagProfile(BridgeGunfight.gun) or BridgeData.optionOf(Bridge.store, "gunMagCare"))
     if usable and BridgeGunfight.body ~= nil then
-        local items = BridgeGunRules.itemsOf(BridgeGunfight.body)
+        local items = BridgeInventoryScan.items(BridgeGunfight.body)
         if BridgeGunRules.findAmmoBox(BridgeGunfight.body, BridgeGunfight.gun, items) ~= nil then return end
     end
     local home = false
@@ -2942,7 +2942,7 @@ local function advanceMagCare(body, gun)
         return true
     end
     local items = BridgeGunfight.magCareItems
-    if items == nil then items = BridgeGunRules.itemsOf(body) end
+    if items == nil then items = BridgeInventoryScan.items(body) end
     local removed = BridgeGunRules.removeOneLooseRound(body, gun, items)
     if removed == nil then
         local box = BridgeGunRules.findAmmoBox(body, gun, items)
@@ -2972,7 +2972,7 @@ local function advanceMagCare(body, gun)
         pcall(function() opened = BridgeGunRules.openAmmoBox(body, box.item, box.out, box.amount) == true end)
         if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() end
         clearAmmoPresence()
-        BridgeGunfight.magCareItems = BridgeGunRules.itemsOf(body)
+        BridgeGunfight.magCareItems = BridgeInventoryScan.items(body)
         if not opened then
             finishMagCare(body, "ammo box failed")
             return false
@@ -2981,7 +2981,7 @@ local function advanceMagCare(body, gun)
         return true
     end
     clearAmmoPresence()
-    items = BridgeGunRules.itemsOf(body)
+    items = BridgeInventoryScan.items(body)
     BridgeGunfight.magCareItems = items
     local got = 1
     U.tellLoadOne(removed, BridgeGunfight.magCareMagId)
@@ -3049,7 +3049,7 @@ local function magazineCare(body, gun, force, items)
     if Bridge.time - (BridgeGunfight.magCareAt or 0) < magCareTicks(gun) then return false end
     local maxAmmo = tonumber(gun.maxAmmo) or 0
     if maxAmmo <= 0 then return false end
-    items = items or BridgeGunRules.itemsOf(body)
+    items = items or BridgeInventoryScan.items(body)
     local _, total = BridgeGunRules.findLooseRounds(body, gun, 1, items)
     if total <= 0 then return false end
     local magazine = BridgeGunRules.findPartialMagazine(body, gun, items)
@@ -3131,7 +3131,7 @@ function BridgeGunfight.magazineCareNow(body, magazine, mode)
     if not alive then return false end
     local desc = BridgeGunRules.magazineDesc(magazine)
     if type(desc) ~= "table" then return false end
-    local items = BridgeGunRules.itemsOf(body)
+    local items = BridgeInventoryScan.items(body)
     local rounds = BridgeGunRules.roundsOf(magazine)
     local maxAmmo = math.floor(tonumber(desc.maxAmmo) or 0)
     if mode == "unload" then
@@ -3670,7 +3670,7 @@ local function ammoBoxProbe(body, gun)
             for _, t in ipairs(accept.cartons or {}) do gsCartons[t] = true end
         end
     end
-    for _, item in ipairs(BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         local known = type(full) == "string"
@@ -3706,7 +3706,7 @@ local function startAmmoOpen(body, force, items, allowDanger)
         U.log("ammoOpen skip: magazine gun without magazine care")
         return false
     end
-    items = items or BridgeGunRules.itemsOf(body)
+    items = items or BridgeInventoryScan.items(body)
     local gun = BridgeGunfight.gun
     local need = needOf(body, gun, items)
     local partial = BridgeGunRules.findPartialMagazine(body, gun, items)
@@ -3816,7 +3816,7 @@ local function homeAmmo(body, items)
     end
     if BridgeGunfight.homeAmmoAt ~= nil and now < BridgeGunfight.homeAmmoAt then return false end
     if not BridgeFetch.availableAmmo() then return false end
-    items = items or BridgeGunRules.itemsOf(body)
+    items = items or BridgeInventoryScan.items(body)
     local need = needOf(body, gun, items)
     local minRounds = 0
     if hasMagProfile(gun) then
@@ -3951,7 +3951,7 @@ local function trulyOutOfAmmo(body, items)
     if (BridgeGunfight.rounds or 0) > 0 then out = false end
     local hadMag, hadLoose, hadBox, hadHome = false, 0, false, false
     if out then
-        if items == nil then pcall(function() items = BridgeGunRules.itemsOf(body) end) end
+        if items == nil then pcall(function() items = BridgeInventoryScan.items(body) end) end
         local mag = nil
         pcall(function() mag = BridgeGunRules.findLoadedMagazine(body, gun, items) end)
         hadMag = mag ~= nil
@@ -4054,7 +4054,7 @@ local function outOfAmmo(body, items)
             and (not hasMagProfile(BridgeGunfight.gun) or BridgeData.optionOf(Bridge.store, "gunMagCare"))
         local found, pick = false, nil
         if usable then
-            items = items or BridgeGunRules.itemsOf(body)
+            items = items or BridgeInventoryScan.items(body)
             found, pick = pcall(BridgeGunRules.findAmmoBox, body, BridgeGunfight.gun, items)
             source = found and pick ~= nil
         end
@@ -4137,7 +4137,7 @@ local function startReload(body, t, idle)
         end
     end
     local available = 0
-    local items = BridgeGunRules.itemsOf(body)
+    local items = BridgeInventoryScan.items(body)
     local magazine, count = nil, 0
     if hasMagProfile(gun) then
         magazine, count = BridgeGunRules.findLoadedMagazine(body, gun, items)
@@ -5047,7 +5047,7 @@ local function reloadFleeTick(body, red, mode, S)
         BridgeGunfight.state = "idle"
         pcall(function() magazineCare(body, BridgeGunfight.gun, true) end)
     elseif BridgeGunfight.reloadStage == nil then
-        local items = BridgeGunRules.itemsOf(body)
+        local items = BridgeInventoryScan.items(body)
         local magazine = BridgeGunRules.findLoadedMagazine(body, BridgeGunfight.gun, items)
         if magazine ~= nil then
             if not BridgeGunfight.drawn then pcall(function() BridgeGunfight.draw(body) end) end
@@ -5811,7 +5811,7 @@ BridgeGunfight.lastShotTarget = nil
         and ((BridgeGunfight.maxAmmo or 0) <= 0
             or (BridgeGunfight.rounds or 0) < (BridgeGunfight.maxAmmo or 0)
             or BridgeGunfight.magCareStage ~= nil) then
-        idleItems = BridgeGunRules.itemsOf(body)
+        idleItems = BridgeInventoryScan.items(body)
         local _, loose = BridgeGunRules.findLooseRounds(body, BridgeGunfight.gun, 1, idleItems)
         if loose <= 0 and (BridgeGunRules.findPartialMagazine(body, BridgeGunfight.gun, idleItems) ~= nil
             or refillNeed(body, BridgeGunfight.gun, idleItems) > 0) then

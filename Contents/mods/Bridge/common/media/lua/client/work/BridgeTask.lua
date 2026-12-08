@@ -5758,8 +5758,8 @@ end
 function BridgeTask.smokePick(body)
     if body == nil then return nil end
     local items = nil
-    if BridgeGunRules ~= nil and type(BridgeGunRules.itemsOf) == "function" then
-        pcall(function() items = BridgeGunRules.itemsOf(body) end)
+    if BridgeInventoryScan ~= nil and type(BridgeInventoryScan.items) == "function" then
+        pcall(function() items = BridgeInventoryScan.items(body) end)
     end
     if type(items) ~= "table" then return nil end
     local pack = nil

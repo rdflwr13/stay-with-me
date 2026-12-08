@@ -109,41 +109,6 @@ local function handList(body)
     return out
 end
 
-local function carriedList(body, skip)
-    local seen = {}
-    local out = {}
-    local function walk(inv, depth)
-        if inv == nil or depth > 3 then return end
-        local items = inv:getItems()
-        local list = {}
-        for i = 0, items:size() - 1 do list[#list + 1] = items:get(i) end
-        for _, it in ipairs(list) do
-            if it ~= nil and not skip[it] and not seen[it] then
-                seen[it] = true
-                out[#out + 1] = it
-            end
-            local bag = false
-            pcall(function() bag = it:IsInventoryContainer() end)
-            if bag then pcall(function() walk(it:getInventory(), depth + 1) end) end
-        end
-    end
-    pcall(function() walk(body:getInventory(), 0) end)
-    return out
-end
-
-local carriedBody, carriedSeq, carriedGen, carriedAllCache = nil, nil, nil, nil
-local function carriedAll(body)
-    local seq = Bridge ~= nil and tonumber(Bridge.itemsChangedSeq) or 0
-    local gen = BridgeInventory ~= nil and tonumber(BridgeInventory.wornBagGen) or 0
-    if body ~= nil and carriedBody == body and carriedSeq == seq and carriedGen == gen
-            and carriedAllCache ~= nil then
-        return carriedAllCache
-    end
-    local list = carriedList(body, {})
-    carriedBody, carriedSeq, carriedGen, carriedAllCache = body, seq, gen, list
-    return list
-end
-
 local function gearList(body, scope)
     local worn = wornList(body)
     local hands = handList(body)
@@ -151,7 +116,7 @@ local function gearList(body, scope)
         local skip = {}
         for _, it in ipairs(worn) do skip[it] = true end
         for _, it in ipairs(hands) do skip[it] = true end
-        return carriedList(body, skip)
+        return BridgeInventoryScan.items(body, { skip = skip })
     end
     local out = {}
     for _, it in ipairs(worn) do out[#out + 1] = it end
@@ -160,7 +125,7 @@ local function gearList(body, scope)
         local skip = {}
         for _, it in ipairs(worn) do skip[it] = true end
         for _, it in ipairs(hands) do skip[it] = true end
-        for _, it in ipairs(carriedList(body, skip)) do out[#out + 1] = it end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { skip = skip })) do out[#out + 1] = it end
     end
     return out
 end
@@ -574,11 +539,9 @@ end
 function BridgeWash.fillables(body)
     local out = {}
     if body == nil then return out end
-    local skip = {}
-    for _, it in ipairs(wornList(body)) do skip[it] = true end
     pcall(function()
-        for _, it in ipairs(carriedAll(body)) do
-            if not skip[it] and BridgeWash.isFillable(it) then out[#out + 1] = it end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
+            if BridgeWash.isFillable(it) then out[#out + 1] = it end
         end
     end)
     return out
@@ -610,18 +573,14 @@ end
 function BridgeWash.emptyables(body)
     local out = {}
     if body == nil then return out end
-    local skip = {}
-    for _, it in ipairs(wornList(body)) do skip[it] = true end
     pcall(function()
-        for _, it in ipairs(carriedAll(body)) do
-            if not skip[it] then
-                local ok = false
-                pcall(function()
-                    local fc = it:getFluidContainer()
-                    ok = fc ~= nil and fc:getAmount() > 0
-                end)
-                if ok then out[#out + 1] = it end
-            end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
+            local ok = false
+            pcall(function()
+                local fc = it:getFluidContainer()
+                ok = fc ~= nil and fc:getAmount() > 0
+            end)
+            if ok then out[#out + 1] = it end
         end
     end)
     return out

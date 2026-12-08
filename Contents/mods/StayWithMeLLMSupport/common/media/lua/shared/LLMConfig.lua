@@ -19,22 +19,50 @@ LLMConfig.defaults = {
     temperature = 0.8,
     timeout = 30,
     sessionLimit = 100,
+    awareness = true,
+    awarenessChars = 3,
 }
+
+LLMConfig.AWARENESS_SIZES = { 400, 700, 1200, 2000 }
+LLMConfig.AWARENESS_LABELS = {
+    "Small (~400 chars)",
+    "Medium (~700)",
+    "Large (~1200)",
+    "Full (~2000)",
+}
+
+function LLMConfig.awarenessChars()
+    local i = tonumber(LLMConfig.get("awarenessChars")) or 3
+    local v = LLMConfig.AWARENESS_SIZES[i]
+    if v == nil then v = LLMConfig.AWARENESS_SIZES[3] end
+    return v
+end
 
 local cache = {}
 local stamp = -1
+local reads = 0
+
+local function repairPrompt(value)
+    if type(value) ~= "string" or value == "" then return value end
+    local def = LLMConfig.defaults.systemPrompt
+    if type(def) == "string" and #value < #def and string.sub(def, 1, #value) == value then
+        return def
+    end
+    return value
+end
 
 function LLMConfig.refresh()
     cache = {}
     stamp = -1
+    reads = 0
 end
 
 function LLMConfig.get(id)
-    local now = 0
-    pcall(function() now = getTimestampMs() end)
-    if stamp < 0 or now - stamp > 2000 then
+    reads = reads + 1
+    if stamp < 0 or reads > 600 then
         cache = {}
-        stamp = now
+        stamp = 0
+        reads = 0
     end
     if cache[id] ~= nil then return cache[id] end
 
@@ -56,7 +84,7 @@ function LLMConfig.get(id)
             end
         end)
         if session ~= nil then
-            value = string.gsub(session, "\\n", "\n")
+            value = string.gsub(repairPrompt(session), "\\n", "\n")
             cache[id] = value
             return value
         end
@@ -73,11 +101,10 @@ function LLMConfig.get(id)
         end
     end
 
-    cache[id] = value
     if id == "systemPrompt" and type(value) == "string" then
-        value = string.gsub(value, "\\n", "\n")
-        cache[id] = value
+        value = string.gsub(repairPrompt(value), "\\n", "\n")
     end
+    cache[id] = value
     return value
 end
 

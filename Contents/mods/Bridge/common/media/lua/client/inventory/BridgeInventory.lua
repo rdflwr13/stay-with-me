@@ -4083,10 +4083,10 @@ function BridgeInventory.onFill(playerNum, context, items)
             local box = false
             if BridgeGunRules ~= nil and type(magDesc) == "table" then
                 pcall(function()
-                    local _, total = BridgeGunRules.findLooseRounds(b, magDesc, 1, BridgeGunRules.itemsOf(b))
+                    local _, total = BridgeGunRules.findLooseRounds(b, magDesc, 1, BridgeInventoryScan.items(b))
                     loose = tonumber(total) or 0
                 end)
-                pcall(function() box = BridgeGunRules.findAmmoBox(b, magDesc, BridgeGunRules.itemsOf(b)) ~= nil end)
+                pcall(function() box = BridgeGunRules.findAmmoBox(b, magDesc, BridgeInventoryScan.items(b)) ~= nil end)
             end
             local opt = rin:addOption(label("MenuLoadMagazine"), b, BridgeInventory.loadMagOnHer, magItem)
             if loose <= 0 and not box then

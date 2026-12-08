@@ -2220,7 +2220,6 @@ local function wornItems(body)
 end
 
 
-local itemsMemo = setmetatable({}, { __mode = "k" })
 local itemsEpoch = 0
 
 function BridgeGunRules.bumpItems()
@@ -2228,66 +2227,10 @@ function BridgeGunRules.bumpItems()
     if Bridge ~= nil and tonumber(Bridge.itemsChangedSeq) ~= nil then
         Bridge.itemsChangedSeq = Bridge.itemsChangedSeq + 1
     end
-end
-
-local function itemsTick()
-    if Bridge ~= nil and tonumber(Bridge.tick) ~= nil then return tonumber(Bridge.tick) end
-    if BridgeServer ~= nil and tonumber(BridgeServer.tick) ~= nil then return tonumber(BridgeServer.tick) end
-    return 0
-end
-
-local ITEM_MEMO_TICKS = 6
-
-local function itemListTtl()
-    if BridgePerf ~= nil and type(BridgePerf.age) == "function" then
-        return BridgePerf.age("items", ITEM_MEMO_TICKS)
+    if BridgeInventoryScan ~= nil and type(BridgeInventoryScan.invalidate) == "function" then
+        pcall(BridgeInventoryScan.invalidate, "items")
     end
-    return ITEM_MEMO_TICKS
 end
-
-local function containerItems(container) if container ~= nil then return container:getItems() end end
-local function containerItemAt(items, i) return items:get(i) end
-local function itemInnerInventory(item)
-    if item ~= nil and item:IsInventoryContainer() then return item:getInventory() end
-end
-local function bodyInventory(body) return body:getInventory() end
-
-function BridgeGunRules.itemsOf(body)
-    if body == nil then return {} end
-    local now = itemsTick()
-    local cached = itemsMemo[body]
-    if cached ~= nil and cached.epoch == itemsEpoch and now - cached.tick < itemListTtl() then
-        return cached.list
-    end
-    local out = {}
-    local seen = {}
-    local function scan(container)
-        if container == nil or seen[container] then return end
-        seen[container] = true
-        local okItems, items = pcall(containerItems, container)
-        if not okItems or items == nil then return end
-        local itemCount = items:size()
-        for i = 0, itemCount - 1 do
-            local okItem, item = pcall(containerItemAt, items, i)
-            if okItem and item ~= nil then
-                out[#out + 1] = item
-                local okInner, inner = pcall(itemInnerInventory, item)
-                if okInner and inner ~= nil then scan(inner) end
-            end
-        end
-    end
-    pcall(function() scan(bodyInventory(body)) end)
-    pcall(function()
-        for _, item in ipairs(wornItems(body)) do
-            out[#out + 1] = item
-            local okBag, bag = pcall(itemInnerInventory, item)
-            if okBag and bag ~= nil then scan(bag) end
-        end
-    end)
-    itemsMemo[body] = { tick = now, epoch = itemsEpoch, list = out }
-    return out
-end
-
 
 function BridgeGunRules.placeItem(body, item, prefer)
     if body == nil or item == nil then return false end
@@ -2366,7 +2309,7 @@ function BridgeGunRules.findGunItem(body, id, fullType)
 
     if found == nil and fullType ~= nil then
         pcall(function()
-            local items = BridgeGunRules.itemsOf(body)
+            local items = BridgeInventoryScan.items(body)
             for _, item in ipairs(items) do
                 if match(item) then found = item break end
             end
@@ -2769,7 +2712,7 @@ function BridgeGunRules.findLoadedMagazine(body, desc, items)
     if desc.hasMagazineProfile ~= true then BridgeGunRules.refreshMagazineProfile(desc) end
     if desc.magazineType == nil and desc.hasClipProfile ~= true then return nil, 0 end
     local best, bestCount = nil, 0
-    for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         if BridgeGunRules.isMagazineType(desc, full) then
@@ -2866,7 +2809,7 @@ function BridgeGunRules.magazineCount(body, desc)
     if body == nil or type(desc) ~= "table" then return 0, 0 end
     if desc.hasMagazineProfile ~= true then BridgeGunRules.refreshMagazineProfile(desc) end
     if desc.magazineType == nil and desc.hasClipProfile ~= true then return 0, 0 end
-    for _, item in ipairs(BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         if BridgeGunRules.isMagazineType(desc, full) then
@@ -2887,7 +2830,7 @@ function BridgeGunRules.findLooseRounds(body, desc, need, items, owner)
     local rank = {}
     for i, t in ipairs(types) do rank[t] = i end
     local byType = {}
-    for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         if type(full) == "string" and rank[full] ~= nil then
@@ -3007,7 +2950,7 @@ end
 
 function BridgeGunRules.findEmptyMagazine(body, desc)
     if body == nil or type(desc) ~= "table" or desc.magazineType == nil then return nil end
-    for _, item in ipairs(BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(BridgeInventoryScan.items(body)) do
         local full, rounds = nil, 0
         pcall(function() full = item:getFullType() end)
         if BridgeGunRules.isMagazineType(desc, full) then
@@ -3025,7 +2968,7 @@ function BridgeGunRules.findPartialMagazine(body, desc, items)
     if desc.magazineType == nil and desc.hasClipProfile ~= true then return nil end
     local gunMax = tonumber(desc.maxAmmo) or 0
     local best, bestRounds = nil, nil
-    for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         if BridgeGunRules.isMagazineType(desc, full) then
@@ -3826,7 +3769,7 @@ function BridgeGunRules.findAmmoBox(body, gun, items, owner)
         gun._ammoWantedCache = { key = wantedKey, wanted = wanted }
     end
     local best, bestRank, bestDepth = nil, nil, nil
-    for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         local w = wanted[full]
@@ -3910,7 +3853,7 @@ function BridgeGunRules.returnAmmoBoxes(body, src, boxType, want)
     if body == nil or src == nil or type(boxType) ~= "string" then return 0, 0, "no source" end
     local n = math.floor(tonumber(want) or 0)
     local items = {}
-    for _, item in ipairs(BridgeGunRules.itemsOf(body)) do
+    for _, item in ipairs(BridgeInventoryScan.items(body)) do
         local full = nil
         pcall(function() full = item:getFullType() end)
         if full == boxType then
@@ -4841,7 +4784,7 @@ if BridgeGunRules.efzAmmoWrapped ~= true then
     local baseFindLooseRounds = BridgeGunRules.findLooseRounds
     function BridgeGunRules.findLooseRounds(body, desc, need, items)
         if body == nil or type(desc) ~= "table" then return {}, 0 end
-        local list = items or BridgeGunRules.itemsOf(body)
+        local list = items or BridgeInventoryScan.items(body)
         if desc.efzAmmo == nil then return baseFindLooseRounds(body, desc, need, list) end
         local out, total = {}, 0
         local extras, extraTotal = {}, 0
@@ -4881,7 +4824,7 @@ if BridgeGunRules.efzAmmoWrapped ~= true then
     function BridgeGunRules.removeOneLooseRound(body, desc, items)
         local removed = baseRemoveOneLooseRound(body, desc, items)
         if removed ~= nil or body == nil or type(desc) ~= "table" or desc.efzAmmo == nil then return removed end
-        for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+        for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
             local full = nil
             pcall(function() full = item:getFullType() end)
             if type(full) == "string" and desc.efzAmmo.typeSet[full] then
@@ -4898,7 +4841,7 @@ if BridgeGunRules.efzAmmoWrapped ~= true then
     function BridgeGunRules.findAmmoBox(body, gun, items)
         local best = baseFindAmmoBox(body, gun, items)
         if best ~= nil or body == nil or type(gun) ~= "table" or gun.efzAmmo == nil then return best end
-        for _, item in ipairs(items or BridgeGunRules.itemsOf(body)) do
+        for _, item in ipairs(items or BridgeInventoryScan.items(body)) do
             local full = nil
             pcall(function() full = item:getFullType() end)
             if type(full) == "string" and gun.efzAmmo.boxSet[full] then

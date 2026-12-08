@@ -1706,6 +1706,21 @@ local function cityAt(x, y)
     return best
 end
 
+function BridgeCallout.nearestCity(x, y)
+    x, y = tonumber(x), tonumber(y)
+    if x == nil or y == nil then return nil, nil end
+    local best, bestD2 = nil, nil
+    for i = 1, #BridgeCallout.CITY_BOXES do
+        local b = BridgeCallout.CITY_BOXES[i]
+        local dx = x - (b.minX + b.maxX) / 2
+        local dy = y - (b.minY + b.maxY) / 2
+        local d2 = dx * dx + dy * dy
+        if bestD2 == nil or d2 < bestD2 then best, bestD2 = b, d2 end
+    end
+    if best == nil then return nil, nil end
+    return best, math.sqrt(bestD2)
+end
+
 
 local function citiesSignOf(v)
     local keys = {}

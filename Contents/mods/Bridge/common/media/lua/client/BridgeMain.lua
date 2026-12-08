@@ -5602,7 +5602,7 @@ local function armedIdleReady(body, kind)
 end
 Bridge.armedIdleReady = armedIdleReady
 
-Bridge.probe = Bridge.probe ~= false
+Bridge.probe = Bridge.probe == true
 Bridge.probeAcc = Bridge.probeAcc or {}
 Bridge.probeCnt = Bridge.probeCnt or {}
 

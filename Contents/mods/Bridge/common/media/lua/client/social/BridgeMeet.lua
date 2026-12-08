@@ -768,6 +768,8 @@ local function isStreetSquare(sq)
     return street
 end
 
+BridgeMeet.isStreetSquare = isStreetSquare
+
 local function streetOrientation(x, y, z)
     local cell = getCell()
     if cell == nil then return "X" end
