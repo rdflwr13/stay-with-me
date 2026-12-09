@@ -314,22 +314,45 @@ function LLMStore.readHistory()
     local out = {}
     local lines = LLMStore.readLines("history.txt")
     for i = 1, #lines do
-        local seq, player, reply = string.match(lines[i], "^turn|(%d+)|([^|]*)|(.*)$")
+        local seq, stamp, player, reply = string.match(lines[i], "^turn|(%d+)|([^|]*)|([^|]*)|(.*)$")
+        if seq == nil then
+            seq, player, reply = string.match(lines[i], "^turn|(%d+)|([^|]*)|(.*)$")
+            stamp = nil
+        end
         if seq ~= nil then
             local n = tonumber(seq)
             if n ~= nil then
                 if n >= LLMStore.nextTurn then LLMStore.nextTurn = n + 1 end
-                out[#out + 1] = { seq = n, player = unhex(player), reply = unhex(reply) }
+                out[#out + 1] = { seq = n, stamp = stamp or "?", player = unhex(player), reply = unhex(reply) }
             end
         end
     end
     return out
 end
 
+function LLMStore.stamp()
+    local gt = nil
+    pcall(function() gt = getGameTime() end)
+    if gt == nil then
+        local t = nil
+        pcall(function() t = os.date("%H:%M") end)
+        if type(t) ~= "string" then t = "?" end
+        return "D? " .. t
+    end
+    local d, h, m = 0, 0, 0
+    pcall(function()
+        d = gt:getDay()
+        h = gt:getHour()
+        m = gt:getMinutes()
+    end)
+    return string.format("D%d %02d:%02d", d, h, m)
+end
+
 function LLMStore.addTurn(playerText, replyText)
     local seq = LLMStore.nextTurn
     LLMStore.nextTurn = seq + 1
-    LLMStore.appendLine("history.txt", "turn|" .. tostring(seq) .. "|" .. hex(playerText) .. "|" .. hex(replyText))
+    local stamp = LLMStore.stamp()
+    LLMStore.appendLine("history.txt", "turn|" .. tostring(seq) .. "|" .. stamp .. "|" .. hex(playerText) .. "|" .. hex(replyText))
     local count = 0
     local lines = LLMStore.readLines("history.txt")
     count = #lines
@@ -354,19 +377,26 @@ end
 function LLMStore.packMessages(systemText, memories, turns, playerText, awarenessText)
     local lines = {}
     local sys = systemText or ""
-    lines[#lines + 1] = "system|" .. hex(sys)
+    lines[#lines + 1] = "system|" .. hex("=== system ===\n[WHO YOU ARE]\n" .. sys .. "\n")
     local inject = LLMStore.injectBlock()
     if inject ~= nil and inject ~= "" then
-        lines[#lines + 1] = "system|" .. hex(inject)
+        lines[#lines + 1] = "system|" .. hex("=== system ===\n" .. inject .. "\n")
     end
-    if type(awarenessText) == "string" and awarenessText ~= "" then
-        lines[#lines + 1] = "system|" .. hex(awarenessText)
+    if #turns > 0 then
+        lines[#lines + 1] = "system|" .. hex("=== system ===\n[MESSAGES]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
     end
     for i = 1, #turns do
-        lines[#lines + 1] = "user|" .. hex(turns[i].player)
-        lines[#lines + 1] = "assistant|" .. hex(turns[i].reply)
+        local stamp = turns[i].stamp
+        local prefix = (type(stamp) == "string" and stamp ~= "") and ("[" .. stamp .. "]: ") or ""
+        lines[#lines + 1] = "user|" .. hex("user " .. prefix .. tostring(turns[i].player or ""))
+        lines[#lines + 1] = "assistant|" .. hex("You " .. prefix .. tostring(turns[i].reply or ""))
     end
-    lines[#lines + 1] = "user|" .. hex(playerText or "")
+    local now = LLMStore.stamp()
+    local nowPrefix = (type(now) == "string" and now ~= "") and ("[" .. now .. "]: ") or ""
+    lines[#lines + 1] = "user|" .. hex("user " .. nowPrefix .. tostring(playerText or ""))
+    if type(awarenessText) == "string" and awarenessText ~= "" then
+        lines[#lines + 1] = "system|" .. hex("\n=== system ===\n" .. awarenessText)
+    end
     return table.concat(lines, "\n")
 end
 
@@ -401,7 +431,7 @@ function LLMStore.bondLine()
         phrase = "You are close. You can say the true thing instead of the safe one."
     end
 
-    local line = "[BOND] Day " .. tostring(days) .. " together. " .. phrase
+    local line = "[BOND]\nHow close you are to the player. It changes what you are willing to admit, never how you speak.\nDay " .. tostring(days) .. " together. " .. phrase
 
     local romance = false
     pcall(function()
@@ -459,9 +489,7 @@ function LLMStore.writeLastPrompt(messages, meta)
 
     for i = 1, #messages do
         local m = messages[i]
-        out[#out + 1] = "=== " .. tostring(m.role) .. " ==="
         out[#out + 1] = tostring(m.text or "")
-        out[#out + 1] = ""
     end
 
     local w = getFileWriter(path, true, false)

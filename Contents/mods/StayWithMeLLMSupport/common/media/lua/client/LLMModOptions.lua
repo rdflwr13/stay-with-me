@@ -18,6 +18,12 @@ for i, label in ipairs(LLMConfig.AWARENESS_LABELS) do
     sizeCombo:addItem(label, i == 3)
 end
 
+local linesCombo = options:addComboBox("recentLines", "Recent chat lines",
+    "How many recent chat lines to send. More is more context and more tokens.")
+for i, label in ipairs(LLMConfig.RECENT_LINE_LABELS) do
+    linesCombo:addItem(label, i == 3)
+end
+
 local combo = options:addComboBox("provider", "Provider",
     "Sets the default API host. Pick Custom to type your own endpoint below.")
 for i, p in ipairs(LLMConfig.PROVIDERS) do

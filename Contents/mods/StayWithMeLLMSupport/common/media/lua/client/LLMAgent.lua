@@ -68,6 +68,10 @@ function LLMAgent.onResult(id, ok, text)
         text = string.gsub(text, "[\r\n]+", " ")
         text = string.gsub(text, "^%s+", "")
         text = string.gsub(text, "%s+$", "")
+        text = string.gsub(text, "^%s*You%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
+        text = string.gsub(text, "^%s*You%s*:%s*", "")
+        text = string.gsub(text, "^%s*user%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
+        text = string.gsub(text, "^%s*user%s*:%s*", "")
         if #text > 300 then text = string.sub(text, 1, 300) end
         if text ~= "" then
             LLMBridge.say(text)
@@ -126,7 +130,11 @@ function LLMAgent.tick()
             local packed = nil
             if LLMStore.dir ~= nil then
                 local memories = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
-                local turns = LLMStore.recentTurns(LLMStore.INJECT_TURNS)
+                local lines = 50
+                if LLMConfig ~= nil and type(LLMConfig.recentLines) == "function" then
+                    lines = LLMConfig.recentLines()
+                end
+                local turns = LLMStore.recentTurns(math.max(1, math.floor(lines / 2)))
                 packed = LLMStore.packMessages(systemPrompt(name), memories, turns, m.text, awareness)
             end
             local tokens = tonumber(LLMConfig.get("maxTokens")) or 120

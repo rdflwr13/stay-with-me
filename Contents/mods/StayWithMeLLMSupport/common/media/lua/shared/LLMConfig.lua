@@ -19,6 +19,7 @@ LLMConfig.defaults = {
     temperature = 0.8,
     timeout = 30,
     sessionLimit = 100,
+    recentLines = 3,
     awareness = true,
     awarenessChars = 3,
 }
@@ -30,6 +31,16 @@ LLMConfig.AWARENESS_LABELS = {
     "Large (~1200)",
     "Full (~2000)",
 }
+
+LLMConfig.RECENT_LINE_SIZES = { 10, 25, 50, 100, 200, 500 }
+LLMConfig.RECENT_LINE_LABELS = { "10", "25", "50", "100", "200", "500" }
+
+function LLMConfig.recentLines()
+    local i = tonumber(LLMConfig.get("recentLines")) or 3
+    local v = LLMConfig.RECENT_LINE_SIZES[i]
+    if v == nil then v = LLMConfig.RECENT_LINE_SIZES[3] end
+    return v
+end
 
 function LLMConfig.awarenessChars()
     local i = tonumber(LLMConfig.get("awarenessChars")) or 3

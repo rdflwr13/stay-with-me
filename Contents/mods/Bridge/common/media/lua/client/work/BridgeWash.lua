@@ -322,7 +322,11 @@ end
 
 function BridgeWash.waterSquare(square)
     local wet = false
-    pcall(function() wet = square ~= nil and square:getWater() ~= nil end)
+    pcall(function()
+        if square == nil then return end
+        local w = square:getWater()
+        wet = w ~= nil and w:isValid() == true
+    end)
     return wet
 end
 
@@ -369,9 +373,6 @@ end
 
 function BridgeWash.waterRank(o)
     if o == nil then return 4 end
-    if type(o.getFluidContainer) ~= "function" then return 4 end
-    local fc = BridgeWash.safeCall(o, "getFluidContainer")
-    if fc == nil then return 1 end
     local text = ""
     local function add(s)
         if type(s) == "string" and s ~= "" then text = text .. " " .. string.lower(s) end
@@ -391,6 +392,9 @@ function BridgeWash.waterRank(o)
             or o.bridgeTap == true then
         return 3
     end
+    if type(o.getFluidContainer) ~= "function" then return 4 end
+    local fc = BridgeWash.safeCall(o, "getFluidContainer")
+    if fc == nil then return 1 end
     return 4
 end
 
@@ -439,16 +443,16 @@ function BridgeWash.waterList(body, centre, radius, rect, noProxy)
         local r = radius or RADIUS
         local scanZ = bz
         if rect ~= nil and rect.z ~= nil then scanZ = math.floor(rect.z) end
+        local cx, cy = bx, by
+        if rect == nil and centre ~= nil then
+            cx = math.floor(tonumber(centre.x) or bx)
+            cy = math.floor(tonumber(centre.y) or by)
+        end
         local xs, ys = {}, {}
         if rect ~= nil then
             for x = rect.x1, rect.x2 do xs[#xs + 1] = x end
             for y = rect.y1, rect.y2 do ys[#ys + 1] = y end
         else
-            local cx, cy = bx, by
-            if centre ~= nil then
-                cx = math.floor(tonumber(centre.x) or bx)
-                cy = math.floor(tonumber(centre.y) or by)
-            end
             for d = -r, r do
                 xs[#xs + 1] = cx + d
                 ys[#ys + 1] = cy + d
@@ -473,19 +477,34 @@ function BridgeWash.waterList(body, centre, radius, rect, noProxy)
                             added = true
                         end
                         if wet and not trough then
-                            local d = (x - bx) ^ 2 + (y - by) ^ 2
+                            local d
+                            if rect ~= nil then
+                                d = (x - bx) ^ 2 + (y - by) ^ 2
+                            else
+                                d = (x - cx) ^ 2 + (y - cy) ^ 2
+                            end
                             local house = nil
                             pcall(function() house = sq:getBuilding() end)
                             if house ~= home then d = d + OTHER_HOUSE end
-                            list[#list + 1] = { o = o, d = d, rank = BridgeWash.waterRank(o) }
+                            local rank = BridgeWash.waterRank(o)
+                            list[#list + 1] = { o = o, d = d, rank = rank }
                             added = true
-                            if not ranked and (BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true)) then
-                                dbg("waterList " .. BridgeWash.objInfo(o))
+                            if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+                                dbg(string.format("waterEntry d2=%.1f rank=%s obj=%s", d, tostring(rank), BridgeWash.objInfo(o)))
                             end
                         end
                     end
                     if ranked and not added and BridgeWash.waterSquare(sq) then
-                        proxies[#proxies + 1] = { o = BridgeWash.waterProxy(sq), d = (x - bx) ^ 2 + (y - by) ^ 2, rank = 1 }
+                        local pd
+                        if rect ~= nil then
+                            pd = (x - bx) ^ 2 + (y - by) ^ 2
+                        else
+                            pd = (x - cx) ^ 2 + (y - cy) ^ 2
+                        end
+                        proxies[#proxies + 1] = { o = BridgeWash.waterProxy(sq), d = pd, rank = 1 }
+                        if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+                            dbg(string.format("waterProxy d2=%.1f x=%d y=%d z=%d", pd, x, y, scanZ))
+                        end
                     end
                 end
             end

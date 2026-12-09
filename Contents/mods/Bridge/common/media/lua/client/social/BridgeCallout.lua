@@ -1721,6 +1721,8 @@ function BridgeCallout.nearestCity(x, y)
     return best, math.sqrt(bestD2)
 end
 
+BridgeCallout.cityAt = cityAt
+
 
 local function citiesSignOf(v)
     local keys = {}

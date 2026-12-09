@@ -20,6 +20,8 @@ local function objectHasFlag(object, flag)
     return yes
 end
 
+BridgePlants.objectHasFlag = objectHasFlag
+
 local function matchingObjects(square, flag)
     local out = {}
     if square == nil or flag == nil then return out end

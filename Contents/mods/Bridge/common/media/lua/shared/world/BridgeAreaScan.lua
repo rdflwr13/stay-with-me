@@ -17,6 +17,8 @@ S.MAX_ANIMALS = 5
 S.PLANT_RADIUS = 6
 S.PLANT_STRIDE = 2
 S.MAX_TREES = 8
+S.OBJECT_RADIUS = 8
+S.MAX_OBJECTS = 8
 
 S.stats = {
     builds = 0, hits = 0, misses = 0, evictions = 0,
@@ -173,7 +175,7 @@ function S.describe(room, z)
     local t0 = nowMs()
     local out = {
         name = nil, words = {}, tv = false, radio = false,
-        exits = nil, area = nil, at = now,
+        exits = nil, area = nil, w = nil, h = nil, at = now,
     }
 
     pcall(function()
@@ -183,6 +185,10 @@ function S.describe(room, z)
             if type(n) == "string" and n ~= "" and n ~= "none" then out.name = n end
             local a = def:getArea()
             if type(a) == "number" and a > 0 then out.area = a end
+            local w, h = nil, nil
+            pcall(function() w, h = def:getW(), def:getH() end)
+            if type(w) == "number" and w > 0 then out.w = w end
+            if type(h) == "number" and h > 0 then out.h = h end
         end
     end)
     if out.name == nil then
@@ -244,7 +250,16 @@ local function waterKind(o, rank)
     if rank == 2 then return "a well" end
     if rank == 3 then
         local text = ""
-        pcall(function() text = string.lower(tostring(o:getName() or "")) end)
+        local function add(s)
+            if type(s) == "string" and s ~= "" then text = text .. " " .. string.lower(s) end
+        end
+        pcall(function() add(o:getName()) end)
+        pcall(function() add(o:getType()) end)
+        pcall(function() add(o:getObjectName()) end)
+        pcall(function()
+            local spr = o:getSprite()
+            if spr ~= nil then add(spr:getName()) end
+        end)
         if string.find(text, "bath", 1, true) then return "a bathtub" end
         if string.find(text, "toilet", 1, true) then return "a toilet" end
         if string.find(text, "tap", 1, true) then return "a tap" end
@@ -281,21 +296,38 @@ local function waterNear(body, x, y, z)
     pcall(function() list = BridgeWash.waterList(body, { x = x, y = y }, S.WATER_RADIUS) end)
     if list == nil or #list == 0 then return nil end
 
-    local best, bestD = nil, nil
+    local maxD2 = (S.WATER_RADIUS + 1) * (S.WATER_RADIUS + 1) * 2
+    local best, bestD, bestRank = nil, nil, nil
     for i = 1, #list do
         local e = list[i]
         if e ~= nil and e.o ~= nil then
             local d = tonumber(e.d) or 0
-            if bestD == nil or d < bestD then best, bestD = e, d end
+            local rank = tonumber(e.rank) or 4
+            if d <= maxD2 then
+                if best == nil or rank < bestRank or (rank == bestRank and d < bestD) then
+                    best, bestD, bestRank = e, d, rank
+                end
+            elseif BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+                print(string.format("[Water] REJECT d2=%.1f d=%.1f radius=%d", d, math.sqrt(d), S.WATER_RADIUS))
+            end
         end
     end
     if best == nil then return nil end
 
-    local rank = tonumber(best.rank) or 4
+    if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+        local sq = nil
+        pcall(function() sq = best.o:getSquare() end)
+        print(string.format("[Water] body=%d,%d centre=%d,%d r=%d d2=%.1f d=%.1f rank=%s sq=%s",
+            math.floor(body:getX()), math.floor(body:getY()),
+            x, y, S.WATER_RADIUS, bestD, math.sqrt(bestD),
+            tostring(bestRank),
+            sq and (sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()) or "nil"))
+    end
+
     return {
-        kind = waterKind(best.o, rank),
+        kind = waterKind(best.o, bestRank),
         d = math.sqrt(bestD),
-        rank = rank,
+        rank = bestRank,
     }
 end
 
@@ -371,27 +403,46 @@ local function vehiclesNear(x, y, z, red)
     return out
 end
 
-local function treesNear(cell, x, y, z)
-    if cell == nil then return nil end
+local function treesNear(cell, x, y, z, snap)
     local count, near, maxSize = 0, nil, nil
-    local r = S.PLANT_RADIUS
-    for dx = -r, r, S.PLANT_STRIDE do
-        for dy = -r, r, S.PLANT_STRIDE do
-            local sq = nil
-            pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
-            if sq ~= nil then
-                local tree = nil
-                pcall(function()
-                    local t = sq:getTree()
-                    if t ~= nil and t:getObjectIndex() >= 0 then tree = t end
-                end)
-                if tree ~= nil then
+    if snap ~= nil then
+        for i = 1, #snap do
+            local rec = snap[i]
+            local tree = rec.tree
+            if tree ~= nil then
+                local idx = -1
+                pcall(function() idx = tree:getObjectIndex() end)
+                if idx >= 0 then
                     count = count + 1
-                    local d2 = dx * dx + dy * dy
+                    local d2 = (rec.x - x) ^ 2 + (rec.y - y) ^ 2
                     if near == nil or d2 < near then near = d2 end
                     local size = nil
                     pcall(function() size = tonumber(tree:getSize()) end)
                     if size ~= nil and (maxSize == nil or size > maxSize) then maxSize = size end
+                end
+            end
+        end
+    else
+        if cell == nil then return nil end
+        local r = S.PLANT_RADIUS
+        for dx = -r, r, S.PLANT_STRIDE do
+            for dy = -r, r, S.PLANT_STRIDE do
+                local sq = nil
+                pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
+                if sq ~= nil then
+                    local tree = nil
+                    pcall(function()
+                        local t = sq:getTree()
+                        if t ~= nil and t:getObjectIndex() >= 0 then tree = t end
+                    end)
+                    if tree ~= nil then
+                        count = count + 1
+                        local d2 = dx * dx + dy * dy
+                        if near == nil or d2 < near then near = d2 end
+                        local size = nil
+                        pcall(function() size = tonumber(tree:getSize()) end)
+                        if size ~= nil and (maxSize == nil or size > maxSize) then maxSize = size end
+                    end
                 end
             end
         end
@@ -400,26 +451,47 @@ local function treesNear(cell, x, y, z)
     return { count = count, near = near and math.sqrt(near) or nil, size = maxSize }
 end
 
-local function plantsNear(cell, x, y, z)
-    if cell == nil or BridgePlants == nil then return nil end
-    if type(BridgePlants.squareBush) ~= "function" then return nil end
+local function plantsNear(cell, x, y, z, snap)
+    if BridgePlants == nil then return nil end
     local bush, grass = false, false
-    local r = S.PLANT_RADIUS
-    for dx = -r, r, S.PLANT_STRIDE do
-        for dy = -r, r, S.PLANT_STRIDE do
-            local sq = nil
-            pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
-            if sq ~= nil then
-                if not bush then
-                    pcall(function() bush = BridgePlants.squareBush(sq) == true end)
-                end
-                if not grass then
-                    pcall(function() grass = BridgePlants.squareGrass(sq) == true end)
+    if snap ~= nil then
+        if IsoFlagType == nil or type(BridgePlants.objectHasFlag) ~= "function" then return nil end
+        for i = 1, #snap do
+            local rec = snap[i]
+            local lists = { rec.objects, rec.special }
+            for li = 1, #lists do
+                local list = lists[li]
+                if list ~= nil then
+                    for j = 1, #list do
+                        local o = list[j]
+                        if o ~= nil then
+                            if not grass and BridgePlants.objectHasFlag(o, IsoFlagType.canBeRemoved) then grass = true end
+                            if not bush and BridgePlants.objectHasFlag(o, IsoFlagType.canBeCut) then bush = true end
+                        end
+                    end
                 end
             end
             if bush and grass then break end
         end
-        if bush and grass then break end
+    else
+        if cell == nil or type(BridgePlants.squareBush) ~= "function" then return nil end
+        local r = S.PLANT_RADIUS
+        for dx = -r, r, S.PLANT_STRIDE do
+            for dy = -r, r, S.PLANT_STRIDE do
+                local sq = nil
+                pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
+                if sq ~= nil then
+                    if not bush then
+                        pcall(function() bush = BridgePlants.squareBush(sq) == true end)
+                    end
+                    if not grass then
+                        pcall(function() grass = BridgePlants.squareGrass(sq) == true end)
+                    end
+                end
+                if bush and grass then break end
+            end
+            if bush and grass then break end
+        end
     end
     if not bush and not grass then return nil end
     local kinds = {}
@@ -491,20 +563,35 @@ local function blockKey(sq, z)
     local x, y = nil, nil
     pcall(function() x, y = sq:getX(), sq:getY() end)
     if x == nil or y == nil then return nil end
-    return "o" .. math.floor(x / 8) .. ":" .. math.floor(y / 8) .. "@" .. tostring(z)
+    return "o" .. math.floor(x) .. ":" .. math.floor(y) .. "@" .. tostring(z)
 end
 
-local function scanOutdoor(body, sq, z, red)
+local function scanOutdoor(body, sq, z, red, room, outside)
     local x, y = 0, 0
     pcall(function() x, y = sq:getX(), sq:getY() end)
     local cell = nil
     pcall(function() cell = getCell() end)
+
+    local scope = (room ~= nil and not outside) and "room" or "outdoor"
+    local radius = scope == "room" and 0 or S.OBJECT_RADIUS
+
+    local snap = nil
+    if BridgeObjectScan ~= nil and type(BridgeObjectScan.snapshot) == "function" then
+        pcall(function() snap = BridgeObjectScan.snapshot(body, sq, z, radius, scope) end)
+    end
+
+    local objects = nil
+    if BridgeObjectScan ~= nil and type(BridgeObjectScan.objectsNear) == "function" then
+        pcall(function() objects = BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap) end)
+    end
+
     return {
         water = waterNear(body, x, y, z),
         vehicles = vehiclesNear(x, y, z, red),
         animals = animalsNear(x, y, z),
-        trees = treesNear(cell, x, y, z),
-        plants = plantsNear(cell, x, y, z),
+        trees = treesNear(cell, x, y, z, snap),
+        plants = plantsNear(cell, x, y, z, snap),
+        objects = objects,
         terrain = terrainAt(sq),
         poi = poiAt(sq),
         town = townNear(x, y),
@@ -525,6 +612,8 @@ function S.area(body, sq, z, red)
         if d ~= nil then
             out.name = d.name
             out.area = d.area
+            out.w = d.w
+            out.h = d.h
             out.words = d.words
             out.tv = d.tv
             out.radio = d.radio
@@ -543,7 +632,7 @@ function S.area(body, sq, z, red)
         end
     end
 
-    local data = scanOutdoor(body, sq, z, red)
+    local data = scanOutdoor(body, sq, z, red, room, out.outside)
     for k, v in pairs(data) do out[k] = v end
 
     if key ~= nil then
