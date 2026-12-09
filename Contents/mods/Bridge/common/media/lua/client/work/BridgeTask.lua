@@ -5422,7 +5422,8 @@ function BridgeTask.watchdog(body, def)
     if kind == "roam" and BridgeTask.phase == "dwell" then return end
     if kind == "sit" or kind == "lay" or kind == "sleep" or kind == "exercise"
         or kind == "anim" or kind == "hug" or kind == "shower" or kind == "bath" or kind == "wash"
-        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat" then
+        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat"
+        or ((kind == "petAnimals" or kind == "tendAnimals") and BridgeTask.phase == "pose") then
         return
     end
     local now = Bridge.time

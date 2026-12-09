@@ -86,7 +86,7 @@ The keys you will use most:
 | `result` | `<number>: <reply>` of the last executed command. |
 | `mode` | `follow`, `wait`, `rest` or `home`. |
 | `red_x`, `red_y`, `red_z`, `red_health` | Player position and health. The `red` prefix means the player, whatever their name. |
-| `body_alive`, `body_x`, `body_y`, `body_z`, `body_health` | Companion. |
+| `body_alive`, `body_x`, `body_y`, `body_z`, `body_health` | Companion. `body_health` is not a wound level: it is the value the game forces onto her each tick to keep her standing (1000 with the Gunfight module installed, 1 without), so it is constant while she is alive. Read `body_alive` for life state. |
 | `body_pathing`, `body_moving`, `path_result` | Is she walking, and how the path search went. |
 | `task` | Current job, if any. |
 | `fight`, `fight_target` | Combat state. |
@@ -267,7 +267,7 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 
 | Command | What it does |
 |---|---|
-| `items` | What she carries. |
+| `items` | What she carries, as `Type=count` lines. A nested container prefixes its path (`Bag/Type`), up to three levels. This command uses its own walk over `getInventory()`, not the shared inventory scan, so its tally can differ from what other commands consider carried (worn containers in particular). |
 | `give <Type> [count]` | Move items of that type from the player's main inventory to her. Equipped and worn items are skipped. Only when the player asks. |
 | `wear <Type>` | She puts on an item from her bag or, if she has none, from the player's. |
 | `look [radius]` | Containers, corpses and items around the player, numbered. Up to 15 tiles. |

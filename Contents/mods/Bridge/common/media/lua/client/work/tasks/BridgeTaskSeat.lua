@@ -2653,12 +2653,26 @@ function BridgeTask.kinds.lay.update(body)
             Bridge.speak("Lay")
             if BridgeTask.current ~= nil and BridgeTask.current.together and BridgeTask.current.playerAfter then
                 BridgeTask.current.playerAfter = false
-                local freeObj = BridgeTask.bedFreeObject(body, plan)
+                local playerObj = BridgeData.owner()
+                local locs = {}
+                for _, sp in ipairs(plan.spots or {}) do
+                    if sp.walkX ~= nil and sp.walkY ~= nil and sp.z ~= nil then
+                        locs[#locs + 1] = sp.walkX
+                        locs[#locs + 1] = sp.walkY
+                        locs[#locs + 1] = sp.z
+                    end
+                end
+                if #locs == 0 and plan.standX ~= nil and plan.standY ~= nil and plan.z ~= nil then
+                    locs[1], locs[2], locs[3] = plan.standX, plan.standY, plan.z
+                end
                 pcall(function()
-                    if freeObj ~= nil and TchAL ~= nil and type(ISWorldObjectContextMenu.onLean) == "function" then
-                        ISWorldObjectContextMenu.onLean(freeObj, 0, false)
+                    if playerObj ~= nil and #locs > 0 and ISPathFindAction ~= nil
+                            and ISGetOnBedAction ~= nil and type(ISGetOnBedAction.new) == "function" then
+                        local action = ISPathFindAction:pathToNearest(playerObj, locs)
+                        ISTimedActionQueue.add(action)
+                        ISTimedActionQueue.add(ISGetOnBedAction:new(playerObj, plan.obj))
                     elseif type(ISWorldObjectContextMenu.onGetOnBed) == "function" then
-                        ISWorldObjectContextMenu.onGetOnBed(BridgeData.owner(), freeObj or BridgeTask.current.obj)
+                        ISWorldObjectContextMenu.onGetOnBed(playerObj, plan.obj)
                     end
                 end)
             end

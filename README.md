@@ -9,6 +9,8 @@ A companion mod for Project Zomboid (Build 42). She walks with you, fights besid
 
 `Contents/mods/Bridge` is the mod exactly as it ships on the Workshop. Lua lives in `common/media/lua` (`client`, `server`, `shared`). Per-job code is in `client/work/tasks/`, one file per `BridgeTask.kinds` entry, split out of `client/work/BridgeTask.lua`; the loader discovers that folder automatically, so a new file needs no registration.
 
+Shared code is grouped by concern: `shared/inventory/` holds the one inventory traversal (`BridgeInventoryScan`), `shared/world/` holds the spatial scanners (`BridgeZScan`, `BridgeAreaScan`, `BridgeAnimalScan`), `shared/animals/` and `shared/work/` hold animal and job helpers. New shared modules go in the matching folder rather than at the root of `shared`.
+
 The blank lines in the Lua files are intentional: comments are stripped at build time and replaced with empty lines, so line numbers match error logs and the development source.
 
 ## AI agents

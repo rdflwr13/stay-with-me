@@ -251,6 +251,12 @@ function UI:releaseControllerFocus()
     self.controller = false
 end
 
+local function consumesMouse(ui)
+    local consumes = true
+    pcall(function() consumes = ui:isConsumeMouseEvents() ~= false end)
+    return consumes
+end
+
 local function overOtherUI(self)
     local mx, my = getMouseX(), getMouseY()
     local tip = nil
@@ -260,7 +266,8 @@ local function overOtherUI(self)
         local uis = UIManager.getUI()
         for i = uis:size() - 1, 0, -1 do
             local ui = uis:get(i)
-            if ui ~= nil and ui ~= self and ui ~= tip and ui:isVisible() and ui:isPointOver(mx, my) then
+            if ui ~= nil and ui ~= self and ui ~= tip and consumesMouse(ui)
+                    and ui:isVisible() and ui:isPointOver(mx, my) then
                 yes = true
                 return
             end
