@@ -3150,6 +3150,46 @@ Bridge.muteLines = false
 Bridge.quietLines = false
 Bridge.speechHook = nil
 
+function Bridge.noteEvent(kind, text)
+    if Bridge.speechHook ~= nil then pcall(Bridge.speechHook, kind, tostring(text)) end
+end
+
+function Bridge.itemLabel(item)
+    if item == nil then return nil end
+    local nm = nil
+    pcall(function() nm = item:getName() end)
+    if type(nm) ~= "string" or nm == "" then
+        pcall(function() nm = item:getDisplayName() end)
+    end
+    if type(nm) == "string" and nm ~= "" then return nm end
+    local t = nil
+    pcall(function() t = item:getType() end)
+    if type(t) == "string" and t ~= "" then
+        local short = string.match(t, "%.([^%.]+)$") or t
+        return string.gsub(short, "_", " ")
+    end
+    return nil
+end
+
+function Bridge.targetLabel(target)
+    if type(target) ~= "table" then return Bridge.itemLabel(target) end
+    local obj = target.obj
+    if obj ~= nil then
+        local nm = nil
+        pcall(function() nm = obj:getName() end)
+        if type(nm) ~= "string" or nm == "" then
+            local spr = nil
+            pcall(function() spr = obj:getSprite() end)
+            if spr ~= nil then pcall(function() nm = spr:getName() end) end
+        end
+        if type(nm) == "string" and nm ~= "" then return nm end
+    end
+    local item = target.item
+    if item ~= nil then return Bridge.itemLabel(item) end
+    if type(target.name) == "string" and target.name ~= "" then return target.name end
+    return Bridge.itemLabel(target)
+end
+
 function Bridge.quiet()
     return Bridge.muteLines == true or Bridge.quietLines == true
 end

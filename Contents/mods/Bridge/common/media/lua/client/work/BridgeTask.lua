@@ -418,13 +418,13 @@ BridgeTask.lootPending = nil
 BridgeTask.lootPendingAt = nil
 BridgeTask.lootAct = nil
 BridgeTask.lootSrc = nil
-BridgeTask.lootSettled = false
-BridgeTask.lootNextAt = nil
-BridgeTask.lootFullSaid = false
-BridgeTask.lootTook = 0
-BridgeTask.lootNoRoom = 0
-BridgeTask.lootFull = false
-BridgeTask.exercisePhase = nil
+    BridgeTask.lootSettled = false
+    BridgeTask.lootNextAt = nil
+    BridgeTask.lootFullSaid = false
+    BridgeTask.lootTook = 0
+    BridgeTask.lootNoRoom = 0
+    BridgeTask.lootFull = false
+    BridgeTask.exercisePhase = nil
 BridgeTask.exerciseRepAt = nil
 BridgeTask.exerciseRepMark = nil
 BridgeTask.exerciseBudget = nil
@@ -4199,6 +4199,16 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     BridgeTask.jobSeq = (BridgeTask.jobSeq or 0) + 1
     BridgeTask.jobId = BridgeTask.jobSeq
+    local startText = tostring(kind)
+    local firstTarget = type(targets) == "table" and targets[1] or nil
+    local targetLabel = Bridge.targetLabel(firstTarget)
+    if type(targetLabel) == "string" and targetLabel ~= "" then
+        startText = startText .. " " .. targetLabel
+    end
+    if type(firstTarget) == "table" and firstTarget.together == true then
+        startText = startText .. " together"
+    end
+    Bridge.noteEvent("job_start", startText)
     BridgeTask.state = "running"
     BridgeTask.current = nil
     BridgeTask.phase = nil
@@ -4762,6 +4772,7 @@ function BridgeTask.cancel(reason)
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local ckind = BridgeTask.kind
     local cid = BridgeTask.jobId
+    Bridge.noteEvent("job_cancel", tostring(ckind) .. " " .. tostring(reason))
     local def = ckind ~= nil and BridgeTask.kinds[ckind] or nil
     local usedPhase = BridgeTask.showerPhase or BridgeTask.bathPhase
     BridgeTask.cancelUsed = usedPhase ~= nil and usedPhase ~= "approach"
@@ -4908,6 +4919,20 @@ function BridgeTask.finish()
     BridgeTask.clearNeedCut = nil
     local finishKind = BridgeTask.kind
     local finishId = BridgeTask.jobId
+    local doneN = BridgeTask.doneCount or 0
+    local failN = BridgeTask.failCount or 0
+    local outcome = "none"
+    if BridgeTask.cancelled == true then
+        outcome = "cancelled"
+    elseif doneN > 0 and failN > 0 then
+        outcome = "partial"
+    elseif doneN > 0 then
+        outcome = "done"
+    elseif BridgeTask.blockedReason ~= nil then
+        outcome = "blocked"
+    end
+    Bridge.noteEvent("job_end", tostring(finishKind) .. " " .. outcome .. " done " .. tostring(doneN)
+        .. " fail " .. tostring(failN))
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local def = BridgeTask.kind ~= nil and BridgeTask.kinds[BridgeTask.kind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, body) end
@@ -4955,6 +4980,9 @@ function BridgeTask.finish()
     local wasGrabOnly = BridgeTask.grabOnly == true
     local depositFull = BridgeTask.depositFull == true
     local depositCount = tonumber(BridgeTask.depositCount)
+    if depositCount ~= nil and depositCount > 0 then
+        Bridge.noteEvent("deposit", tostring(depositCount))
+    end
     BridgeTask.depositFull = nil
     BridgeTask.depositCount = nil
     BridgeTask.lootList = nil
@@ -4966,6 +4994,9 @@ function BridgeTask.finish()
     BridgeTask.lootSettled = false
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
+    if (BridgeTask.lootTook or 0) > 0 then
+        Bridge.noteEvent("loot", "area " .. tostring(BridgeTask.lootTook) .. " items")
+    end
     BridgeTask.lootTook = 0
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
@@ -5051,6 +5082,10 @@ function BridgeTask.finish()
                 or finishKind == "digFurrows" or finishKind == "sowSeeds"
                 or finishKind == "fertilizePlants" or finishKind == "tendCrops" or finishKind == "climbLadder"
                 or finishKind == "read" then
+            if (finishKind == "washSink" or finishKind == "shower" or finishKind == "bath")
+                    and (BridgeTask.doneCount or 0) > 0 then
+                Bridge.noteEvent("wash", finishKind)
+            end
         elseif finishKind == "brushTeeth" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakText(U.sayGet("MintyFresh")) end
         elseif finishKind == "smoke" then

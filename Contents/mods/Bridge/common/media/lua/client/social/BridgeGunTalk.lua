@@ -184,22 +184,48 @@ function BridgeGunTalk.equip(item)
         event = EQUIP_FALLBACK
         if not BridgeGunTalk.has(BridgeGunTalk.eventFor(event, band)) then return false end
     end
-    return BridgeGunTalk.sayBanded(event, 0, "EquipGun")
+    local said = BridgeGunTalk.sayBanded(event, 0, "EquipGun")
+    if said then Bridge.noteEvent("equip", tostring(kind)) end
+    return said
 end
 
 
 function BridgeGunTalk.receive(pool, item)
-    if NEUTRAL[pool] == true then return BridgeGunTalk.sayNeutral(pool, 5 * 60, pool) end
-    if BANDED[pool] == true then return BridgeGunTalk.sayBanded(pool, 5 * 60, pool) end
-    return nil
+    local said = nil
+    if NEUTRAL[pool] == true then
+        said = BridgeGunTalk.sayNeutral(pool, 5 * 60, pool)
+    elseif BANDED[pool] == true then
+        said = BridgeGunTalk.sayBanded(pool, 5 * 60, pool)
+    end
+    if said then
+        local n = 1
+        if item ~= nil then pcall(function() n = tonumber(item:getCount()) or 1 end) end
+        local label = Bridge.itemLabel(item)
+        if label == nil then label = string.lower((string.gsub(tostring(pool), "^Receive", ""))) end
+        Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label) .. " " .. tostring(BridgeGunTalk.band()))
+    end
+    return said
 end
 
 
-function BridgeGunTalk.loot(pool)
-    if pool == "ReceiveGun" then return BridgeGunTalk.sayBanded("LootGun", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true) end
-    if pool == "ReceiveAmmo" then return BridgeGunTalk.sayBanded("LootAmmo", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true) end
-    if pool == "ReceiveAmmoParts" then return BridgeGunTalk.sayNeutral("LootAmmoParts", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true) end
-    return nil
+function BridgeGunTalk.loot(pool, item, kind)
+    local said = nil
+    if pool == "ReceiveGun" then
+        said = BridgeGunTalk.sayBanded("LootGun", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true)
+    elseif pool == "ReceiveAmmo" then
+        said = BridgeGunTalk.sayBanded("LootAmmo", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true)
+    elseif pool == "ReceiveAmmoParts" then
+        said = BridgeGunTalk.sayNeutral("LootAmmoParts", BridgeTask.LOOT_SAY_COOLDOWN, "Loot", true)
+    end
+    if said then
+        local n = 1
+        if item ~= nil then pcall(function() n = tonumber(item:getCount()) or 1 end) end
+        local label = Bridge.itemLabel(item)
+        if label == nil then label = string.lower((string.gsub(tostring(pool), "^Receive", ""))) end
+        local src = kind or "container"
+        Bridge.noteEvent("loot", tostring(src) .. " " .. tostring(n) .. "x " .. tostring(label) .. " " .. tostring(BridgeGunTalk.band()))
+    end
+    return said
 end
 
 

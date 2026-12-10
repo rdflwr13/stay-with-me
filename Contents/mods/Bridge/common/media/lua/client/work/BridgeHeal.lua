@@ -1195,6 +1195,7 @@ local function finish(body, red)
         say("Heal_Done", tostring(BridgeHeal.done))
         pcall(function() BridgeSocial.deed("heal") end)
     end
+    Bridge.noteEvent("heal", tostring(BridgeHeal.done))
     BridgeHeal.stop("done")
     BridgeHeal.info = "done " .. tostring(BridgeHeal.done)
     log(BridgeHeal.info)

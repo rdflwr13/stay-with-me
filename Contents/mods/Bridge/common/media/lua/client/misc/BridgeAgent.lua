@@ -328,14 +328,17 @@ local function zombiesNear(p)
 end
 
 function BridgeAgent.watch()
-    if Bridge == nil or not Bridge.eventsOn then return end
+    if Bridge == nil or (not Bridge.eventsOn and Bridge.speechHook == nil) then return end
     local s = BridgeAgent.seen
     local p = owner()
     if p == nil then return end
 
     local dead = false
     pcall(function() dead = p:isDead() == true end)
-    if dead and not s.dead then event("world.player_dead", "") end
+    if dead and not s.dead then
+        event("world.player_dead", "")
+        Bridge.noteEvent("player_dead", "dead")
+    end
     s.dead = dead
     if dead then return end
 
@@ -344,6 +347,7 @@ function BridgeAgent.watch()
     if hp ~= nil then
         if s.hp ~= nil and hp <= s.hp - BridgeAgent.HURT_STEP then
             event("world.player_hurt", string.format("%.0f", hp))
+            Bridge.noteEvent("player_hurt", string.format("%.0f", hp))
             s.hp = hp
         elseif s.hp == nil or hp > s.hp then
             s.hp = hp
@@ -352,11 +356,16 @@ function BridgeAgent.watch()
 
     local car = false
     pcall(function() car = p:getVehicle() ~= nil end)
-    if s.car ~= nil and car ~= s.car then event(car and "world.car_in" or "world.car_out", "") end
+    if s.car ~= nil and car ~= s.car then
+        event(car and "world.car_in" or "world.car_out", "")
+        Bridge.noteEvent("car", car and "in" or "out")
+    end
     s.car = car
 
     local alive = (Bridge.alive ~= nil and Bridge.alive() == true) or Bridge.parked == true
-    if s.alive ~= nil and alive ~= s.alive then event(alive and "world.companion_here" or "world.companion_gone", "") end
+    if s.alive ~= nil and alive ~= s.alive then
+        event(alive and "world.companion_here" or "world.companion_gone", "")
+    end
     s.alive = alive
 
     local active = BridgeTask ~= nil and BridgeTask.active == true

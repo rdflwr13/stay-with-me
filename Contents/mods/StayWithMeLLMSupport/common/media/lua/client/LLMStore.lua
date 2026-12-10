@@ -389,6 +389,13 @@ function LLMStore.packMessages(systemText, memories, turns, playerText, awarenes
     if recent ~= nil and recent ~= "" then
         lines[#lines + 1] = "system|" .. hex("---\n\n" .. recent .. "\n")
     end
+    local events = nil
+    if type(LLMRecent) == "table" and type(LLMRecent.buildEventBlock) == "function" then
+        pcall(function() events = LLMRecent.buildEventBlock() end)
+    end
+    if events ~= nil and events ~= "" then
+        lines[#lines + 1] = "system|" .. hex("---\n\n" .. events .. "\n")
+    end
     if #turns > 0 then
         lines[#lines + 1] = "system|" .. hex("---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
     end

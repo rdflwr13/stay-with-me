@@ -421,7 +421,7 @@ function BridgeTask.lootSay(item, kind)
     end
     if pool == "ReceiveGun" or pool == "ReceiveAmmo" or pool == "ReceiveAmmoParts" then
         if BridgeGunTalk ~= nil and BridgeGunTalk.loot ~= nil then
-            pcall(function() BridgeGunTalk.loot(pool) end)
+            pcall(function() BridgeGunTalk.loot(pool, item, kind) end)
         end
         return
     end

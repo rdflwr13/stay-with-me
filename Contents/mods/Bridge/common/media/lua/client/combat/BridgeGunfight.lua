@@ -2597,7 +2597,7 @@ local function fire(body)
         extraLog[#extraLog + 1] = string.format("%.1f/s=%.2f/%s", U.dist(body, z), ex.share or 0,
             ehit and (ok and (dead and "kill" or "hit") or "error") or "miss")
     end
-    if extraKills > 0 then pcall(function() BridgeCallout.gunMultiKill() end) end
+    if extraKills > 0 then pcall(function() BridgeCallout.gunMultiKill(extraKills) end) end
 
     local glass = glassTo(body, t)
     for _, ex in ipairs(extras) do glass = glass + glassTo(body, ex.target) end
@@ -2861,6 +2861,18 @@ end
 local function finishMagCare(body, reason)
     if BridgeGunfight.magCareStage == nil then return end
     if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() end
+    local mode = BridgeGunfight.magCareMode
+    local mag = BridgeGunfight.magCareMag
+    local desc = BridgeGunfight.magCareDesc
+    local magName = Bridge.itemLabel(mag)
+    if magName == nil and type(desc) == "table" and type(desc.fullType) == "string" then
+        magName = string.match(desc.fullType, "%.([^%.]+)$") or desc.fullType
+        magName = string.gsub(magName, "_", " ")
+    end
+    if magName == nil then magName = "magazine" end
+    if reason == "magazine full" or reason == "magazine empty" then
+        Bridge.noteEvent("mag_care", tostring(mode or "care") .. " " .. tostring(magName))
+    end
     BridgeGunfight.magCareStage = nil
     BridgeGunfight.magCareUntil = nil
     BridgeGunfight.magCareStageAt = nil
@@ -3293,6 +3305,13 @@ local function finishReload(body)
     if authoritative and expected > (BridgeGunfight.rounds or 0) then
         BridgeGunfight.rounds = expected
     end
+    local gunName = nil
+    if BridgeGunfight.gun ~= nil then gunName = BridgeGunfight.gun.kind end
+    if gunName == nil and BridgeGunfight.gunItem ~= nil then
+        pcall(function() gunName = BridgeGunfight.gunItem:getName() end)
+    end
+    if gunName == nil then gunName = "gun" end
+    Bridge.noteEvent("reload", tostring(gunName) .. " " .. tostring(BridgeGunfight.rounds or 0))
 
     if Bridge ~= nil and Bridge.mp then
         tellReload("complete", { rounds = sendRounds, external = external, taken = taken,
@@ -6583,7 +6602,7 @@ function BridgeGunfight.onResult(args)
             end
         end
         U.log(string.format("shot extras n=%d hits=%d kills=%d", #extras, extraHits, extraKills))
-        if extraKills > 0 then pcall(function() BridgeCallout.gunMultiKill() end) end
+        if extraKills > 0 then pcall(function() BridgeCallout.gunMultiKill(extraKills) end) end
         if extraHits > 0 then
             if args.hit ~= true then
                 BridgeGunfight.info = string.format("miss primary, extras hit=%d", extraHits)

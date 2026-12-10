@@ -36,6 +36,8 @@ LLMConfig.defaults = {
     llmBondEnabled = true,
     recentSpeechCount = 10,
     recentSpeechHours = 2,
+    recentEventMax = 50,
+    recentEventHours = 8,
 }
 
 LLMConfig.AWARENESS_MODES = {

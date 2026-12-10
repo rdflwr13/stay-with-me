@@ -24,6 +24,14 @@ options:addSlider("recentSpeechCount", "Recent lines to send", 0, 50, 1,
 options:addSlider("recentSpeechHours", "Recent lines expiry (hours)", 1, 24, 1,
     LLMConfig.defaults.recentSpeechHours, "Drop recent scripted lines older than this many in-game hours.")
 
+options:addSlider("recentEventMax", "Recent events to send", 0, 200, 10,
+    LLMConfig.defaults.recentEventMax,
+    "How many recent event lines to store and include in the prompt. 0 disables the block.")
+
+options:addSlider("recentEventHours", "Recent events expiry (hours)", 1, 24, 1,
+    LLMConfig.defaults.recentEventHours,
+    "Drop recent event lines older than this many in-game hours.")
+
 local modeCombo = options:addComboBox("awarenessMode", "Awareness",
     "Sends her a snapshot of the world each time she replies: time, place, room, objects, containers, buildings, both bodies, threats, and inventory. The labels show exactly what is scanned.")
 for i, m in ipairs(LLMConfig.AWARENESS_MODES) do

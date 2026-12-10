@@ -527,6 +527,7 @@ function BridgeSleep.flushQueue()
                     BridgeSleep.letting = false
                     if not ok then warn("queued sleep call failed: " .. tostring(err)) end
                     log("sleep let through")
+                    Bridge.noteEvent("sleep", "sleep")
                 end
             end
         end

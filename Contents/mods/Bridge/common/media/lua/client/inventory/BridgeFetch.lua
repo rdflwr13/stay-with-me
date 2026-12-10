@@ -651,9 +651,14 @@ function BridgeFetch.pullSeeds(kind, want)
         end)
         if not ok then return "failed" end
         log(string.format("home seeds: requested %d of %s from home", n, tostring(kind)))
+        Bridge.noteEvent("fetch", "home " .. tostring(n) .. "x " .. tostring(kind) .. " seeds")
         return "requested"
     end
-    return moveSeedLocal(b, red, kind, n)
+    local res = moveSeedLocal(b, red, kind, n)
+    if res == "moved" or res == "requested" then
+        Bridge.noteEvent("fetch", "home " .. tostring(n) .. "x " .. tostring(kind) .. " seeds")
+    end
+    return res
 end
 
 
@@ -926,6 +931,12 @@ function BridgeFetch.pullLoose(gun, want)
         end)
         if not ok then return "failed" end
         log(string.format("home ammo: requested %d loose %s from a home container", n, tostring(full)))
+        local label = Bridge.itemLabel(items[1])
+        if label == nil then
+            label = string.match(tostring(full), "%.([^%.]+)$") or tostring(full)
+            label = string.gsub(label, "_", " ")
+        end
+        Bridge.noteEvent("fetch", "home " .. tostring(n) .. "x " .. tostring(label))
         return "requested"
     end
     if total <= 0 then return "absent" end
@@ -991,6 +1002,12 @@ function BridgeFetch.pullLoose(gun, want)
     end
     log(string.format("home ammo: pulled %d loose %s from home (need %d, had %d)",
         moved, tostring(full), n, total))
+    local label = Bridge.itemLabel(items[1])
+    if label == nil then
+        label = string.match(tostring(full), "%.([^%.]+)$") or tostring(full)
+        label = string.gsub(label, "_", " ")
+    end
+    Bridge.noteEvent("fetch", "home " .. tostring(moved) .. "x " .. tostring(label))
     return "moved"
 end
 
@@ -1030,6 +1047,7 @@ function BridgeFetch.pullCigarette()
         end)
         if not ok then return "failed" end
         log("requested one cigarette from home storage")
+        Bridge.noteEvent("fetch", "home 1x " .. tostring(Bridge.itemLabel(item) or "cigarette"))
         return "requested"
     end
     local single = nil
@@ -1062,6 +1080,7 @@ function BridgeFetch.pullCigarette()
     pcall(function() if Bridge.saveOutfit ~= nil then Bridge.saveOutfit() end end)
     noteMove()
     log("took one cigarette from a home pack, pack stays in storage")
+    Bridge.noteEvent("fetch", "home 1x " .. tostring(Bridge.itemLabel(item) or "cigarette"))
     if BridgeHomeCache ~= nil and type(BridgeHomeCache.invalidate) == "function" then
         BridgeHomeCache.invalidate("pull")
     end
@@ -1098,6 +1117,9 @@ function BridgeFetch.pullItem(item, label, opts)
             return "failed"
         end
         log("requested " .. tostring(label) .. " (" .. tostring(itemType(item)) .. ") from a home container")
+        local n = 1
+        pcall(function() n = tonumber(item:getCount()) or 1 end)
+        Bridge.noteEvent("fetch", "home " .. tostring(n) .. "x " .. tostring(Bridge.itemLabel(item) or label or "item"))
         return "requested"
     end
     local src = nil
@@ -1116,6 +1138,9 @@ function BridgeFetch.pullItem(item, label, opts)
     pcall(function() if Bridge.saveOutfit ~= nil then Bridge.saveOutfit() end end)
     noteMove()
     log("took " .. tostring(label) .. " (" .. tostring(itemType(item)) .. ") from a home container")
+    local n = 1
+    pcall(function() n = tonumber(item:getCount()) or 1 end)
+    Bridge.noteEvent("fetch", "home " .. tostring(n) .. "x " .. tostring(Bridge.itemLabel(item) or label or "item"))
     if BridgeHomeCache ~= nil and type(BridgeHomeCache.dropItem) == "function" then
         BridgeHomeCache.dropItem(item)
     end

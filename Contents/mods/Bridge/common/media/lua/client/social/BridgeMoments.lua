@@ -390,14 +390,20 @@ function BridgeMoments.deviceTick(red, body, danger, busy, fightNow, say)
     local tv, radio = roomDeviceCached(room, sq, math.floor(red:getZ()))
     if tv then
         if BridgeMoments.lastShowAt == nil or Bridge.time - BridgeMoments.lastShowAt >= 30 * 60 then
-            if say("EvIdleWorldTV", 10 * MINUTE, false, "IdleWorldTV", "device") then return true end
+            if say("EvIdleWorldTV", 10 * MINUTE, false, "IdleWorldTV", "device") then
+                Bridge.noteEvent("device", "tv")
+                return true
+            end
         end
         return false
     end
     if radio then
         local inCar = false
         pcall(function() inCar = red:getVehicle() ~= nil end)
-        if not inCar and say("EvIdleWorldRadio", 10 * MINUTE, false, "IdleWorldRadio", "device") then return true end
+        if not inCar and say("EvIdleWorldRadio", 10 * MINUTE, false, "IdleWorldRadio", "device") then
+            Bridge.noteEvent("device", "radio")
+            return true
+        end
     end
     return false
 end
@@ -466,6 +472,7 @@ function BridgeMoments.update(body)
     local names = {}
     for k, _ in pairs(fresh) do
         names[#names + 1] = k
+        Bridge.noteEvent("wound", tostring(k))
         BridgeMoments.pending[k] = Bridge.time
     end
     if #names > 0 then
@@ -502,6 +509,7 @@ function BridgeMoments.update(body)
     end
     if step > BridgeMoments.healthStep then
         BridgeMoments.healthStep = step
+        Bridge.noteEvent("health_step", tostring(HEALTH_STEPS[step]))
 
 
 
@@ -590,7 +598,10 @@ function BridgeMoments.update(body)
         if seenPrev ~= nil and seenNow > seenPrev then
             local away = seenNow - seenPrev
             if away > 24 and affectionRel.f >= 30 then
-                if momentSay("EvAffectionReunion", 120 * MINUTE, false, "AffectionReunion") then return end
+                if momentSay("EvAffectionReunion", 120 * MINUTE, false, "AffectionReunion") then
+                    Bridge.noteEvent("affection", "reunion " .. tostring(away))
+                    return
+                end
             end
         end
         local hurting = stat(red, "STRESS") > 0.55 or stat(red, "UNHAPPINESS") > 0.4
@@ -598,7 +609,10 @@ function BridgeMoments.update(body)
         local fought = false
         pcall(function() fought = BridgeSocial.recentFight() == true end)
         if affectionRel.f >= 30 and (hurting or fought) then
-            if momentSay("EvAffectionComfort", 45 * MINUTE, false, "AffectionComfort") then return end
+            if momentSay("EvAffectionComfort", 45 * MINUTE, false, "AffectionComfort") then
+                Bridge.noteEvent("affection", "comfort")
+                return
+            end
         end
         local relaxed = false
         pcall(function() relaxed = BridgeSocial.relaxed(affectionRel) == true end)
@@ -611,6 +625,7 @@ function BridgeMoments.update(body)
                 and nightNow() and BridgeMoments.dateDay ~= day then
             if momentSay("EvAffectionDate", 90 * MINUTE, false, "AffectionDate") then
                 BridgeMoments.dateDay = day
+                Bridge.noteEvent("affection", "date")
                 return
             end
         end

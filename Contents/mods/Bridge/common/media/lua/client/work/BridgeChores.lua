@@ -212,6 +212,7 @@ local KIND_ROW = {
 function BridgeChores.noteManualStop(kind)
     local id = KIND_ROW[kind]
     if id == nil then return end
+    Bridge.noteEvent("chore_stop", tostring(id))
     local now = Bridge.time or 0
     local nowHrs = nowH()
     S.manualHoldUntil = 0
@@ -253,6 +254,7 @@ end
 function BridgeChores.noteAbort(kind)
     local id = KIND_ROW[kind]
     if id == nil then return end
+    Bridge.noteEvent("chore_abort", tostring(id))
     local now = Bridge.time or 0
     S.cooldown[id] = nil
     S.retry[id] = nowH() + ABORT_RETRY_HOURS
@@ -415,6 +417,7 @@ local function startFail(id, why)
     S.fails[id] = n
     S.retry[id] = nowH() + ticksToHours(backoff(n))
     S.statusCache[id] = nil
+    Bridge.noteEvent("chore_fail", tostring(id) .. " " .. tostring(why) .. " x" .. tostring(n))
     log("backoff " .. tostring(id) .. " x" .. tostring(n) .. " why=" .. tostring(why))
 end
 
@@ -885,6 +888,7 @@ local function blacklistFailed()
             log("blacklist skip " .. key .. " reason=nil")
         else
             S.blacklist[key] = (Bridge.time or 0) + BLACKLIST
+            Bridge.noteEvent("chore_blacklist", tostring(failed.reason))
             log("blacklist " .. key .. " reason=" .. tostring(failed.reason))
         end
     end
@@ -895,6 +899,7 @@ local function finishIdleRow(id, ok)
     S.running = nil
     S.lastIdle = id
     if ok == true then
+        Bridge.noteEvent("chore_end", tostring(id))
         startOk(id)
         local row = ROWS[id]
         if row ~= nil and row.cooldownH ~= nil then
@@ -920,6 +925,7 @@ local function finishJobRow()
     if r.idle == true and fail == 0 and not cancelled and not (r.row == "deposit" and done <= 0) then succeeded = true end
     if cancelled then succeeded = false end
     if succeeded then
+        Bridge.noteEvent("chore_end", tostring(r.row) .. " done " .. tostring(done))
         startOk(r.row)
         local row = ROWS[r.row]
         if row ~= nil and row.cooldownH ~= nil then

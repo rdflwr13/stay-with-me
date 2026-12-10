@@ -383,6 +383,7 @@ function BridgeSocial.deed(kind)
         popRel(heal, 0)
     elseif kind == "meet" then
         gain(r, 4, 0)
+        Bridge.noteEvent("meet", "meet")
     end
     BridgeSocial.save(true)
 end
@@ -643,6 +644,7 @@ function BridgeSocial.dressSay(pool)
 
 
     pcall(function() said = BridgeMoments.say(pool, 5 * 60, "soft", "Dress") == true end)
+    if said then Bridge.noteEvent("dress", tostring(pool)) end
     return said
 end
 
@@ -808,6 +810,7 @@ function BridgeSocial.dropped(item)
     if BridgeSocial.RECEIVE_ENABLED == 0 then return false end
     local said = false
     pcall(function() said = BridgeMoments.say("CarryDrop", 5 * 60, "soft", "CarryDrop") == true end)
+    if said then Bridge.noteEvent("carry_drop", "drop") end
     return said
 end
 
@@ -1160,6 +1163,7 @@ function BridgeSocial.gift(item, pool)
     gain(r, df, dr)
     BridgeSocial.giftVersion = (BridgeSocial.giftVersion or 0) + 1
     log(string.format("gift %s +%d/+%d f=%d r=%d", pool, df, dr, r.f, r.r))
+    Bridge.noteEvent("gift", tostring(pool) .. " " .. tostring(df) .. " " .. tostring(dr))
     return "paid"
 end
 
@@ -1673,6 +1677,16 @@ function BridgeSocial.receiveSay(pool, item)
     end
 
     pcall(function() said = BridgeMoments.say(pool, 5 * 60, "soft", pool) == true end)
+    if said then
+        local n = 1
+        if item ~= nil then pcall(function() n = tonumber(item:getCount()) or 1 end) end
+        local label = Bridge.itemLabel(item)
+        if label == nil then
+            label = string.lower((string.gsub(tostring(pool), "^Receive", "")))
+            if label == "" then label = tostring(pool) end
+        end
+        Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label))
+    end
     return said
 end
 
