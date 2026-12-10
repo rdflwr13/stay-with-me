@@ -1564,6 +1564,37 @@ end
 BridgeGunRules.edgeWindow = edgeWindow
 
 
+local function edgeDoor(a, b)
+    if a == nil or b == nil then return nil end
+    local d = nil
+    pcall(function()
+        if type(a.getDoorTo) == "function" then d = a:getDoorTo(b) end
+        if d == nil and type(b.getDoorTo) == "function" then d = b:getDoorTo(a) end
+    end)
+    return d
+end
+
+
+local function doorSeeThrough(d)
+    if d == nil then return false end
+    local pass = false
+    pcall(function()
+        if d:isDestroyed() == true or d:getObjectIndex() < 0 then pass = true return end
+        if d:isOpen() == true then pass = true return end
+        if d:isBarricaded() == true then return end
+        if type(d.HasCurtains) == "function" then
+            local c = d:HasCurtains()
+            if c ~= nil and c:isCurtainOpen() ~= true then return end
+        end
+        local props = d:getProperties()
+        if props ~= nil and props:has("doorTrans") == true then pass = true return end
+        if type(d.isWindow) == "function" and d:isWindow() == true then pass = true return end
+        if type(d.isCanPassThrough) == "function" and d:isCanPassThrough() == true then pass = true end
+    end)
+    return pass
+end
+
+
 local function edgeTallHoppable(a, b)
     if a == nil or b == nil then return false end
     local owner, north = nil, false
@@ -1700,6 +1731,11 @@ local function edgeStopsBullet(a, b)
     local blocked = false
     pcall(function() blocked = a:isBlockedTo(b) == true or b:isBlockedTo(a) == true end)
     if blocked then
+        local d = edgeDoor(a, b)
+        if d ~= nil then
+            if doorSeeThrough(d) then return false, nil end
+            return true, "door"
+        end
         local solid = edgeWallSolid(a, b)
         if solid == false then return false, nil end
         return true, "wall_or_door"
@@ -1789,10 +1825,14 @@ function BridgeGunRules.breakGlassOnLine(cell, x1, y1, z1, x2, y2, z2)
         pcall(function()
             local objects = sq:getObjects()
             if objects == nil then return end
+            local windows = {}
             for i = 0, objects:size() - 1 do
                 local object = objects:get(i)
-                if object ~= nil and instanceof(object, "IsoWindow") then smash(object) end
+                if object ~= nil and instanceof(object, "IsoWindow") then
+                    windows[#windows + 1] = object
+                end
             end
+            for _, w in ipairs(windows) do smash(w) end
         end)
     end
     pcall(function()
