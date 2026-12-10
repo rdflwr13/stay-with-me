@@ -3,9 +3,15 @@ LLMAwareness = LLMAwareness or {}
 LLMAwareness.HEADER =
     "[AWARENESS]\n" ..
     "Facts you know right now. This supersedes all earlier awareness. Use them; never recite numbers, coordinates, or lists. " ..
-    "A tile is about one metre."
+    "A tile is about one metre. Directions are compass points."
 
-LLMAwareness.LEGEND = "(c) = container. (L) = locked. (U) = unlocked. (B) = barricaded. (O) = open. (C) = closed. Do not mention anything not listed here."
+LLMAwareness.LEGEND = "(c) = container. (L) = locked. (U) = unlocked. (B) = barricaded. (O) = open. (C) = closed. (D) = destroyed. (X) = obstructed. (H) = hoppable. (S) = smashed. (F) = fixed/unopenable. Do not mention anything not listed here."
+LLMAwareness.VEHICLE_LEGEND = "Vehicles: (GC) = good condition, (WR) = worn, (DM) = damaged, (BR) = barely running, (EW) = engine not working, (NF) = no fuel, (LF) = low fuel, (Y) = yours."
+
+local ROOM_LABEL = {
+    aesthetic = "salon",
+    grocerystorage = "grocery storage",
+}
 
 LLMAwareness.lastBlock = nil
 LLMAwareness.lastAt = 0
@@ -66,7 +72,119 @@ end
 local function fmtShort(d)
     if type(d) ~= "number" then return "nearby" end
     if d < 1 then return "underfoot" end
-    return string.format("%.0f m", d)
+    return string.format("%.0fm", d)
+end
+
+local POOL_LABEL = {
+    Place_GasStation = "a gas station",
+    Place_Supermarket = "a grocery store",
+    Place_Store = "a store",
+    Place_Commercial = "a shop",
+    Place_Pharmacy = "a pharmacy",
+    Place_Bar = "a bar",
+    Place_Restaurant = "a restaurant",
+    Place_FastFood = "a fast food place",
+    Place_Cafe = "a cafe",
+    Place_Bank = "a bank",
+    Place_Police = "a police station",
+    Place_FireDept = "a fire station",
+    Place_School = "a school",
+    Place_Hospital = "a hospital",
+    Place_Chapel = "a church",
+    Place_Hotel = "a hotel",
+    Place_Factory = "a factory",
+    Place_Office = "an office",
+    Place_Storage = "a storage unit",
+    Place_GunStore = "a gun store",
+    Place_Military = "a military site",
+    Place_Prison = "a prison",
+    Place_Mall = "a mall",
+    Place_Farm = "a farm",
+    Place_Leisure = "a leisure spot",
+    Place_Construction = "a construction site",
+    Place_CarRepair = "a car repair shop",
+    Place_CarLot = "a car lot",
+    Place_Butcher = "a butcher",
+    Place_FarmingStore = "a farming store",
+    Place_Bowling = "a bowling alley",
+    Place_Theatre = "a theatre",
+    Place_Spa = "a spa",
+    Place_Studio = "a studio",
+    Place_Shelter = "a shelter",
+    Place_Beach = "a beach",
+    Place_Nightclub = "a nightclub",
+    Place_Stripclub = "a strip club",
+    Place_NursingHome = "a nursing home",
+    Place_University = "a university",
+    Place_Spiffo = "a Spiffo's",
+}
+
+local function poolLabel(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    if BridgeCallout == nil then return nil end
+    if type(BridgeCallout.PLACE_SKIP) == "table" and BridgeCallout.PLACE_SKIP[name] then
+        return nil
+    end
+    local pool = "Place_Commercial"
+    if type(BridgeCallout.PLACE_POOL) == "table" and BridgeCallout.PLACE_POOL[name] ~= nil then
+        pool = BridgeCallout.PLACE_POOL[name]
+    end
+    return POOL_LABEL[pool] or "a business"
+end
+
+local function kindLabel(kind, count)
+    local singular = "building"
+    local plural = "buildings"
+    if kind == "house" then singular, plural = "house", "houses"
+    elseif kind == "store" then singular, plural = "store", "stores" end
+    if count ~= nil and count > 1 then
+        return tostring(count) .. " " .. plural
+    end
+    return "a " .. singular
+end
+
+local function fmtBuildingDist(d)
+    if type(d) ~= "number" then return "nearby" end
+    if d < 1 then return "next to" end
+    return fmtShort(d)
+end
+
+local function article(label)
+    if type(label) ~= "string" or label == "" then return label end
+    local first = label:sub(1, 1):lower()
+    if first == "a" or first == "e" or first == "i" or first == "o" or first == "u" then
+        return "an " .. label
+    end
+    return "a " .. label
+end
+
+local function pluralize(label)
+    if type(label) ~= "string" or label == "" then return label end
+    local last = label:sub(-1)
+    local last2 = label:sub(-2)
+    if last == "y" and last2 ~= "ay" and last2 ~= "ey" and last2 ~= "oy" then
+        return label:sub(1, -2) .. "ies"
+    end
+    if last == "s" or last == "x" or last2 == "ch" or last2 == "sh" then
+        return label .. "es"
+    end
+    return label .. "s"
+end
+
+local SURROUNDINGS_LEGEND = "Codes: 2F = floors, BS = basement, R = rooms, V = visited, A = alarmed, W = water, T = toxic."
+
+local function buildingCodes(rec)
+    local codes = {}
+    if type(rec.floors) == "number" and rec.floors > 0 then codes[#codes + 1] = tostring(rec.floors) .. "F" end
+    if rec.basement then codes[#codes + 1] = "BS" end
+    if type(rec.rooms) == "number" and rec.rooms > 0 then codes[#codes + 1] = tostring(rec.rooms) .. "R" end
+    if type(rec.bedrooms) == "number" and rec.bedrooms > 0 then codes[#codes + 1] = tostring(rec.bedrooms) .. " bed" end
+    if type(rec.kitchens) == "number" and rec.kitchens > 0 then codes[#codes + 1] = tostring(rec.kitchens) .. " kit" end
+    if rec.visited then codes[#codes + 1] = "V" end
+    if rec.alarmed then codes[#codes + 1] = "A" end
+    if rec.water then codes[#codes + 1] = "W" end
+    if rec.toxic then codes[#codes + 1] = "T" end
+    return table.concat(codes, ", ")
 end
 
 local function timeLine()
@@ -130,7 +248,7 @@ local function timeLine()
     local out = string.format("Day %s, %02d:%02d (%s), %s", tostring(day), hour, min, phase, season)
     if temp then out = out .. ", " .. temp end
     if weather then out = out .. ", " .. weather end
-    return "TIME\n- " .. out .. "."
+    return "[TIME]\nDay, time, weather.\n- " .. out .. "."
 end
 
 local function townText(sq)
@@ -165,15 +283,38 @@ local function hasWord(text, word)
     return false
 end
 
-local function objectCategory(name)
+local function objectCategory(name, wallBody, wallDecor, water, fullType)
     local n = string.lower(tostring(name or ""))
+    local ft = string.lower(tostring(fullType or ""))
+    if ft ~= "" then
+        if string.find(ft, "sofa", 1, true) or string.find(ft, "chair", 1, true)
+                or string.find(ft, "table", 1, true) or string.find(ft, "bed", 1, true)
+                or string.find(ft, "shelf", 1, true) or string.find(ft, "cabinet", 1, true)
+                or string.find(ft, "dresser", 1, true) or string.find(ft, "stool", 1, true)
+                or string.find(ft, "bench", 1, true) or string.find(ft, "wardrobe", 1, true)
+                or string.find(ft, "drawer", 1, true) then
+            return "Furniture"
+        end
+        if string.find(ft, "fridge", 1, true) or string.find(ft, "stove", 1, true)
+                or string.find(ft, "oven", 1, true) or string.find(ft, "microwave", 1, true)
+                or string.find(ft, "washer", 1, true) or string.find(ft, "dryer", 1, true) then
+            return "Appliances"
+        end
+        if string.find(ft, "mirror", 1, true) or string.find(ft, "painting", 1, true)
+                or string.find(ft, "poster", 1, true) or string.find(ft, "clock", 1, true) then
+            return "Decor"
+        end
+        if string.find(ft, "plant", 1, true) or string.find(ft, "pansies", 1, true)
+                or string.find(ft, "flower", 1, true) then
+            return "Plants"
+        end
+    end
     if hasWord(n, "door") then return "Doors" end
     if hasWord(n, "window") then return "Windows" end
     if hasWord(n, "lamp") or hasWord(n, "light") or hasWord(n, "streetlight") then
         return "Lights"
     end
-    if hasWord(n, "fence") or hasWord(n, "wall") or hasWord(n, "gate")
-            or hasWord(n, "barricade") then
+    if hasWord(n, "fence") or hasWord(n, "gate") or hasWord(n, "barricade") then
         return "Barriers"
     end
     if hasWord(n, "hedge") or hasWord(n, "bush") then
@@ -184,14 +325,43 @@ local function objectCategory(name)
             or string.find(n, "(c)", 1, true) then
         return "Containers"
     end
+    if water or string.find(n, "sink", 1, true) or string.find(n, "toilet", 1, true)
+            or string.find(n, "bath", 1, true) or string.find(n, "tap", 1, true)
+            or string.find(n, "well", 1, true) or string.find(n, "faucet", 1, true)
+            or string.find(n, "shower", 1, true) then
+        return "Water"
+    end
+    if hasWord(n, "chair") or hasWord(n, "sofa") or hasWord(n, "couch")
+            or hasWord(n, "table") or hasWord(n, "desk") or hasWord(n, "bed")
+            or hasWord(n, "shelf") or hasWord(n, "cabinet") or hasWord(n, "dresser")
+            or hasWord(n, "stool") or hasWord(n, "bench") or hasWord(n, "wardrobe")
+            or hasWord(n, "drawer") or hasWord(n, "counter") or hasWord(n, "display") then
+        return "Furniture"
+    end
+    if hasWord(n, "rug") or hasWord(n, "carpet") or hasWord(n, "mat") then
+        return "Rugs"
+    end
+    if hasWord(n, "fridge") or hasWord(n, "refrigerator") or hasWord(n, "stove")
+            or hasWord(n, "oven") or hasWord(n, "microwave") or hasWord(n, "washer")
+            or hasWord(n, "dryer") or hasWord(n, "dishwasher") or hasWord(n, "freezer")
+            or hasWord(n, "conditioner") then
+        return "Appliances"
+    end
+    if wallBody then return "Walls" end
+    if wallDecor or hasWord(n, "notice") then return "WallDecor" end
+    if hasWord(n, "painting") or hasWord(n, "poster") or hasWord(n, "clock")
+            or hasWord(n, "mirror") or hasWord(n, "vase") or hasWord(n, "statue")
+            or hasWord(n, "ornament") or hasWord(n, "sign") then
+        return "Decor"
+    end
     if hasWord(n, "tree") or hasWord(n, "holly") or hasWord(n, "plant")
-            or hasWord(n, "flower") or hasWord(n, "grass") then
+            or hasWord(n, "flower") or hasWord(n, "grass") or hasWord(n, "pansies") then
         return "Plants"
     end
     return "Misc"
 end
 
-local function placeLine(body, red, loot)
+local function placeLine(body, red, loot, mode)
     local sq = nil
     pcall(function() sq = body:getCurrentSquare() end)
     if sq == nil then return nil end
@@ -207,7 +377,7 @@ local function placeLine(body, red, loot)
         local seat = nil
         pcall(function() seat = BridgeCar.seat end)
         local d = dist(body, red)
-        return "PLACE\n- In " .. vname .. (seat and (" seat " .. tostring(seat)) or "")
+        return "[PLACE]\nWhere you are, the room, objects, containers.\n- In " .. vname .. (seat and (" seat " .. tostring(seat)) or "")
             .. ", " .. fmtDist(d) .. " from the player."
     end
 
@@ -218,9 +388,21 @@ local function placeLine(body, red, loot)
     pcall(function() room = sq:getRoom() end)
     pcall(function() building = sq:getBuilding() ~= nil end)
 
+    local opts = nil
+    if mode ~= nil and LLMConfig ~= nil and type(LLMConfig.awarenessLimit) == "function" then
+        opts = {
+            radius = LLMConfig.awarenessLimit("awarenessRadius", mode.radius),
+            maxObjects = LLMConfig.awarenessLimit("awarenessMaxObjects", mode.maxObjects),
+            maxContainers = LLMConfig.awarenessLimit("awarenessMaxContainers", mode.maxContainers),
+            maxContainerItems = LLMConfig.awarenessLimit("awarenessMaxContainerItems", mode.maxContainerItems),
+            skipObjects = mode.sections.objects ~= true,
+            skipContainers = mode.sections.containers ~= true,
+            los = LLMConfig.get("awarenessLineOfSight") ~= false,
+        }
+    end
     local d = nil
     if BridgeAreaScan ~= nil and type(BridgeAreaScan.area) == "function" then
-        pcall(function() d = BridgeAreaScan.area(body, sq, z, red) end)
+        pcall(function() d = BridgeAreaScan.area(body, sq, z, red, opts) end)
     end
 
     local loc = {}
@@ -275,14 +457,39 @@ local function placeLine(body, red, loot)
         end)
     end
 
+    if d ~= nil and d.light ~= nil then
+        local lvl = tonumber(d.light.lvl)
+        if lvl ~= nil then
+            local word = "bright"
+            if lvl < 0.20 then word = "dark"
+            elseif lvl < 0.45 then word = "dimly lit"
+            elseif lvl < 0.75 then word = "lit" end
+            if outside == true then
+                loc[#loc + 1] = "light: " .. word
+            else
+                loc[#loc + 1] = "room light: " .. word
+            end
+        end
+    end
+
     local bullets = {}
     local locLine = table.concat(loc, ", ")
     if town ~= nil then locLine = town .. ", " .. locLine end
     bullets[#bullets + 1] = locLine .. "."
     local pd = dist(body, red)
     if type(pd) == "number" then
-        bullets[#bullets + 1] = string.format("%.0f m from the player.", pd)
+        bullets[#bullets + 1] = string.format("%.0fm from the player.", pd)
     end
+
+    pcall(function()
+        local f = sq:getFloor()
+        if f ~= nil and BridgeAreaScan ~= nil and type(BridgeAreaScan.wordFor) == "function" then
+            local fn = BridgeAreaScan.wordFor(f)
+            if type(fn) == "string" and fn ~= "" then
+                bullets[#bullets + 1] = "Floor: " .. fn .. "."
+            end
+        end
+    end)
 
     if room ~= nil and not outside and d ~= nil then
         local bits = {}
@@ -295,27 +502,33 @@ local function placeLine(body, red, loot)
     if d ~= nil then
         local near = {}
 
-        if d.water ~= nil and d.water.kind ~= nil then
+        if outside == true and d.water ~= nil and d.water.kind ~= nil then
             near[#near + 1] = string.format("%s %s", d.water.kind, fmtShort(d.water.d))
         end
 
         if d.vehicles ~= nil then
             for i = 1, #d.vehicles do
                 local v = d.vehicles[i]
-                local bits = { "Vehicle: " .. tostring(v.name) }
-                if v.mine then bits[#bits + 1] = "yours" end
+                local vname = tostring(v.name)
+                local translated = nil
+                pcall(function() translated = getTextOrNull("IGUI_VehicleName" .. vname) end)
+                if type(translated) == "string" and translated ~= "" then vname = translated end
+                local codes = {}
+                if v.mine then codes[#codes + 1] = "Y" end
                 if v.condition ~= nil then
-                    if v.condition >= 90 then bits[#bits + 1] = "good condition"
-                    elseif v.condition >= 60 then bits[#bits + 1] = "worn"
-                    elseif v.condition >= 30 then bits[#bits + 1] = "damaged"
-                    else bits[#bits + 1] = "barely running" end
+                    if v.condition >= 90 then codes[#codes + 1] = "GC"
+                    elseif v.condition >= 60 then codes[#codes + 1] = "WR"
+                    elseif v.condition >= 30 then codes[#codes + 1] = "DM"
+                    else codes[#codes + 1] = "BR" end
                 end
-                if v.drivable == false then bits[#bits + 1] = "engine not working" end
+                if v.drivable == false then codes[#codes + 1] = "EW" end
                 if v.fuel ~= nil then
-                    if v.fuel < 0.05 then bits[#bits + 1] = "out of fuel"
-                    elseif v.fuel < 0.25 then bits[#bits + 1] = "low fuel" end
+                    if v.fuel < 0.05 then codes[#codes + 1] = "NF"
+                    elseif v.fuel < 0.25 then codes[#codes + 1] = "LF" end
                 end
-                near[#near + 1] = table.concat(bits, ", ") .. ", " .. fmtShort(v.d)
+                local codeText = ""
+                if #codes > 0 then codeText = " (" .. table.concat(codes, ", ") .. ")" end
+                near[#near + 1] = "Vehicle: " .. vname .. codeText .. " " .. fmtShort(v.d)
             end
         end
 
@@ -330,48 +543,296 @@ local function placeLine(body, red, loot)
         end
     end
 
+    local playerRoom = nil
+    if room ~= nil then
+        pcall(function() playerRoom = room:getName() end)
+    end
+    if playerRoom == nil or playerRoom == "" then
+        pcall(function() playerRoom = sq:getRoomIDString() end)
+    end
+    if playerRoom == "-1" or playerRoom == "0" then playerRoom = "Outside" end
+    if ROOM_LABEL[playerRoom] ~= nil then playerRoom = ROOM_LABEL[playerRoom] end
+
+    local function roomKey(r)
+        if r == nil or r == "" or r == "-1" or r == "0" then return playerRoom or "Here" end
+        local key = tostring(r)
+        return ROOM_LABEL[key] or key
+    end
+    local hereKey = playerRoom or "Here"
+
     if d ~= nil and d.objects ~= nil and #d.objects > 0 then
-        local groups = {}
+        local roomGroups = {}
+        local roomOrder = {}
         for i = 1, #d.objects do
             local o = d.objects[i]
-            local cat = objectCategory(o.name)
-            if groups[cat] == nil then groups[cat] = {} end
-            local where = o.d < 1 and "here" or (fmtShort(o.d) .. " " .. tostring(o.dir))
-            groups[cat][#groups[cat] + 1] = tostring(o.name) .. " " .. where
+            local cat = objectCategory(o.name, o.wallBody, o.wallDecor, o.water, o.fullType)
+            if cat ~= "Containers" then
+                local rk = roomKey(o.room)
+                local room = roomGroups[rk]
+                if room == nil then
+                    room = { cats = {} }
+                    roomGroups[rk] = room
+                    roomOrder[#roomOrder + 1] = rk
+                end
+                if room.cats[cat] == nil then room.cats[cat] = {} end
+                local where = o.d < 1 and "here" or (fmtShort(o.d) .. " " .. tostring(o.dir))
+                room.cats[cat][#room.cats[cat] + 1] = tostring(o.name) .. " " .. where
+            end
         end
+        table.sort(roomOrder, function(a, b)
+            local pa = (a == hereKey)
+            local pb = (b == hereKey)
+            if pa ~= pb then return pa end
+            return a < b
+        end)
+        local catOrder = { "Doors", "Windows", "Barriers", "Walls", "WallDecor", "Water", "Furniture", "Rugs", "Appliances", "Decor", "Containers", "Lights", "Plants", "Misc" }
         local lines = {}
-        local order = { "Doors", "Windows", "Barriers", "Hedges", "Containers", "Lights", "Plants", "Misc" }
-        for i = 1, #order do
-            local cat = order[i]
-            local list = groups[cat]
-            if list ~= nil and #list > 0 then
-                lines[#lines + 1] = cat .. ": " .. table.concat(list, "; ") .. "."
+        for ri = 1, #roomOrder do
+            local rk = roomOrder[ri]
+            local room = roomGroups[rk]
+            lines[#lines + 1] = "  " .. rk .. ":"
+            for ci = 1, #catOrder do
+                local cat = catOrder[ci]
+                local list = room.cats[cat]
+                if list ~= nil and #list > 0 then
+                    lines[#lines + 1] = "    " .. cat .. ": " .. table.concat(list, "; ") .. "."
+                end
             end
         end
-        bullets[#bullets + 1] = "Objects:\n  " .. table.concat(lines, "\n  ")
+        bullets[#bullets + 1] = "Objects:\n" .. table.concat(lines, "\n")
     end
 
-    if loot ~= nil and #loot > 0 then
-        local counts, order = {}, {}
-        for i = 1, #loot do
-            local kind = tostring(loot[i].kind or "object")
-            if kind ~= "body" and kind ~= "obj" then
-                if counts[kind] == nil then counts[kind] = 0 order[#order + 1] = kind end
-                counts[kind] = counts[kind] + 1
+    if d ~= nil and ((d.containers ~= nil and #d.containers > 0) or (d.floor ~= nil and #d.floor > 0)) then
+        local roomGroups = {}
+        local roomOrder = {}
+        local function ensureRoom(rk)
+            local room = roomGroups[rk]
+            if room == nil then
+                room = { containers = {}, floor = {} }
+                roomGroups[rk] = room
+                roomOrder[#roomOrder + 1] = rk
+            end
+            return room
+        end
+        if d.containers ~= nil then
+            for i = 1, #d.containers do
+                local c = d.containers[i]
+                local room = ensureRoom(roomKey(c.room))
+                room.containers[#room.containers + 1] = c
             end
         end
-        if #order > 0 then
-            local labels = { obj = "containers", veh = "vehicle trunks", world = "floor piles" }
-            local bits = {}
-            for i = 1, #order do
-                local k = order[i]
-                bits[#bits + 1] = tostring(counts[k]) .. " " .. (labels[k] or k)
+        if d.floor ~= nil then
+            for i = 1, #d.floor do
+                local f = d.floor[i]
+                local room = ensureRoom(roomKey(f.room))
+                room.floor[#room.floor + 1] = f
             end
-            bullets[#bullets + 1] = "Nearby loot: " .. table.concat(bits, ", ") .. "."
+        end
+        table.sort(roomOrder, function(a, b)
+            local pa = (a == hereKey)
+            local pb = (b == hereKey)
+            if pa ~= pb then return pa end
+            return a < b
+        end)
+        local lines = {}
+        for ri = 1, #roomOrder do
+            local rk = roomOrder[ri]
+            lines[#lines + 1] = "  " .. rk .. ":"
+            local room = roomGroups[rk]
+            for i = 1, #room.containers do
+                local c = room.containers[i]
+                local where = c.d < 1 and "here" or (fmtShort(c.d) .. " " .. tostring(c.dir))
+                local head = tostring(c.count) .. " " .. tostring(c.name) .. " (c) " .. where
+                local items = {}
+                for j = 1, #c.items do
+                    local it = c.items[j]
+                    local line = "      - " .. tostring(it.name)
+                    if it.rotten and not string.find(string.lower(it.name), "rotten", 1, true) then
+                        line = line .. " (Rotten)"
+                    end
+                    if it.count > 1 then line = line .. " " .. tostring(it.count) .. "x" end
+                    items[#items + 1] = line
+                end
+                lines[#lines + 1] = "    " .. head .. ":\n" .. table.concat(items, "\n")
+            end
+            local floorItems, surfaceItems = {}, {}
+            for i = 1, #room.floor do
+                local f = room.floor[i]
+                if f.surface then surfaceItems[#surfaceItems + 1] = f else floorItems[#floorItems + 1] = f end
+            end
+            if #floorItems > 0 then
+                local nearest = floorItems[1]
+                local where = nearest.d < 1 and "here" or (fmtShort(nearest.d) .. " " .. tostring(nearest.dir))
+                lines[#lines + 1] = "    Floor " .. where .. ":"
+                for i = 1, #floorItems do
+                    local f = floorItems[i]
+                    local line = "      - " .. tostring(f.name)
+                    if f.count > 1 then line = line .. " " .. tostring(f.count) .. "x" end
+                    lines[#lines + 1] = line
+                end
+            end
+            if #surfaceItems > 0 then
+                local nearest = surfaceItems[1]
+                local where = nearest.d < 1 and "here" or (fmtShort(nearest.d) .. " " .. tostring(nearest.dir))
+                lines[#lines + 1] = "    Surface " .. where .. ":"
+                for i = 1, #surfaceItems do
+                    local f = surfaceItems[i]
+                    local line = "      - " .. tostring(f.name)
+                    if f.count > 1 then line = line .. " " .. tostring(f.count) .. "x" end
+                    lines[#lines + 1] = line
+                end
+            end
+        end
+        bullets[#bullets + 1] = "Containers:\n" .. table.concat(lines, "\n")
+    end
+
+    local legend = LLMAwareness.LEGEND
+    if d ~= nil and d.vehicles ~= nil and #d.vehicles > 0 then
+        legend = legend .. "\n" .. LLMAwareness.VEHICLE_LEGEND
+    end
+    return "[PLACE]\nWhere you are, the room, objects, containers.\n" .. legend .. "\n- " .. table.concat(bullets, "\n- ")
+end
+
+local DIR_ORDER = { "N", "NE", "E", "SE", "S", "SW", "W", "NW", "here" }
+
+local function surroundingsLine(body, mode)
+    if body == nil then return nil end
+    if BridgeBuildingScan == nil or type(BridgeBuildingScan.near) ~= "function" then
+        return nil
+    end
+
+    local sq = nil
+    pcall(function() sq = body:getCurrentSquare() end)
+    if sq == nil then
+        local cell = nil
+        pcall(function() cell = getCell() end)
+        if cell ~= nil then
+            pcall(function()
+                sq = cell:getGridSquare(math.floor(body:getX()), math.floor(body:getY()),
+                    math.floor(body:getZ()))
+            end)
+        end
+    end
+    if sq == nil then return nil end
+
+    local x, y, z = nil, nil, nil
+    pcall(function() x, y, z = sq:getX(), sq:getY(), math.floor(body:getZ()) end)
+    if x == nil or y == nil then return nil end
+    z = math.floor(tonumber(z) or 0)
+
+    local skipDef = nil
+    local outside = false
+    pcall(function() outside = sq:isOutside() == true end)
+    if not outside then
+        pcall(function()
+            local b = sq:getBuilding()
+            if b ~= nil then skipDef = b:getDef() end
+        end)
+    end
+
+    local list = nil
+    pcall(function()
+        local maxB = 8
+        if mode ~= nil and LLMConfig ~= nil and type(LLMConfig.awarenessLimit) == "function" then
+            maxB = LLMConfig.awarenessLimit("awarenessMaxBuildings", mode.maxBuildings)
+        end
+        list = BridgeBuildingScan.near(x, y, z, 30, {
+            max = maxB, perDir = 3, skipDef = skipDef,
+        })
+    end)
+    if list == nil then return nil end
+    if #list == 0 then return "[NEARBY BUILDINGS]\nBuildings around you.\n- No buildings nearby." end
+
+    local byDir = {}
+    for i = 1, #list do
+        local rec = list[i]
+        local dir = rec.dir or "here"
+        byDir[dir] = byDir[dir] or {}
+        byDir[dir][#byDir[dir] + 1] = rec
+    end
+
+    local lines = {}
+    for i = 1, #DIR_ORDER do
+        local dir = DIR_ORDER[i]
+        local group = byDir[dir]
+        if group ~= nil and #group > 0 then
+            table.sort(group, function(a, b) return a.d < b.d end)
+
+            local groups = {}
+            local order = {}
+            for j = 1, #group do
+                local rec = group[j]
+                local key = nil
+                local label = nil
+                local labelled = false
+                if rec.name ~= nil then
+                    local category = poolLabel(rec.name)
+                    if category ~= nil then
+                        key = "n:" .. rec.name
+                        label = rec.name .. ", " .. category
+                    else
+                        key = "k:" .. tostring(rec.kind)
+                        label = kindLabel(rec.kind, 1)
+                    end
+                elseif rec.label ~= nil then
+                    key = "l:" .. rec.label
+                    label = rec.label
+                    labelled = true
+                else
+                    key = "k:" .. tostring(rec.kind)
+                    label = kindLabel(rec.kind, 1)
+                end
+                local g = groups[key]
+                local codes = buildingCodes(rec)
+                if g == nil then
+                    g = { label = label, kind = rec.kind, named = rec.name ~= nil, labelled = labelled, codes = codes, codesMixed = false, count = 0, ds = {} }
+                    groups[key] = g
+                    order[#order + 1] = g
+                elseif g.codes ~= codes then
+                    g.codesMixed = true
+                end
+                g.count = g.count + 1
+                g.ds[#g.ds + 1] = rec.d
+            end
+
+            table.sort(order, function(a, b)
+                local ad = a.ds[1] or 0
+                local bd = b.ds[1] or 0
+                return ad < bd
+            end)
+
+            local parts = {}
+            for j = 1, #order do
+                local g = order[j]
+                local label = g.label
+                if g.labelled then
+                    if g.count > 1 then
+                        label = pluralize(g.label)
+                    else
+                        label = article(g.label)
+                    end
+                elseif not g.named and g.count > 1 then
+                    label = kindLabel(g.kind, g.count)
+                end
+                local ds = {}
+                for k = 1, math.min(3, #g.ds) do
+                    ds[#ds + 1] = fmtBuildingDist(g.ds[k])
+                end
+                local codeText = ""
+                if g.codes ~= nil and g.codes ~= "" and not g.codesMixed then
+                    codeText = ", " .. g.codes
+                end
+                parts[#parts + 1] = label .. " (" .. table.concat(ds, ", ") .. codeText .. ")"
+            end
+
+            local prefix = dir
+            if dir == "here" then prefix = "Around you" end
+            lines[#lines + 1] = prefix .. ": " .. table.concat(parts, "; ") .. "."
         end
     end
 
-    return "PLACE\n" .. LLMAwareness.LEGEND .. "\n- " .. table.concat(bullets, "\n- ")
+    if #lines == 0 then return "[NEARBY BUILDINGS]\nBuildings around you.\n- No buildings nearby." end
+    return "[NEARBY BUILDINGS]\nBuildings around you.\n" .. SURROUNDINGS_LEGEND .. "\n- " .. table.concat(lines, "\n- ")
 end
 
 local function playerLine(red)
@@ -450,7 +911,7 @@ local function playerLine(red)
     if asn == "reload" or asn == "reloading" then parts[#parts + 1] = "reloading" end
 
     if #parts == 0 then return nil end
-    return "PLAYER\n- " .. table.concat(parts, ", ") .. "."
+    return "[PLAYER STATUS]\nThe player's health and hands.\n- " .. table.concat(parts, ", ") .. "."
 end
 
 local function modeText(mode)
@@ -542,13 +1003,6 @@ local function selfLine(body)
     end
 
     pcall(function()
-        if BridgeMood ~= nil and BridgeMood.info and BridgeMood.info ~= "none" then
-            local mood = moodText(BridgeMood.info)
-            if mood then bullets[#bullets + 1] = "Mood: " .. mood .. "." end
-        end
-    end)
-
-    pcall(function()
         if BridgeExercise ~= nil and type(BridgeExercise.fatigue) == "function" then
             local f = BridgeExercise.fatigue()
             if type(f) == "number" and f >= 0.5 then bullets[#bullets + 1] = "Tired." end
@@ -557,25 +1011,6 @@ local function selfLine(body)
 
     local weapon = weaponText(body)
     if weapon ~= nil then bullets[#bullets + 1] = "Weapon: " .. weapon .. "." end
-
-    pcall(function()
-        if BridgeTorch ~= nil and type(BridgeTorch.darkHere) == "function" then
-            local dark, inside, lvl, ext, why = BridgeTorch.darkHere(body)
-            if dark == true then
-                bullets[#bullets + 1] = "Light: in the dark."
-            elseif dark == false and why ~= "daylight" then
-                if type(why) == "string" and string.find(why, "foreignLight", 1, true) ~= nil then
-                    bullets[#bullets + 1] = "Light: lit by another light."
-                elseif why == "vehicleLight" then
-                    bullets[#bullets + 1] = "Light: lit by headlights."
-                elseif why == "roomLight" then
-                    bullets[#bullets + 1] = "Light: room light on."
-                else
-                    bullets[#bullets + 1] = "Light: lit."
-                end
-            end
-        end
-    end)
 
     pcall(function()
         if BridgeTorch ~= nil and type(BridgeTorch.info) == "string" then
@@ -587,7 +1022,7 @@ local function selfLine(body)
     end)
 
     if #bullets == 0 then return nil end
-    return "YOU\n- " .. table.concat(bullets, "\n- ")
+    return "[COMPANION STATUS]\nYour own state: following, weapon, light.\n- " .. table.concat(bullets, "\n- ")
 end
 
 local HIDDEN_GEAR = {
@@ -721,7 +1156,7 @@ local function gearSection(body)
     if pack then bullets[#bullets + 1] = "- " .. pack .. "." end
     if load then bullets[#bullets + 1] = "- " .. load .. "." end
     if #bullets == 0 then return nil end
-    return "YOUR GEAR\n" .. table.concat(bullets, "\n")
+    return "[COMPANION GEAR]\nWhat you are wearing and carrying. This is your gear, not the player's.\n" .. table.concat(bullets, "\n")
 end
 
 local function nearbyLoot(body)
@@ -742,7 +1177,16 @@ end
 
 local function identityLine(red, body)
     local pn = playerName(red)
-    return "IDENTITY\n- The player is " .. pn .. ".\n- You are the player's companion."
+    local gender = nil
+    pcall(function()
+        if BridgeData ~= nil and type(BridgeData.genderOf) == "function" then
+            gender = BridgeData.genderOf(Bridge.store)
+        end
+    end)
+    local gline = ""
+    if gender == "male" then gline = "\n- You are male."
+    elseif gender == "female" then gline = "\n- You are female." end
+    return "[IDENTITY]\nThe player and you.\n- The player is " .. pn .. ".\n- You are the player's companion." .. gline
 end
 
 local function combatText()
@@ -792,12 +1236,12 @@ local function threatLine(body, red, deadBodies)
         end
     end)
 
-    local line = "THREATS\n- " .. bullet .. "."
+    local line = "[THREAT]\nZombies near you and your kill count.\n- " .. bullet .. "."
     if type(kills) == "number" then line = line .. "\n- Kills: " .. tostring(kills) .. "." end
     return line
 end
 
-local DROP_ORDER = { "self", "gear", "player", "place" }
+local DROP_ORDER = { "self", "gear", "player", "buildings", "place" }
 
 local function joinBlock(entries, keep)
     local kept = {}
@@ -808,31 +1252,15 @@ local function joinBlock(entries, keep)
 end
 
 function LLMAwareness.fit(block, entries)
-    local cap = LLMConfig.awarenessChars()
-    if #block <= cap then return block end
-
-    local keep = {}
-    for i = 1, #entries do keep[i] = true end
-
-    for d = 1, #DROP_ORDER do
-        if #block <= cap then break end
-        local key = DROP_ORDER[d]
-        local dropped = false
-        for i = 1, #entries do
-            if keep[i] and entries[i].key == key then
-                keep[i] = false
-                dropped = true
-            end
-        end
-        if dropped then block = joinBlock(entries, keep) end
-    end
-
-    if #block > cap then block = string.sub(block, 1, cap) end
     return block
 end
 
 function LLMAwareness.build()
-    if LLMConfig.get("awareness") ~= true then return nil end
+    local mode = nil
+    if LLMConfig ~= nil and type(LLMConfig.awarenessMode) == "function" then
+        mode = LLMConfig.awarenessMode()
+    end
+    if mode == nil or mode.id == "off" then return nil end
 
     local red, body = playerBody()
     if red == nil or body == nil then return nil end
@@ -841,6 +1269,7 @@ function LLMAwareness.build()
     local function add(key, s)
         if type(s) == "string" and s ~= "" then entries[#entries + 1] = { key = key, text = s } end
     end
+    local function on(key) return mode.sections[key] == true end
 
     local loot = nearbyLoot(body)
     local deadBodies = 0
@@ -850,13 +1279,14 @@ function LLMAwareness.build()
         end
     end
 
-    add("identity", identityLine(red, body))
-    add("time", timeLine())
-    add("place", placeLine(body, red, loot))
-    add("player", playerLine(red))
-    add("self", selfLine(body))
-    add("gear", gearSection(body))
-    add("threat", threatLine(body, red, deadBodies))
+    if on("identity") then add("identity", identityLine(red, body)) end
+    if on("time") then add("time", timeLine()) end
+    if on("place") then add("place", placeLine(body, red, loot, mode)) end
+    if on("buildings") then add("buildings", surroundingsLine(body, mode)) end
+    if on("player") then add("player", playerLine(red)) end
+    if on("self") then add("self", selfLine(body)) end
+    if on("gear") then add("gear", gearSection(body)) end
+    if on("threat") then add("threat", threatLine(body, red, deadBodies)) end
 
     if #entries == 0 then return nil end
 

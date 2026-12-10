@@ -3008,7 +3008,7 @@ local function startShove(body, t, anim)
     pcall(function() body:setVariable(HIT_VAR, false) end)
     pcall(function() body:setVariable("BumpAnimFinished", false) end)
     if anim == "Shove" then pcall(function() body:playSound("AttackShove") end) end
-    pcall(function() BridgeSound.voice(body, "MeleeShove", 40) end)
+        pcall(function() BridgeSound.voiceAuto(body, "MeleeShove", 40) end)
     body:setBumpType(anim)
     if Bridge.mp then pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "look", { a = anim }) end) end
     BridgeFight.anim = anim
@@ -3701,7 +3701,7 @@ function BridgeFight.update(body)
         if back ~= nil then anim = back end
     end
     pcall(function() if swingSound then body:playSound(swingSound) end end)
-    pcall(function() BridgeSound.voice(body, "MeleeAttack", 40) end)
+        pcall(function() BridgeSound.voiceAuto(body, "MeleeAttack", 40) end)
     pcall(function() body:setVariable(HIT_VAR, false) end)
 
 

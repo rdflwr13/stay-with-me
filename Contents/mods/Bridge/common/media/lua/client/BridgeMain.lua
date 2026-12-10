@@ -3071,14 +3071,25 @@ end
 
 
 
-function Bridge.speak(key, a, b)
+function Bridge.speak(key, a, b, opts)
     local text = key
     pcall(function() text = BridgeSpeech.getSay(key, a, b) end)
-    return Bridge.speakText(text)
+    opts = { ack = opts and opts.ack, kind = (opts and opts.kind) or key }
+    return Bridge.speakText(text, opts)
 end
 
 
-function Bridge.speakJob(key, a, b)
+function Bridge.speakAck(key, a, b)
+    return Bridge.speak(key, a, b, { ack = true })
+end
+
+
+function Bridge.speakAckText(text)
+    return Bridge.speakText(text, { ack = true })
+end
+
+
+function Bridge.speakJob(key, a, b, opts)
     if Bridge ~= nil and type(Bridge.speechAllowed) == "function"
         and not Bridge.speechAllowed(key, "ambient") then return false end
     local red = BridgeData ~= nil and type(BridgeData.owner) == "function" and BridgeData.owner() or nil
@@ -3099,11 +3110,11 @@ function Bridge.speakJob(key, a, b)
         if (T.jobSay or 0) >= (T.JOB_SAY_MAX or 2) then return false end
         T.jobSay = (T.jobSay or 0) + 1
     end
-    return Bridge.speak(key, a, b)
+    return Bridge.speak(key, a, b, opts)
 end
 
 
-function Bridge.speakJobText(text)
+function Bridge.speakJobText(text, opts)
     if text == nil then return false end
     if Bridge ~= nil and type(Bridge.speechAllowed) == "function"
         and not Bridge.speechAllowed(tostring(text), "ambient") then return false end
@@ -3125,7 +3136,9 @@ function Bridge.speakJobText(text)
         if (T.jobSay or 0) >= (T.JOB_SAY_MAX or 2) then return false end
         T.jobSay = (T.jobSay or 0) + 1
     end
-    return Bridge.speakText(text)
+    opts = opts or {}
+    if opts.kind == nil then opts.kind = "job" end
+    return Bridge.speakText(text, opts)
 end
 
 
@@ -3913,7 +3926,15 @@ end
 -- bridge-speech-gap end
 
 
-function Bridge.speakText(text)
+function Bridge.speakText(text, opts)
+    if Bridge.quiet() and not (opts ~= nil and opts.ack == true) then
+        Bridge.lastSpokeText = tostring(text)
+        Bridge.lastSpokeWhere = "quiet"
+        Bridge.lastSpokeShown = false
+        if type(Bridge.markSpeech) == "function" then Bridge.markSpeech() end
+        pcall(function() Bridge.bridgeEvent((opts ~= nil and opts.kind) or "line", tostring(text)) end)
+        return text
+    end
     Bridge.lastSpokeText = tostring(text)
     Bridge.lastSpokeWhere = "none"
     Bridge.lastSpokeShown = false
@@ -5225,7 +5246,7 @@ function Bridge.onZombieDead(zombie)
 
     pcall(function() if zombie:isSittingOnFurniture() then zombie:setSittingOnFurniture(false) end end)
     if zombie == Bridge.body then BridgeMove.seatFlag = false end
-    pcall(function() BridgeSound.voice(zombie, "DeathAlone", 0) end)
+        pcall(function() BridgeSound.voiceAuto(zombie, "DeathAlone", 0) end)
     if Bridge.mp then
         pcall(function() zombie:setPrimaryHandItem(nil) end)
         pcall(function() zombie:setSecondaryHandItem(nil) end)
@@ -6225,9 +6246,9 @@ local function updateZombieBody(body)
             Bridge.climbSoundAsn = asn
             if asn == "climbfence" then
                 pcall(function() BridgeSound.fence(body, "ClimbOverFenceLow", false) end)
-                pcall(function() BridgeSound.voice(body, "JumpLow", 30) end)
+                pcall(function() BridgeSound.voiceAuto(body, "JumpLow", 30) end)
             else
-                pcall(function() BridgeSound.voice(body, "ClimbWindow", 30) end)
+                pcall(function() BridgeSound.voiceAuto(body, "ClimbWindow", 30) end)
             end
         end
     else
@@ -6236,7 +6257,7 @@ local function updateZombieBody(body)
 
     local knocked = string.sub(asn or "", 1, 11) == "staggerback"
     if knocked and not Bridge.wasKnocked then
-        pcall(function() BridgeSound.voice(body, "PainFromFallLow", 120) end)
+        pcall(function() BridgeSound.voiceAuto(body, "PainFromFallLow", 120) end)
     end
     Bridge.wasKnocked = knocked
 
@@ -12007,7 +12028,7 @@ function Bridge.mournFrame(body, red)
         end)
         if text ~= nil and text ~= "" then
             if Bridge.mp then
-                pcall(function() Bridge.say(text) end)
+                pcall(function() Bridge.speakText(text) end)
             else
                 pcall(function() Bridge.speakText(text) end)
             end

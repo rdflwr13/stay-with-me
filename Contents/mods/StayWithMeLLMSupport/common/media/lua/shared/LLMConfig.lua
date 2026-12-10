@@ -20,17 +20,36 @@ LLMConfig.defaults = {
     timeout = 30,
     sessionLimit = 100,
     recentLines = 3,
-    awareness = true,
-    awarenessChars = 3,
+    awarenessMode = 6,
+    awarenessRadius = 8,
+    awarenessMaxObjects = 20,
+    awarenessMaxContainers = 6,
+    awarenessMaxContainerItems = 8,
+    awarenessMaxBuildings = 8,
+    awarenessLineOfSight = true,
 }
 
-LLMConfig.AWARENESS_SIZES = { 400, 700, 1200, 2000 }
-LLMConfig.AWARENESS_LABELS = {
-    "Small (~400 chars)",
-    "Medium (~700)",
-    "Large (~1200)",
-    "Full (~2000)",
+LLMConfig.AWARENESS_MODES = {
+    { id = "off", label = "Off", sections = { identity = true, time = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location", label = "Location", sections = { identity = true, time = true, place = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_gear", label = "Location + Gear", sections = { identity = true, time = true, place = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_gear", label = "Location + Buildings + Gear", sections = { identity = true, time = true, place = true, buildings = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_objects_gear", label = "Location + Buildings + Objects + Gear", sections = { identity = true, time = true, place = true, buildings = true, objects = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "everything", label = "Location + Buildings + Objects + Gear + Containers", sections = { identity = true, time = true, place = true, buildings = true, objects = true, containers = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
 }
+
+function LLMConfig.awarenessMode()
+    local i = tonumber(LLMConfig.get("awarenessMode")) or 3
+    local m = LLMConfig.AWARENESS_MODES[i]
+    if m == nil then m = LLMConfig.AWARENESS_MODES[3] end
+    return m
+end
+
+function LLMConfig.awarenessLimit(id, fallback)
+    local v = tonumber(LLMConfig.get(id)) or 0
+    if v > 0 then return v end
+    return fallback
+end
 
 LLMConfig.RECENT_LINE_SIZES = { 10, 25, 50, 100, 200, 500 }
 LLMConfig.RECENT_LINE_LABELS = { "10", "25", "50", "100", "200", "500" }
@@ -39,13 +58,6 @@ function LLMConfig.recentLines()
     local i = tonumber(LLMConfig.get("recentLines")) or 3
     local v = LLMConfig.RECENT_LINE_SIZES[i]
     if v == nil then v = LLMConfig.RECENT_LINE_SIZES[3] end
-    return v
-end
-
-function LLMConfig.awarenessChars()
-    local i = tonumber(LLMConfig.get("awarenessChars")) or 3
-    local v = LLMConfig.AWARENESS_SIZES[i]
-    if v == nil then v = LLMConfig.AWARENESS_SIZES[3] end
     return v
 end
 

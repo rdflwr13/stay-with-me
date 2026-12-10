@@ -4647,7 +4647,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     BridgeTask.choreReady = BridgeTask.chore == true and choreReady or nil
 
     if BridgeTask.chore == true then
-        if choreReady then Bridge.speakJob(BridgeTask.choreStartKey()) end
+        if choreReady then Bridge.speakJob(BridgeTask.choreStartKey(), nil, nil, { ack = true }) end
     else
         local startText = nil
         if kind == "cleanUp" then
@@ -4666,7 +4666,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         end
         if kind == "clearPlants" then
             BridgeTask.clearNeedCut = clearNeedPlants
-            Bridge.speak(clearNeedPlants and "JobStartNeedCutTool" or "JobStart")
+            Bridge.speakAck(clearNeedPlants and "JobStartNeedCutTool" or "JobStart")
         elseif kind == "tendCrops" then
             local needs = nil
             pcall(function()
@@ -4683,11 +4683,11 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         elseif kind == "anim" then
         elseif kind == "washSink" then
         elseif kind == "brushTeeth" then
-            Bridge.speakText(U.sayGet("BrushTeethNow"))
+            Bridge.speakAckText(U.sayGet("BrushTeethNow"))
         elseif kind == "smoke" then
-            Bridge.speak("SmokeStart")
+            Bridge.speakAck("SmokeStart")
         elseif kind == "eat" then
-            Bridge.speak("EatStart")
+            Bridge.speakAck("EatStart")
         elseif kind == "fillWater" then
         elseif kind == "emptyFluid" then
         elseif kind == "shower" then
@@ -4695,45 +4695,45 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         elseif kind == "climbLadder" then
         elseif kind == "roam" then
         elseif kind == "pryDoor" then
-            Bridge.speak("PryStart")
+            Bridge.speakAck("PryStart")
         elseif kind == "smashWindow" then
-            Bridge.speak("SmashWindowStart")
+            Bridge.speakAck("SmashWindowStart")
         elseif kind == "openDoors" then
-            Bridge.speak("DoorsOpenStart")
+            Bridge.speakAck("DoorsOpenStart")
         elseif kind == "closeDoors" then
-            Bridge.speak("DoorsCloseStart")
+            Bridge.speakAck("DoorsCloseStart")
         elseif kind == "closeWindows" then
-            Bridge.speak("WindowsCloseStart")
+            Bridge.speakAck("WindowsCloseStart")
         elseif kind == "openWindows" then
-            Bridge.speak("WindowsOpenStart")
+            Bridge.speakAck("WindowsOpenStart")
         elseif kind == "openCurtains" then
-            Bridge.speak("CurtainsOpenStart")
+            Bridge.speakAck("CurtainsOpenStart")
         elseif kind == "closeCurtains" then
-            Bridge.speak("CurtainsCloseStart")
+            Bridge.speakAck("CurtainsCloseStart")
         elseif kind == "lightsOn" then
-            Bridge.speak("LightsOnStart")
+            Bridge.speakAck("LightsOnStart")
         elseif kind == "lightsOff" then
-            Bridge.speak("LightsOffStart")
+            Bridge.speakAck("LightsOffStart")
         elseif kind == "deposit" then
-            Bridge.speak("JobDepositStart")
+            Bridge.speakAck("JobDepositStart")
         elseif kind == "petAnimals" then
-            Bridge.speak("JobPetStart")
+            Bridge.speakAck("JobPetStart")
         elseif kind == "tendAnimals" then
-            Bridge.speak("JobTendAnimalsStart")
+            Bridge.speakAck("JobTendAnimalsStart")
         elseif kind == "fillTroughs" then
-            Bridge.speak("JobTroughStart")
+            Bridge.speakAck("JobTroughStart")
         elseif kind == "animalCare" then
-            Bridge.speak("JobAnimalCareStart")
+            Bridge.speakAck("JobAnimalCareStart")
         elseif kind == "read" then
             local info = nil
             if targets ~= nil and targets[1] ~= nil and targets[1].item ~= nil then
                 info = BridgeTask.readInfoOf(targets[1].item)
             end
-            Bridge.speak((info ~= nil and info.kind == "lit") and "ReadStart" or "ReadStartSkill")
+            Bridge.speakAck((info ~= nil and info.kind == "lit") and "ReadStart" or "ReadStartSkill")
         elseif startText ~= nil then
-            Bridge.speakText(startText)
+            Bridge.speakAckText(startText)
         else
-            Bridge.speak("JobStart")
+            Bridge.speakAck("JobStart")
         end
     end
     local startExtra = ""

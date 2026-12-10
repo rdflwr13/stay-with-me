@@ -686,7 +686,7 @@ function SelectUI:apply(rect)
     self:close()
     pcall(function()
         if BridgeMenu ~= nil and BridgeMenu.isPresent() and BridgeMenu.inTalkRange() then
-            Bridge.speak(self.mode == "pile" and "CorpsePileSet" or "HomeSet")
+            Bridge.speakAck(self.mode == "pile" and "CorpsePileSet" or "HomeSet")
         end
     end)
 end

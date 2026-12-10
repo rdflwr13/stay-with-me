@@ -2145,7 +2145,7 @@ local function startIdle(id, body, h, now, force)
         end)
         if res == "started" then
             if force == true then
-                pcall(function() Bridge.speakJob(BridgeTask.choreStartKey()) end)
+                pcall(function() Bridge.speakJob(BridgeTask.choreStartKey(), nil, nil, { ack = true }) end)
             end
             S.running = { row = "roam", kind = "roam", idle = true, startedAt = now,
                 manual = force == true,

@@ -18,6 +18,7 @@ S.PLANT_RADIUS = 6
 S.PLANT_STRIDE = 2
 S.MAX_TREES = 8
 S.OBJECT_RADIUS = 8
+S.CONTAINER_RADIUS = 4
 S.MAX_OBJECTS = 8
 
 S.stats = {
@@ -290,7 +291,7 @@ local function waterKind(o, rank)
     return "water"
 end
 
-local function waterNear(body, x, y, z)
+local function waterNear(body, x, y, z, los)
     if BridgeWash == nil or type(BridgeWash.waterList) ~= "function" then return nil end
     local list = nil
     pcall(function() list = BridgeWash.waterList(body, { x = x, y = y }, S.WATER_RADIUS) end)
@@ -304,7 +305,11 @@ local function waterNear(body, x, y, z)
             local d = tonumber(e.d) or 0
             local rank = tonumber(e.rank) or 4
             if d <= maxD2 then
-                if best == nil or rank < bestRank or (rank == bestRank and d < bestD) then
+                local visible = true
+                if los and body ~= nil then
+                    pcall(function() visible = body:CanSee(e.o) == true end)
+                end
+                if visible and (best == nil or rank < bestRank or (rank == bestRank and d < bestD)) then
                     best, bestD, bestRank = e, d, rank
                 end
             elseif BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
@@ -331,7 +336,7 @@ local function waterNear(body, x, y, z)
     }
 end
 
-local function vehiclesNear(x, y, z, red)
+local function vehiclesNear(x, y, z, red, body, los)
     local out = {}
     local cell = nil
     pcall(function() cell = getCell() end)
@@ -360,7 +365,13 @@ local function vehiclesNear(x, y, z, red)
             pcall(function() vx, vy, vz = v:getX(), v:getY(), v:getZ() end)
             if vx ~= nil and vy ~= nil and math.floor(vz or 0) == z then
                 local d2 = (vx - x) ^ 2 + (vy - y) ^ 2
-                if d2 <= r2 then found[#found + 1] = { v = v, d2 = d2 } end
+                if d2 <= r2 then
+                    local visible = true
+                    if los and body ~= nil then
+                        pcall(function() visible = body:CanSee(v) == true end)
+                    end
+                    if visible then found[#found + 1] = { v = v, d2 = d2 } end
+                end
             end
         end
     end
@@ -500,7 +511,7 @@ local function plantsNear(cell, x, y, z, snap)
     return kinds
 end
 
-local function animalsNear(x, y, z)
+local function animalsNear(x, y, z, body, los)
     local out = {}
     if BridgeAnimalScan == nil or type(BridgeAnimalScan.near) ~= "function" then return out end
     local list = nil
@@ -510,10 +521,16 @@ local function animalsNear(x, y, z)
     if list == nil then return out end
     for i = 1, #list do
         local e = list[i]
-        local name = nil
-        pcall(function() name = e.a:getFullName() end)
-        if type(name) ~= "string" or name == "" then name = "an animal" end
-        out[#out + 1] = { name = trim(name, S.MAX_WORD_LEN), d = tonumber(e.d) or 0 }
+        local visible = true
+        if los and body ~= nil and e.a ~= nil then
+            pcall(function() visible = body:CanSee(e.a) == true end)
+        end
+        if visible then
+            local name = nil
+            pcall(function() name = e.a:getFullName() end)
+            if type(name) ~= "string" or name == "" then name = "an animal" end
+            out[#out + 1] = { name = trim(name, S.MAX_WORD_LEN), d = tonumber(e.d) or 0 }
+        end
     end
     return out
 end
@@ -566,14 +583,15 @@ local function blockKey(sq, z)
     return "o" .. math.floor(x) .. ":" .. math.floor(y) .. "@" .. tostring(z)
 end
 
-local function scanOutdoor(body, sq, z, red, room, outside)
+local function scanOutdoor(body, sq, z, red, room, outside, opts)
+    opts = opts or {}
     local x, y = 0, 0
     pcall(function() x, y = sq:getX(), sq:getY() end)
     local cell = nil
     pcall(function() cell = getCell() end)
 
     local scope = (room ~= nil and not outside) and "room" or "outdoor"
-    local radius = scope == "room" and 0 or S.OBJECT_RADIUS
+    local radius = scope == "room" and 0 or (tonumber(opts.radius) or S.OBJECT_RADIUS)
 
     local snap = nil
     if BridgeObjectScan ~= nil and type(BridgeObjectScan.snapshot) == "function" then
@@ -581,26 +599,54 @@ local function scanOutdoor(body, sq, z, red, room, outside)
     end
 
     local objects = nil
-    if BridgeObjectScan ~= nil and type(BridgeObjectScan.objectsNear) == "function" then
-        pcall(function() objects = BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap) end)
+    local containers = nil
+    local floor = nil
+    if not (opts.skipObjects and opts.skipContainers) and BridgeObjectScan ~= nil and type(BridgeObjectScan.scanNear) == "function" then
+        local near = nil
+        pcall(function()
+            near = BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, {
+                max = opts.maxObjects,
+                maxGroups = opts.maxContainers,
+                maxItems = opts.maxContainerItems,
+                los = opts.los,
+                skipObjects = opts.skipObjects,
+                skipContainers = opts.skipContainers,
+            })
+        end)
+        if near ~= nil then
+            if not opts.skipObjects then objects = near.objects end
+            if not opts.skipContainers then containers = near.containers end
+            if not opts.skipContainers then floor = near.floor end
+        end
+    end
+
+    local light = nil
+    if BridgeLight ~= nil and type(BridgeLight.at) == "function" then
+        local e = nil
+        pcall(function() e = BridgeLight.at(body) end)
+        if e ~= nil then light = { lvl = e.lvl, dark = e.dark } end
     end
 
     return {
-        water = waterNear(body, x, y, z),
-        vehicles = vehiclesNear(x, y, z, red),
-        animals = animalsNear(x, y, z),
+        water = waterNear(body, x, y, z, opts.los),
+        vehicles = vehiclesNear(x, y, z, red, body, opts.los),
+        animals = animalsNear(x, y, z, body, opts.los),
         trees = treesNear(cell, x, y, z, snap),
         plants = plantsNear(cell, x, y, z, snap),
         objects = objects,
+        containers = containers,
+        floor = floor,
+        light = light,
         terrain = terrainAt(sq),
         poi = poiAt(sq),
         town = townNear(x, y),
     }
 end
 
-function S.area(body, sq, z, red)
+function S.area(body, sq, z, red, opts)
     if not S.enabled or sq == nil then return nil end
     z = math.floor(tonumber(z) or 0)
+    opts = opts or {}
 
     local out = { words = {}, tv = false, radio = false, outside = false }
     local room = nil
@@ -622,6 +668,12 @@ function S.area(body, sq, z, red)
     end
 
     local key = blockKey(sq, z)
+    if key ~= nil then
+        key = key .. "|" .. (opts.skipObjects and "1" or "0") .. (opts.skipContainers and "1" or "0")
+            .. "|" .. (opts.los and "1" or "0")
+            .. "|" .. tostring(opts.radius or "") .. "|" .. tostring(opts.maxObjects or "")
+            .. "|" .. tostring(opts.maxContainers or "") .. "|" .. tostring(opts.maxContainerItems or "")
+    end
     local now = tickNow()
     if key ~= nil then
         local rec = areaCache[key]
@@ -632,7 +684,7 @@ function S.area(body, sq, z, red)
         end
     end
 
-    local data = scanOutdoor(body, sq, z, red, room, out.outside)
+    local data = scanOutdoor(body, sq, z, red, room, out.outside, opts)
     for k, v in pairs(data) do out[k] = v end
 
     if key ~= nil then

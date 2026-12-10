@@ -2412,15 +2412,18 @@ function BridgeSocial.update(body)
     pcall(function() asleep = red:isAsleep() end)
     if asleep then return end
 
-    local calm = BridgeFight.state == "idle" and BridgeFight.target == nil and not (BridgeWash.busy ~= nil and BridgeWash.busy())
-        and not BridgeHeal.active and not zombiesNear(12)
+    local quiet = false
+    pcall(function() quiet = Bridge.quiet() end)
+    local calm = false
+    if not quiet then
+        calm = BridgeFight.state == "idle" and BridgeFight.target == nil and not (BridgeWash.busy ~= nil and BridgeWash.busy())
+            and not BridgeHeal.active and not zombiesNear(12)
+    end
 
 
     if BridgeSocial.nextRemark == nil then BridgeSocial.nextRemark = Bridge.time + 7200 + ZombRand(7200) end
     local justSpoke = false
     pcall(function() justSpoke = BridgeMoments.recent(3600) end)
-    local quiet = false
-    pcall(function() quiet = Bridge.quiet() end)
     local chatter = not (BridgeTask ~= nil and BridgeTask.idleChatBlocked ~= nil and BridgeTask.idleChatBlocked())
     local showering = BridgeTask ~= nil and BridgeTask.active == true and (BridgeTask.kind == "shower" or BridgeTask.kind == "bath")
     if calm and not justSpoke and chatter and not showering and Bridge.time >= BridgeSocial.nextRemark then

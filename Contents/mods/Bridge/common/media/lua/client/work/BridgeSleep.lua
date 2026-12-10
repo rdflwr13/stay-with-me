@@ -1418,7 +1418,7 @@ local function talkSpeak(text, allowHidden)
     if not allowHidden then
         if Bridge.alive() ~= true or Bridge.hiddenSince ~= nil then return false end
     end
-    local ok = pcall(function() Bridge.say(text) end)
+        local ok = pcall(function() Bridge.speakText(text) end)
     if ok then Bridge.lastSpokeAt = Bridge.time end
     return ok
 end

@@ -100,6 +100,12 @@ function BridgeSound.preview(body, style, name)
 end
 
 
+function BridgeSound.voiceAuto(body, name, gap, style)
+    if Bridge ~= nil and type(Bridge.quiet) == "function" and Bridge.quiet() then return "quiet" end
+    return BridgeSound.voice(body, name, gap, style)
+end
+
+
 
 function BridgeSound.sfx(body, sound)
     if body == nil then return nil end

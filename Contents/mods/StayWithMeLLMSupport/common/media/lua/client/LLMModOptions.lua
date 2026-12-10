@@ -8,15 +8,26 @@ options:addTickBox("enabled", "Enable LLM chat",
     LLMConfig.defaults.enabled,
     "When on, the mod silences her automatic lines, reads your chat and lets the model answer as her. When off, she talks on her own again.")
 
-options:addTickBox("awareness", "Send awareness",
-    LLMConfig.defaults.awareness,
-    "Send her a short snapshot of the world each time she replies: time, place, room contents, both bodies, threats, inventory. Turn off for a plain chatbot.")
-
-local sizeCombo = options:addComboBox("awarenessChars", "Awareness size",
-    "How much of the snapshot to send. Larger is more context and more tokens.")
-for i, label in ipairs(LLMConfig.AWARENESS_LABELS) do
-    sizeCombo:addItem(label, i == 3)
+local modeCombo = options:addComboBox("awarenessMode", "Awareness",
+    "Sends her a snapshot of the world each time she replies: time, place, room, objects, containers, buildings, both bodies, threats, and inventory. The labels show exactly what is scanned.")
+for i, m in ipairs(LLMConfig.AWARENESS_MODES) do
+    modeCombo:addItem(m.label, i == LLMConfig.defaults.awarenessMode)
 end
+
+options:addSlider("awarenessRadius", "Scan radius", 0, 12, 1,
+    LLMConfig.defaults.awarenessRadius, "Object scan radius in tiles. Default 8. Lower is cheaper; 0 uses the mode default.")
+options:addSlider("awarenessMaxObjects", "Max objects", 0, 40, 5,
+    LLMConfig.defaults.awarenessMaxObjects, "Maximum object entries. Default 20. 0 uses the mode default.")
+options:addSlider("awarenessMaxContainers", "Max containers", 0, 10, 1,
+    LLMConfig.defaults.awarenessMaxContainers, "Maximum container groups. Default 6. 0 uses the mode default.")
+options:addSlider("awarenessMaxContainerItems", "Max items per container", 0, 12, 1,
+    LLMConfig.defaults.awarenessMaxContainerItems, "Maximum items listed per container. Default 8. 0 uses the mode default.")
+options:addSlider("awarenessMaxBuildings", "Max buildings", 0, 12, 1,
+    LLMConfig.defaults.awarenessMaxBuildings, "Maximum building groups. Default 8. 0 uses the mode default.")
+
+options:addTickBox("awarenessLineOfSight", "Line of sight",
+    LLMConfig.defaults.awarenessLineOfSight,
+    "Only list objects she can actually see. Default on.")
 
 local linesCombo = options:addComboBox("recentLines", "Recent chat lines",
     "How many recent chat lines to send. More is more context and more tokens.")
@@ -62,9 +73,6 @@ options:addSeparator()
 options:addButton("editPrompt", "Edit system prompt...",
     "Opens a large editor for the system prompt.",
     function() LLMPromptWindow.open() end)
-options:addButton("resetPrompt", "Reset system prompt",
-    "Restores the built-in default prompt. Use this after a mod update, or if the field was emptied or truncated.",
-    function() LLMTest.resetPrompt() end)
 options:addButton("testConnection", "Test connection",
     "Sends one small request to the provider and reports the result in chat and the console.",
     function() LLMTest.connection() end)

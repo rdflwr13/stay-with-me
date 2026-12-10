@@ -150,7 +150,7 @@ function BridgeTask.kinds.exercise.update(body)
                 BridgeTask.exerciseStowed = true
             end
         end
-        if BridgeTask.chore ~= true then Bridge.speak("ExerciseStart") end
+        if BridgeTask.chore ~= true then Bridge.speakAck("ExerciseStart") end
         BridgeTask.exerciseProgress()
         BridgeTask.info = "exercise: start"
         U.log(string.format("exercise start mirror=%s anim=%s stamina=%.2f", tostring(BridgeTask.exerciseMirror), tostring(anim), 1 - exerciseFatigue()))

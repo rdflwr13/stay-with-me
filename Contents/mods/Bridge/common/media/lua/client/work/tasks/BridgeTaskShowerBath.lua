@@ -404,7 +404,7 @@ function BridgeTask.kinds.shower.update(body)
         BridgeTask.showerSeen = false
         showerSetBump(body, BridgeShower.BUMP_START)
         pcall(function() body:playSound("tabas_turntap") end)
-        if BridgeTask.chore ~= true then Bridge.speak("ShowerStart") end
+        if BridgeTask.chore ~= true then Bridge.speakAck("ShowerStart") end
         BridgeTask.showerWashSaid = nil
         BridgeTask.info = "shower: turning on"
         U.log("shower: snapped in, turning on (walkIn=" .. tostring(BridgeTask.showerWalkIn) .. ")")
@@ -1008,7 +1008,7 @@ function BridgeTask.kinds.bath.update(body)
             pcall(BridgeEquip.close)
         end
         bathSetBump(body, "BathIn")
-        if BridgeTask.chore ~= true then Bridge.speak("BathStart") end
+        if BridgeTask.chore ~= true then Bridge.speakAck("BathStart") end
         pcall(function() BridgeSound.sfxAt(body, "tabas_bath_enter", 0.8) end)
         BridgeTask.info = "bath: stepping in"
         U.log("bath: stepping in")

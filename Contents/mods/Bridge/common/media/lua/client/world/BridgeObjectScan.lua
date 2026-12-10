@@ -3,6 +3,7 @@ local S = BridgeObjectScan
 
 S.RADIUS = 8
 S.MAX_OBJECTS = 20
+S.CONTAINER_RADIUS = 4
 S.TTL_MS = 120000
 
 local function dirName(dx, dy)
@@ -26,6 +27,23 @@ local function plural(name)
     else p = p .. "s" end
     if state ~= nil then return p .. " " .. state end
     return p
+end
+
+local function singular(name)
+    local base, state = string.match(name, "^(.-)%s+(%(%a%))$")
+    if base == nil then base, state = name, nil end
+    local s = base
+    if string.sub(s, -3) == "ves" then
+        s = string.sub(s, 1, -4) .. "f"
+    elseif string.sub(s, -3) == "ies" then
+        s = string.sub(s, 1, -4) .. "y"
+    elseif string.sub(s, -2) == "es" then
+        s = string.sub(s, 1, -3)
+    elseif string.sub(s, -1) == "s" then
+        s = string.sub(s, 1, -2)
+    end
+    if state ~= nil then return s .. " " .. state end
+    return s
 end
 
 local function stableKey(obj, isDoor)
@@ -64,6 +82,10 @@ local function stableKey(obj, isDoor)
     return "o|" .. x .. "," .. y .. "," .. z .. ":" .. tostring(idx) .. ":" .. tostring(north) .. ":" .. tostring(sprite) .. ":" .. tostring(name)
 end
 
+local LABEL_FIX = {
+    ["fancy black leather"] = "Sofa",
+}
+
 local function labelFor(obj)
     if obj == nil then return nil end
     local real = nil
@@ -76,6 +98,9 @@ local function labelFor(obj)
     real = string.gsub(real, "^%s+", "")
     real = string.gsub(real, "%s+$", "")
     real = string.gsub(real, "^(%d+)(%u)", "%1 %2")
+    if string.find(string.lower(real), "mirror", 1, true) then return "Mirror" end
+    local fix = LABEL_FIX[string.lower(real)]
+    if fix ~= nil then return fix end
     if real == "" or string.sub(real, 1, 3) == "Iso" then return nil end
     return real
 end
@@ -101,7 +126,7 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
             x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
         end)
         if x1 == nil or y1 == nil or x2 == nil or y2 == nil then return nil end
-        rect = { x1 = x1, y1 = y1, x2 = x2 - 1, y2 = y2 - 1, z = math.floor(tonumber(z) or 0) }
+        rect = { x1 = x1 - 1, y1 = y1 - 1, x2 = x2, y2 = y2, z = math.floor(tonumber(z) or 0) }
         pcall(function() rid = sq:getRoomIDString() end)
     else
         local r = tonumber(radius) or S.RADIUS
@@ -125,6 +150,31 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
                 local rrid = nil
                 pcall(function() rrid = rec.sq:getRoomIDString() end)
                 keep = rrid == rid
+            end
+            if not keep then
+                local lists = { rec.objects, rec.special, rec.world }
+                for li = 1, #lists do
+                    local list = lists[li]
+                    if list ~= nil then
+                        for j = 1, #list do
+                            local o = list[j]
+                            if o ~= nil then
+                                local wall = false
+                                pcall(function() wall = o:isWall() == true end)
+                                local isDoor = false
+                                if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
+                                    pcall(function() isDoor = BridgeDoors.isDoor(o) == true end)
+                                end
+                                local isWin = false
+                                if type(instanceof) == "function" then
+                                    pcall(function() isWin = instanceof(o, "IsoWindow") == true end)
+                                end
+                                if wall or isDoor or isWin then keep = true break end
+                            end
+                        end
+                    end
+                    if keep then break end
+                end
             end
         else
             local room = nil
@@ -154,13 +204,26 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
                 end
             end
         end
-        if keep then out[#out + 1] = rec end
+        if keep then
+            local roomName = nil
+            pcall(function()
+                local r = rec.sq:getRoom()
+                if r ~= nil then roomName = r:getName() end
+                if roomName == nil or roomName == "" then roomName = rec.sq:getRoomIDString() end
+            end)
+            rec.room = roomName
+            out[#out + 1] = rec
+        end
     end
     return out
 end
 
-function BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap)
+function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
     if sq == nil then return nil end
+    opts = opts or {}
+    local maxObjects = tonumber(opts.max) or S.MAX_OBJECTS
+    local maxGroups = tonumber(opts.maxGroups) or 6
+    local maxItems = tonumber(opts.maxItems) or 8
     local x, y = nil, nil
     pcall(function() x, y = sq:getX(), sq:getY() end)
     if x == nil or y == nil then return nil end
@@ -168,27 +231,153 @@ function BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap)
     if snap == nil then return nil end
 
     local best, order, seen = {}, {}, {}
-    local function addEntry(name, ox, oy, key, container)
-        if name == nil or key == nil or seen[key] then return end
-        seen[key] = true
+    local cbest, corder = {}, {}
+
+    local function addObject(name, key, ox, oy, room, container, wallBody, wallDecor, water, fullType)
+        if name == nil or key == nil then return end
+        local skey = key .. "|" .. tostring(room or "")
+        if seen[skey] then return end
+        seen[skey] = true
         local dx, dy = ox - x, oy - y
         local d = math.sqrt(dx * dx + dy * dy)
         local dir = dirName(dx, dy)
-        local gkey = name .. "|" .. dir
+        local gkey = name .. "|" .. dir .. "|" .. tostring(room or "")
         local rec = best[gkey]
         if rec == nil then
-            rec = { name = name, d = d, dir = dir, count = 1, container = container == true }
+            rec = { name = name, d = d, dir = dir, count = 1, container = container == true, room = room, wallBody = wallBody == true, wallDecor = wallDecor == true, water = water == true, fullType = fullType }
             best[gkey] = rec
             order[#order + 1] = rec
         else
             rec.count = rec.count + 1
             if d < rec.d then rec.d = d end
             if container then rec.container = true end
+            if wallBody then rec.wallBody = true end
+            if wallDecor then rec.wallDecor = true end
+            if water then rec.water = true end
+            if rec.fullType == nil then rec.fullType = fullType end
         end
     end
 
-    local function add(obj, ox, oy)
+    local function addContainer(name, ox, oy, room, obj, n)
+        local dx, dy = ox - x, oy - y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > S.CONTAINER_RADIUS then return end
+        local dir = dirName(dx, dy)
+        local gkey = name .. "|" .. dir .. "|" .. tostring(room or "")
+        local g = cbest[gkey]
+        if g == nil then
+            g = { name = name, dir = dir, d = d, count = 0, items = {}, itemMap = {}, room = room }
+            cbest[gkey] = g
+            corder[#corder + 1] = g
+        end
+        g.count = g.count + 1
+        if d < g.d then g.d = d end
+        for k = 0, n - 1 do
+            local c = nil
+            pcall(function() c = obj:getContainerByIndex(k) end)
+            if c ~= nil then
+                local items = nil
+                pcall(function() items = c:getItems() end)
+                if items ~= nil then
+                    local m = 0
+                    pcall(function() m = items:size() end)
+                    for i = 0, m - 1 do
+                        local it = nil
+                        pcall(function() it = items:get(i) end)
+                        if it ~= nil then
+                            local iname = nil
+                            pcall(function() iname = it:getName() end)
+                            if type(iname) == "string" and iname ~= "" then
+                                local rotten = false
+                                pcall(function() rotten = it:IsRotten() == true end)
+                                local cnt = 1
+                                pcall(function() cnt = tonumber(it:getCount()) or 1 end)
+                                local ikey = iname .. (rotten and "|R" or "|F")
+                                local rec = g.itemMap[ikey]
+                                if rec == nil then
+                                    rec = { name = iname, rotten = rotten, count = 0 }
+                                    g.itemMap[ikey] = rec
+                                    g.items[#g.items + 1] = rec
+                                end
+                                rec.count = rec.count + cnt
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local fbest, forder = {}, {}
+    local function addFloorItem(name, ox, oy, room, surface)
+        if name == nil then return end
+        local dx, dy = ox - x, oy - y
+        local d = math.sqrt(dx * dx + dy * dy)
+        local dir = dirName(dx, dy)
+        local gkey = name .. "|" .. tostring(room or "") .. "|" .. (surface and "s" or "f")
+        local rec = fbest[gkey]
+        if rec == nil then
+            rec = { name = name, d = d, dir = dir, count = 1, room = room, surface = surface == true }
+            fbest[gkey] = rec
+            forder[#forder + 1] = rec
+        else
+            rec.count = rec.count + 1
+            if d < rec.d then rec.d = d end
+        end
+    end
+
+    local function visit(obj, ox, oy, rec)
         if obj == nil then return end
+        local floor = false
+        pcall(function() floor = obj:isFloor() == true end)
+        if floor then return end
+        local isWorldItem = false
+        if type(instanceof) == "function" then
+            pcall(function() isWorldItem = instanceof(obj, "IsoWorldInventoryObject") == true end)
+        end
+        if isWorldItem then
+            local item = nil
+            pcall(function() item = obj:getItem() end)
+            local itemName = nil
+            local fullType = nil
+            if item ~= nil then
+                pcall(function() itemName = item:getDisplayName() end)
+                if type(itemName) ~= "string" or itemName == "" then
+                    pcall(function() itemName = item:getName() end)
+                end
+                pcall(function() fullType = item:getFullType() end)
+            end
+            if type(itemName) == "string" and itemName ~= "" then
+                if opts.los and body ~= nil then
+                    local see = false
+                    pcall(function() see = body:CanSee(obj) == true end)
+                    if not see then return end
+                end
+                local ft = string.lower(tostring(fullType or ""))
+                local isFurniture = string.find(ft, "sofa", 1, true) or string.find(ft, "chair", 1, true)
+                    or string.find(ft, "table", 1, true) or string.find(ft, "bed", 1, true)
+                    or string.find(ft, "shelf", 1, true) or string.find(ft, "cabinet", 1, true)
+                    or string.find(ft, "dresser", 1, true) or string.find(ft, "stool", 1, true)
+                    or string.find(ft, "bench", 1, true) or string.find(ft, "wardrobe", 1, true)
+                    or string.find(ft, "drawer", 1, true)
+                local isAppliance = string.find(ft, "fridge", 1, true) or string.find(ft, "stove", 1, true)
+                    or string.find(ft, "oven", 1, true) or string.find(ft, "microwave", 1, true)
+                    or string.find(ft, "washer", 1, true) or string.find(ft, "dryer", 1, true)
+                local isDecor = string.find(ft, "mirror", 1, true) or string.find(ft, "painting", 1, true)
+                    or string.find(ft, "poster", 1, true) or string.find(ft, "clock", 1, true)
+                local isPlant = string.find(ft, "plant", 1, true) or string.find(ft, "pansies", 1, true)
+                    or string.find(ft, "flower", 1, true)
+                local offZ = 0
+                pcall(function() offZ = tonumber(obj:getOffZ()) or 0 end)
+                local surface = offZ > 0.1
+                if isFurniture or isAppliance or isDecor or isPlant then
+                    addObject(itemName, "w|" .. tostring(fullType or "") .. "|" .. itemName, ox, oy, rec.room, false, false, false, false, fullType)
+                else
+                    addFloorItem(itemName, ox, oy, rec.room, surface)
+                end
+            end
+            return
+        end
         local isDoor = false
         if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
             pcall(function() isDoor = BridgeDoors.isDoor(obj) == true end)
@@ -203,54 +392,63 @@ function BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap)
         if name == nil then return end
         local state = nil
         if isDoor then
-            local barricaded, locked, open = false, false, false
+            local destroyed, barricaded, locked, open, obstructed, hoppable = false, false, false, false, false, false
+            pcall(function() destroyed = obj:isDestroyed() == true end)
             pcall(function() barricaded = obj:isBarricaded() == true end)
-            pcall(function() locked = obj:isLocked() == true end)
+            pcall(function()
+                if BridgeDoors ~= nil and type(BridgeDoors.isLockedAny) == "function" then
+                    locked = BridgeDoors.isLockedAny(obj) == true
+                else
+                    locked = obj:isLocked() == true
+                end
+            end)
             pcall(function() open = obj:IsOpen() == true end)
-            if barricaded then state = "(B)"
+            pcall(function() obstructed = obj:isObstructed() == true end)
+            pcall(function() hoppable = obj:isHoppable() == true end)
+            if destroyed then state = "(D)"
+            elseif barricaded then state = "(B)"
             elseif locked then state = "(L)"
             elseif open then state = "(O)"
+            elseif obstructed then state = "(X)"
+            elseif hoppable then state = "(H)"
             else state = "(U)" end
         elseif isWin then
-            local barricaded, open = false, false
+            local smashed, barricaded, open, locked, canOpen = false, false, false, false, true
+            pcall(function() smashed = obj:isSmashed() == true end)
             pcall(function() barricaded = obj:isBarricaded() == true end)
             pcall(function() open = obj:IsOpen() == true end)
-            if barricaded then state = "(B)"
+            pcall(function() locked = obj:isLocked() == true end)
+            pcall(function() canOpen = obj:canOpen() == true end)
+            if smashed then state = "(S)"
+            elseif barricaded then state = "(B)"
             elseif open then state = "(O)"
+            elseif locked then state = "(L)"
+            elseif not canOpen then state = "(F)"
             else state = "(C)" end
         end
         if state ~= nil then name = name .. " " .. state end
-        local container = false
+        local containerCount = 0
         if obj.getContainerCount ~= nil then
-            pcall(function() container = (tonumber(obj:getContainerCount()) or 0) > 0 end)
+            pcall(function() containerCount = tonumber(obj:getContainerCount()) or 0 end)
         end
-        addEntry(name, ox, oy, key, container)
-    end
-
-    local plants = BridgePlants ~= nil and type(BridgePlants.objectHasFlag) == "function" and IsoFlagType ~= nil
-
-    for i = 1, #snap do
-        local rec = snap[i]
-        if rec.tree ~= nil then add(rec.tree, rec.x, rec.y) end
-        local lists = { rec.objects, rec.special, rec.world }
-        for li = 1, #lists do
-            local list = lists[li]
-            if list ~= nil then
-                for j = 1, #list do
-                    local o = list[j]
-                    if o ~= nil then
-                        local bush, grass = false, false
-                        if plants then
-                            pcall(function() bush = BridgePlants.objectHasFlag(o, IsoFlagType.canBeCut) == true end)
-                            pcall(function() grass = BridgePlants.objectHasFlag(o, IsoFlagType.canBeRemoved) == true end)
-                        end
-                        if bush or not grass then add(o, rec.x, rec.y) end
-                    end
-                end
-            end
+        local wallBody = false
+        pcall(function() wallBody = obj:isWall() == true end)
+        local wallDecor = false
+        pcall(function() wallDecor = obj:hasProperty("WallOverlay") == true end)
+        local water = false
+        pcall(function() water = obj:hasWater() == true end)
+        if opts.los and body ~= nil then
+            local see = false
+            pcall(function() see = body:CanSee(obj) == true end)
+            if not see then return end
         end
-        if rec.winNorth ~= nil then add(rec.winNorth, rec.x, rec.y) end
-        if rec.winSouth ~= nil then add(rec.winSouth, rec.x, rec.y) end
+        local room = rec.room
+        if not opts.skipObjects then
+            addObject(name, key, ox, oy, room, containerCount > 0, wallBody, wallDecor, water)
+        end
+        if containerCount > 0 and not opts.skipContainers then
+            addContainer(name, ox, oy, room, obj, containerCount)
+        end
     end
 
     local byKey = {}
@@ -259,6 +457,8 @@ function BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap)
         local rz = rec.z or z
         byKey[rec.x .. "," .. rec.y .. "," .. rz] = rec
     end
+
+    local plants = BridgePlants ~= nil and type(BridgePlants.objectHasFlag) == "function" and IsoFlagType ~= nil
 
     local function hasHedge(rec)
         if rec == nil or not plants then return false end
@@ -326,27 +526,110 @@ function BridgeObjectScan.objectsNear(body, sq, z, radius, scope, snap)
         if hasHedge(a) or hasHedge(b) then return end
         local ox = (a.x + b.x) / 2
         local oy = (a.y + b.y) / 2
-        addEntry("Fence", ox, oy, edgeKey(a, b), false)
+        if not opts.skipObjects then
+            addObject("Fence", edgeKey(a, b), ox, oy, owner.room, false, false, false, false)
+        end
     end
 
     for i = 1, #snap do
         local rec = snap[i]
+        if rec.tree ~= nil then visit(rec.tree, rec.x, rec.y, rec) end
+        local lists = { rec.objects, rec.special, rec.world }
+        for li = 1, #lists do
+            local list = lists[li]
+            if list ~= nil then
+                for j = 1, #list do
+                    local o = list[j]
+                    if o ~= nil then
+                        local bush, grass = false, false
+                        if plants then
+                            pcall(function() bush = BridgePlants.objectHasFlag(o, IsoFlagType.canBeCut) == true end)
+                            pcall(function() grass = BridgePlants.objectHasFlag(o, IsoFlagType.canBeRemoved) == true end)
+                        end
+                        if bush or not grass then visit(o, rec.x, rec.y, rec) end
+                    end
+                end
+            end
+        end
+        if rec.winNorth ~= nil then visit(rec.winNorth, rec.x, rec.y, rec) end
+        if rec.winSouth ~= nil then visit(rec.winSouth, rec.x, rec.y, rec) end
         local rz = rec.z or z
-        local n = byKey[rec.x .. "," .. (rec.y - 1) .. "," .. rz]
-        local e = byKey[(rec.x + 1) .. "," .. rec.y .. "," .. rz]
-        checkEdge(rec, n)
-        checkEdge(rec, e)
+        checkEdge(rec, byKey[rec.x .. "," .. (rec.y - 1) .. "," .. rz])
+        checkEdge(rec, byKey[(rec.x + 1) .. "," .. rec.y .. "," .. rz])
+    end
+
+    local hereGroups = {}
+    local kept = {}
+    for i = 1, #order do
+        local rec = order[i]
+        if rec.dir == "here" then
+            hereGroups[#hereGroups + 1] = rec
+        else
+            kept[#kept + 1] = rec
+        end
+    end
+    if #hereGroups > 0 then
+        for h = 1, #hereGroups do
+            local hg = hereGroups[h]
+            local bestRec = nil
+            for i = 1, #kept do
+                local rec = kept[i]
+                if rec.name == hg.name and (bestRec == nil or rec.d < bestRec.d) then
+                    bestRec = rec
+                end
+            end
+            if bestRec ~= nil then
+                bestRec.count = bestRec.count + hg.count
+                if hg.container then bestRec.container = true end
+            else
+                kept[#kept + 1] = hg
+            end
+        end
+        order = kept
     end
 
     table.sort(order, function(a, b) return a.d < b.d end)
-    local out = {}
-    for i = 1, math.min(S.MAX_OBJECTS, #order) do
-        local rec = order[i]
-        local name = rec.name
-        if rec.count > 1 then name = tostring(rec.count) .. " " .. plural(rec.name) end
-        if rec.container then name = name .. " (c)" end
-        out[#out + 1] = { name = name, d = rec.d, dir = rec.dir }
+    local objects = nil
+    if maxObjects > 0 then
+        objects = {}
+        for i = 1, math.min(maxObjects, #order) do
+            local rec = order[i]
+            local name = rec.name
+            if rec.count > 1 then name = tostring(rec.count) .. " " .. plural(rec.name) end
+            if rec.container then name = name .. " (c)" end
+            objects[#objects + 1] = { name = name, d = rec.d, dir = rec.dir, room = rec.room, wallBody = rec.wallBody, wallDecor = rec.wallDecor, water = rec.water, fullType = rec.fullType }
+        end
+        if #objects == 0 then objects = nil end
     end
-    if #out == 0 then return nil end
-    return out
+
+    table.sort(corder, function(a, b) return a.d < b.d end)
+    local containers = nil
+    for i = 1, math.min(maxGroups, #corder) do
+        local g = corder[i]
+        table.sort(g.items, function(a, b)
+            if a.name == b.name then return a.rotten and not b.rotten end
+            return a.name < b.name
+        end)
+        local items = {}
+        for j = 1, math.min(maxItems, #g.items) do
+            local it = g.items[j]
+            items[#items + 1] = { name = it.name, rotten = it.rotten, count = it.count }
+        end
+        if #items > 0 then
+            local name = g.name
+            if g.count == 1 then name = singular(g.name) end
+            if containers == nil then containers = {} end
+            containers[#containers + 1] = { name = name, dir = g.dir, d = g.d, count = g.count, items = items, room = g.room }
+        end
+    end
+
+    table.sort(forder, function(a, b) return a.d < b.d end)
+    local floor = nil
+    for i = 1, #forder do
+        local rec = forder[i]
+        if floor == nil then floor = {} end
+        floor[#floor + 1] = { name = rec.name, d = rec.d, dir = rec.dir, count = rec.count, room = rec.room, surface = rec.surface }
+    end
+
+    return { objects = objects, containers = containers, floor = floor }
 end

@@ -1152,7 +1152,7 @@ function BridgeTask.sitSleepStart(body)
     Bridge.pose = { anim = BridgeTask.SIT_SLEEP_ANIM, seat = true }
     pcall(function() body:setBumpType(BridgeTask.SIT_SLEEP_ANIM) end)
     pcall(function() BridgeMove.sendSit("chairsleep") end)
-    Bridge.speak("Sleep")
+    Bridge.speakAck("Sleep")
     return true
 end
 
@@ -1164,7 +1164,7 @@ function BridgeTask.sitSleepStop(body)
         Bridge.pose = { anim = "SitChair", seat = true }
         pcall(function() body:setBumpType("SitChair") end)
         pcall(function() BridgeMove.sendSit("chair") end)
-        Bridge.speak("Wake")
+        Bridge.speakAck("Wake")
     end
     return changed
 end
@@ -1397,7 +1397,7 @@ function BridgeTask.kinds.sit.update(body)
                 BridgeTask.since = Bridge.time
                 BridgeTask.sitAnimSeen = false
                 sitApplyGround(body, plan)
-                Bridge.speak("Sit")
+                Bridge.speakAck("Sit")
                 return true
             end
             BridgeTask.phase = "down"
@@ -1412,7 +1412,7 @@ function BridgeTask.kinds.sit.update(body)
                 BridgeTask.sitSeatNoted = nil
                 return BridgeTask.dropTarget("sit-stand-blocked", #BridgeTask.queue > 0)
             end
-            Bridge.speak("Sit")
+            Bridge.speakAck("Sit")
             if BridgeTask.current ~= nil and BridgeTask.current.together and BridgeTask.current.playerAfter then
                 BridgeTask.current.playerAfter = false
                 local freeObj = BridgeTask.seatFreeObject(body, plan)
@@ -1564,7 +1564,7 @@ function BridgeTask.kinds.sit.update(body)
             pcall(function() body:setBumpType("SitChairUp") end)
             Bridge.pose = { anim = "SitChairUp", seat = true }
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("StandUp")
+            Bridge.speakAck("StandUp")
             return true
         end
         BridgeTask.info = BridgeTask.sitRead and "sitting (reading)" or "sitting"
@@ -1584,7 +1584,7 @@ function BridgeTask.kinds.sit.update(body)
             pcall(function() body:setBumpType("") end)
             Bridge.pose = nil
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("StandUp")
+            Bridge.speakAck("StandUp")
             return true
         end
         BridgeTask.info = "sitting on the ground"
@@ -2330,7 +2330,7 @@ function BridgeTask.layToggleSleep()
     if not (BridgeTask.active and BridgeTask.kind == "lay") then return false end
     BridgeTask.laySleep = not BridgeTask.laySleep
     BridgeTask.layAnim = layAnimFor(BridgeTask.layPlan, BridgeTask.laySleep)
-    if BridgeTask.laySleep then Bridge.speak("Sleep") else Bridge.speak("Wake") end
+    if BridgeTask.laySleep then Bridge.speakAck("Sleep") else Bridge.speakAck("Wake") end
     return true
 end
 
@@ -2650,7 +2650,7 @@ function BridgeTask.kinds.lay.update(body)
             BridgeTask.since = Bridge.time
             BridgeTask.layAnimSeen = false
             bedApplyDown(body, plan)
-            Bridge.speak("Lay")
+            Bridge.speakAck("Lay")
             if BridgeTask.current ~= nil and BridgeTask.current.together and BridgeTask.current.playerAfter then
                 BridgeTask.current.playerAfter = false
                 local playerObj = BridgeData.owner()
@@ -2726,7 +2726,7 @@ function BridgeTask.kinds.lay.update(body)
             bedUnjoin(body, plan)
             pcall(function() body:setBumpType("") end)
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("GetUp")
+            Bridge.speakAck("GetUp")
             return true
         end
         BridgeTask.info = "lying"

@@ -5429,7 +5429,7 @@ function BridgeMove.crossStep(body)
             end)
 
             pcall(function() BridgeSound.fence(body, "ClimbOverFenceHighStart", true) end)
-            pcall(function() BridgeSound.voice(body, "JumpHigh", 30) end)
+            pcall(function() BridgeSound.voiceAuto(body, "JumpHigh", 30) end)
             c.phase = "grab"
             log("cross tall fence")
         end

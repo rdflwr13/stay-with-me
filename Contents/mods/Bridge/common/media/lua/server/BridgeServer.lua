@@ -16,6 +16,7 @@ BridgeServer.panicWatch = {}
 BridgeServer.verbose = false
 BridgeServer.touched = {}
 BridgeServer.lost = {}
+BridgeServer.lostLogged = {}
 BridgeServer.issued = nil
 BridgeServer.tick = 0
 
@@ -360,7 +361,7 @@ end
 
 
 local function currentBody(who, rec)
-    if rec.bodyId == nil then BridgeServer.bodies[who] = nil return nil end
+    if rec.bodyId == nil then BridgeServer.bodies[who] = nil BridgeServer.lostLogged[who] = nil return nil end
     local b = BridgeServer.bodies[who]
     local ok = false
     if b ~= nil then
@@ -369,7 +370,10 @@ local function currentBody(who, rec)
         pcall(function() ok = b:getPersistentOutfitID() == rec.bodyId and not b:isDead() and b:isExistInTheWorld() end)
     end
     if not ok then
-        tripwire("currentBody_lost", b, "pid=" .. tostring(rec.bodyId), "BridgeServer.currentBody")
+        if BridgeServer.lostLogged[who] ~= rec.bodyId then
+            BridgeServer.lostLogged[who] = rec.bodyId
+            tripwire("currentBody_lost", b, "pid=" .. tostring(rec.bodyId), "BridgeServer.currentBody")
+        end
         if b ~= nil then
             local alive, inWorld, ours, pidNow = false, false, false, nil
             pcall(function()
@@ -418,6 +422,8 @@ local function currentBody(who, rec)
             applyCarry(b, rec)
             log("body of " .. tostring(who) .. " found again, companion flags restored")
         end
+    else
+        BridgeServer.lostLogged[who] = nil
     end
     return b
 end

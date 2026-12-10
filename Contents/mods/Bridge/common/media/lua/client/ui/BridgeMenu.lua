@@ -390,17 +390,17 @@ end
 
 function BridgeMenu.onFollow()
     Bridge.setMode("follow")
-    Bridge.speak("Follow")
+        Bridge.speakAck("Follow")
 end
 
 function BridgeMenu.onWait()
     Bridge.setMode("wait")
-    Bridge.speak("Wait")
+        Bridge.speakAck("Wait")
 end
 
 function BridgeMenu.onRest()
     Bridge.setMode("rest")
-    Bridge.speak("Rest")
+        Bridge.speakAck("Rest")
 end
 
 function BridgeMenu.onHome()
@@ -424,7 +424,7 @@ function BridgeMenu.onHome()
     if res == "no home" then
         Bridge.speakText(tr("HomeNone"))
     else
-        Bridge.speak("HomeMode")
+        Bridge.speakAck("HomeMode")
     end
 end
 
@@ -459,20 +459,20 @@ end
 
 function BridgeMenu.onKeepSide(side)
     Bridge.setKeep(side)
-    if present() then Bridge.speak("Keep_" .. tostring(side)) end
+        if present() then Bridge.speakAck("Keep_" .. tostring(side)) end
 end
 
 
 function BridgeMenu.onKeepDistance(which)
     local far = which == "far"
     Bridge.setFar(far)
-    if present() then Bridge.speak(far and "KeepFarther" or "KeepCloser") end
+        if present() then Bridge.speakAck(far and "KeepFarther" or "KeepCloser") end
 end
 
 
 function BridgeMenu.onCombat(mode)
     Bridge.setCombat(mode)
-    if present() then Bridge.speak("Combat_" .. tostring(mode)) end
+        if present() then Bridge.speakAck("Combat_" .. tostring(mode)) end
 end
 
 
@@ -518,7 +518,7 @@ function BridgeMenu.onRenameDone(target, button, playerNum)
     local text = nil
     pcall(function() text = button.parent.entry:getText() end)
     Bridge.setName(text)
-    if present() then Bridge.speak("Renamed", name()) end
+        if present() then Bridge.speakAck("Renamed", name()) end
 end
 
 function BridgeMenu.onRename(playerNum)
@@ -1008,7 +1008,7 @@ local function onHomeSetCorpsePile(playerNum)
     if sq == nil then return end
     local res = Bridge.saveCorpseSpot({ x = sq:getX(), y = sq:getY(), z = sq:getZ() })
     if res == "corpse spot set" then
-        pcall(function() Bridge.speak("CorpsePileSet") end)
+        pcall(function() Bridge.speakAck("CorpsePileSet") end)
     end
 end
 
@@ -3437,7 +3437,7 @@ local function bedDesignation(context, bed)
     end
     if not isHerBed then
         addCompanion(context, bed, tr("SetBed", name()), nil, function()
-            if Bridge.setBed(bed) == true then Bridge.speak("BedSet") end
+            if Bridge.setBed(bed) == true then Bridge.speakAck("BedSet") end
         end)
     else
         local her = addCompanion(context, bed, tr("HerBed", name()), nil, function() end)
@@ -3447,7 +3447,7 @@ local function bedDesignation(context, bed)
         end
         addCompanion(context, bed, tr("ClearBed", name()), nil, function()
             Bridge.clearBed()
-            Bridge.speak("BedCleared")
+            Bridge.speakAck("BedCleared")
         end)
     end
 end
