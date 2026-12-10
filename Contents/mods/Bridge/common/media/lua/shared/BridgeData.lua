@@ -2198,7 +2198,8 @@ BridgeData.REL_KEYS = { f = { -100, 100 }, r = { 0, 100 }, days = { 0, 100000 },
     seen = { 0, 100000000 }, askAt = { 0, 100000000 }, healAt = { 0, 100000000 },
     valuedAt = { 0, 100000000 },
     dressF = { 0, 100 }, dressR = { 0, 100 },
-    giftF = { 0, 100 }, giftR = { 0, 100 } }
+    giftF = { 0, 100 }, giftR = { 0, 100 },
+    llmNegF = { 0, 50 } }
 
 
 function BridgeData.relOf(rec)

@@ -86,23 +86,249 @@ local LABEL_FIX = {
     ["fancy black leather"] = "Sofa",
 }
 
-local function labelFor(obj)
+local function propsOf(obj)
+    if obj == nil or type(obj.getSprite) ~= "function" then return nil end
+    local s = nil
+    pcall(function() s = obj:getSprite() end)
+    if s == nil or type(s.getProperties) ~= "function" then return nil end
+    local props = nil
+    pcall(function() props = s:getProperties() end)
+    return props
+end
+
+local function hasFlag(props, flag)
+    if props == nil or flag == nil or type(props.has) ~= "function" then return false end
+    local ok, v = pcall(function() return props:has(flag) == true end)
+    return ok and v == true
+end
+
+local function isClass(obj, class)
+    if type(instanceof) ~= "function" then return false end
+    local ok, v = pcall(function() return instanceof(obj, class) == true end)
+    return ok and v == true
+end
+
+local function isLightObject(obj)
+    if obj == nil then return false end
+    if isClass(obj, "IsoLightSwitch") then return true end
+    local light = false
+    if type(obj.getLightSource) == "function" then
+        pcall(function() light = obj:getLightSource() ~= nil end)
+    end
+    if light then return true end
+    local props = propsOf(obj)
+    return hasFlag(props, "lightswitch")
+        or hasFlag(props, IsoFlagType and IsoFlagType.HasLightOnSprite)
+        or hasFlag(props, IsoFlagType and IsoFlagType.unlit)
+end
+
+local function nameOf(obj)
     if obj == nil then return nil end
+    local name = nil
+    if type(obj.getObjectName) == "function" then
+        pcall(function() name = obj:getObjectName() end)
+    end
+    if type(name) ~= "string" or name == "" or name == "IsoObject" then
+        if type(obj.getTileName) == "function" then
+            pcall(function() name = obj:getTileName() end)
+        end
+    end
+    if type(name) ~= "string" or name == "" or name == "IsoObject" then
+        if type(obj.getSprite) == "function" then
+            local s = nil
+            pcall(function() s = obj:getSprite() end)
+            if s ~= nil and type(s.getName) == "function" then
+                pcall(function() name = s:getName() end)
+            end
+        end
+    end
+    return name
+end
+
+local function classify(obj, name, isDoor, isWin, containerCount, wallBody, wallDecor, water)
+    local props = propsOf(obj)
+    local tree = isClass(obj, "IsoTree")
+    local generator = isClass(obj, "IsoGenerator")
+    local fuelPump = false
+    local piped = false
+    if type(obj.hasProperty) == "function" then
+        pcall(function() fuelPump = obj:hasProperty("fuelAmount") == true end)
+    end
+    if type(obj.getPipedFuelAmount) == "function" then
+        pcall(function() piped = (tonumber(obj:getPipedFuelAmount()) or 0) > 0 end)
+    end
+    if not fuelPump then fuelPump = piped end
+    local light = false
+    if type(obj.getLightSource) == "function" then
+        pcall(function() light = obj:getLightSource() ~= nil end)
+    end
+    local lightSwitch = isClass(obj, "IsoLightSwitch")
+    local moveable = hasFlag(props, "IsMoveAble") or hasFlag(props, IsoFlagType and IsoFlagType.pushable)
+    local tableFlag = hasFlag(props, "IsTable") or hasFlag(props, "IsTableTop")
+    local bed = hasFlag(props, IsoFlagType and IsoFlagType.bed)
+    local tableDir = hasFlag(props, IsoFlagType and IsoFlagType.tableN)
+        or hasFlag(props, IsoFlagType and IsoFlagType.tableS)
+        or hasFlag(props, IsoFlagType and IsoFlagType.tableE)
+        or hasFlag(props, IsoFlagType and IsoFlagType.tableW)
+    local shelfDir = hasFlag(props, IsoFlagType and IsoFlagType.shelfN)
+        or hasFlag(props, IsoFlagType and IsoFlagType.shelfS)
+        or hasFlag(props, IsoFlagType and IsoFlagType.shelfE)
+        or hasFlag(props, IsoFlagType and IsoFlagType.shelfW)
+    local waterFlag = water == true
+        or hasFlag(props, IsoFlagType and IsoFlagType.water)
+        or hasFlag(props, IsoFlagType and IsoFlagType.waterPiped)
+        or hasFlag(props, "IsWaterCollector")
+    local lightFlag = lightSwitch
+        or hasFlag(props, "lightswitch")
+        or light
+        or hasFlag(props, IsoFlagType and IsoFlagType.HasLightOnSprite)
+        or hasFlag(props, IsoFlagType and IsoFlagType.unlit)
+    local plant = hasFlag(props, IsoFlagType and IsoFlagType.canBeCut)
+        or hasFlag(props, IsoFlagType and IsoFlagType.vegitation)
+    local n = string.lower(tostring(name or ""))
+    local appliance = string.find(n, "fridge", 1, true) ~= nil
+        or string.find(n, "refrigerator", 1, true) ~= nil
+        or string.find(n, "stove", 1, true) ~= nil
+        or string.find(n, "oven", 1, true) ~= nil
+        or string.find(n, "microwave", 1, true) ~= nil
+        or string.find(n, "washer", 1, true) ~= nil
+        or string.find(n, "dryer", 1, true) ~= nil
+        or string.find(n, "dishwasher", 1, true) ~= nil
+        or string.find(n, "freezer", 1, true) ~= nil
+        or string.find(n, "conditioner", 1, true) ~= nil
+    if tree then return "Trees" end
+    if isDoor then return "Doors" end
+    if isWin then return "Windows" end
+    if wallBody then return "Walls" end
+    if wallDecor then return "WallDecor" end
+    if fuelPump and (containerCount == 0 or piped) then return "Fuel" end
+    if generator then return "Power" end
+    if waterFlag then return "Water" end
+    if appliance then return "Appliances" end
+    if tableFlag or bed or tableDir or shelfDir then return "Furniture" end
+    if lightFlag then return "Lights" end
+    if plant then return "Plants" end
+    if containerCount > 0 then return "Containers" end
+    if moveable then return "Loose objects" end
+    return nil
+end
+
+local function stateFor(obj, category, containerCount)
+    if category == "Power" then
+        local on, fuel, maxFuel = false, 0, 0
+        if type(obj.isActivated) == "function" then
+            pcall(function() on = obj:isActivated() == true end)
+        end
+        if type(obj.getFuel) == "function" then
+            pcall(function() fuel = tonumber(obj:getFuel()) or 0 end)
+        end
+        if type(obj.getMaxFuel) == "function" then
+            pcall(function() maxFuel = tonumber(obj:getMaxFuel()) or 0 end)
+        end
+        if maxFuel > 0 then return (on and "on" or "off") .. ", fuel " .. fuel .. "/" .. maxFuel end
+        return on and "on" or "off"
+    end
+    if category == "Fuel" then
+        local amt = 0
+        if type(obj.getPipedFuelAmount) == "function" then
+            pcall(function() amt = tonumber(obj:getPipedFuelAmount()) or 0 end)
+        end
+        if amt > 0 then return "fuel " .. amt end
+    end
+    if category == "Lights" then
+        local on = false
+        if type(obj.isActivated) == "function" then
+            pcall(function() on = obj:isActivated() == true end)
+        end
+        return on and "on" or "off"
+    end
+    if category == "Containers" and (containerCount or 0) > 0 then
+        local parts = {}
+        if type(obj.getContainerByIndex) == "function" then
+            for k = 0, containerCount - 1 do
+                local c = nil
+                pcall(function() c = obj:getContainerByIndex(k) end)
+                if c ~= nil and type(c.getFluidContainer) == "function" then
+                    local fc = nil
+                    pcall(function() fc = c:getFluidContainer() end)
+                    if fc ~= nil then
+                        local amount, capacity, fluid = 0, 0, nil
+                        if type(fc.getAmount) == "function" then
+                            pcall(function() amount = tonumber(fc:getAmount()) or 0 end)
+                        end
+                        if type(fc.getCapacity) == "function" then
+                            pcall(function() capacity = tonumber(fc:getCapacity()) or 0 end)
+                        end
+                        if type(fc.getFluidType) == "function" then
+                            pcall(function() fluid = fc:getFluidType() end)
+                        end
+                        if capacity > 0 then
+                            parts[#parts + 1] = tostring(fluid or "fluid") .. " " .. amount .. "/" .. capacity
+                        end
+                    end
+                end
+            end
+        end
+        if #parts > 0 then return table.concat(parts, ", ") end
+    end
+    return nil
+end
+
+local function labelFor(obj, outside)
+    if obj == nil then return nil end
+    local fuelPump = false
+    local piped = false
+    if type(obj.hasProperty) == "function" then
+        pcall(function() fuelPump = obj:hasProperty("fuelAmount") == true end)
+    end
+    if type(obj.getPipedFuelAmount) == "function" then
+        pcall(function() piped = (tonumber(obj:getPipedFuelAmount()) or 0) > 0 end)
+    end
+    if not fuelPump then fuelPump = piped end
+    local containerCount = 0
+    if type(obj.getContainerCount) == "function" then
+        pcall(function() containerCount = tonumber(obj:getContainerCount()) or 0 end)
+    end
+    if fuelPump and (containerCount == 0 or piped) then return "Gas Pump" end
+    local isGenerator = false
+    if type(instanceof) == "function" then
+        pcall(function() isGenerator = instanceof(obj, "IsoGenerator") == true end)
+    end
+    if isGenerator then return "Generator" end
     local real = nil
     if BridgeAreaScan ~= nil and type(BridgeAreaScan.wordFor) == "function" then
         pcall(function() real = BridgeAreaScan.wordFor(obj) end)
     end
-    if type(real) ~= "string" then return nil end
-    real = string.gsub(real, "_", " ")
-    real = string.gsub(real, "%s+", " ")
-    real = string.gsub(real, "^%s+", "")
-    real = string.gsub(real, "%s+$", "")
-    real = string.gsub(real, "^(%d+)(%u)", "%1 %2")
-    if string.find(string.lower(real), "mirror", 1, true) then return "Mirror" end
-    local fix = LABEL_FIX[string.lower(real)]
-    if fix ~= nil then return fix end
-    if real == "" or string.sub(real, 1, 3) == "Iso" then return nil end
-    return real
+    if type(real) == "string" then
+        real = string.gsub(real, "_", " ")
+        real = string.gsub(real, "%s+", " ")
+        real = string.gsub(real, "^%s+", "")
+        real = string.gsub(real, "%s+$", "")
+        real = string.gsub(real, "^(%d+)(%u)", "%1 %2")
+        if string.find(string.lower(real), "mirror", 1, true) then return "Mirror" end
+        local fix = LABEL_FIX[string.lower(real)]
+        if fix ~= nil then return fix end
+        if real ~= "" and string.sub(real, 1, 3) ~= "Iso" then return real end
+    end
+    local isDoor = false
+    if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
+        pcall(function() isDoor = BridgeDoors.isDoor(obj) == true end)
+    end
+    if isDoor then return "Door" end
+    local isWin = false
+    if type(instanceof) == "function" then
+        pcall(function() isWin = instanceof(obj, "IsoWindow") == true end)
+    end
+    if isWin then return "Window" end
+    local isTree = false
+    if type(instanceof) == "function" then
+        pcall(function() isTree = instanceof(obj, "IsoTree") == true end)
+    end
+    if isTree then return "Tree" end
+    if isLightObject(obj) then
+        return outside and "Streetlight" or "Light"
+    end
+    return nil
 end
 
 function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
@@ -152,7 +378,7 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
                 keep = rrid == rid
             end
             if not keep then
-                local lists = { rec.objects, rec.special, rec.world }
+                local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
                 for li = 1, #lists do
                     local list = lists[li]
                     if list ~= nil then
@@ -181,7 +407,7 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
             pcall(function() room = rec.sq:getRoom() end)
             keep = room == nil
             if not keep then
-                local lists = { rec.objects, rec.special, rec.world }
+                local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
                 for li = 1, #lists do
                     local list = lists[li]
                     if list ~= nil then
@@ -233,7 +459,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
     local best, order, seen = {}, {}, {}
     local cbest, corder = {}, {}
 
-    local function addObject(name, key, ox, oy, room, container, wallBody, wallDecor, water, fullType)
+    local function addObject(name, key, ox, oy, room, container, wallBody, wallDecor, water, fullType, category, state)
         if name == nil or key == nil then return end
         local skey = key .. "|" .. tostring(room or "")
         if seen[skey] then return end
@@ -241,10 +467,10 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         local dx, dy = ox - x, oy - y
         local d = math.sqrt(dx * dx + dy * dy)
         local dir = dirName(dx, dy)
-        local gkey = name .. "|" .. dir .. "|" .. tostring(room or "")
+        local gkey = name .. "|" .. dir .. "|" .. tostring(room or "") .. "|" .. tostring(category or "") .. "|" .. tostring(state or "")
         local rec = best[gkey]
         if rec == nil then
-            rec = { name = name, d = d, dir = dir, count = 1, container = container == true, room = room, wallBody = wallBody == true, wallDecor = wallDecor == true, water = water == true, fullType = fullType }
+            rec = { name = name, d = d, dir = dir, count = 1, container = container == true, room = room, wallBody = wallBody == true, wallDecor = wallDecor == true, water = water == true, fullType = fullType, category = category, state = state }
             best[gkey] = rec
             order[#order + 1] = rec
         else
@@ -255,7 +481,28 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             if wallDecor then rec.wallDecor = true end
             if water then rec.water = true end
             if rec.fullType == nil then rec.fullType = fullType end
+            if rec.category == nil then rec.category = category end
+            if rec.state == nil then rec.state = state end
         end
+    end
+
+    local function fluidState(c)
+        if c == nil or type(c.getFluidContainer) ~= "function" then return nil end
+        local fc = nil
+        pcall(function() fc = c:getFluidContainer() end)
+        if fc == nil then return nil end
+        local amount, capacity, fluid = 0, 0, nil
+        if type(fc.getAmount) == "function" then
+            pcall(function() amount = tonumber(fc:getAmount()) or 0 end)
+        end
+        if type(fc.getCapacity) == "function" then
+            pcall(function() capacity = tonumber(fc:getCapacity()) or 0 end)
+        end
+        if type(fc.getFluidType) == "function" then
+            pcall(function() fluid = fc:getFluidType() end)
+        end
+        if capacity <= 0 then return nil end
+        return tostring(fluid or "fluid") .. " " .. amount .. "/" .. capacity
     end
 
     local function addContainer(name, ox, oy, room, obj, n)
@@ -274,8 +521,12 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         if d < g.d then g.d = d end
         for k = 0, n - 1 do
             local c = nil
-            pcall(function() c = obj:getContainerByIndex(k) end)
+            if type(obj.getContainerByIndex) == "function" then
+                pcall(function() c = obj:getContainerByIndex(k) end)
+            end
             if c ~= nil then
+                local fs = fluidState(c)
+                if fs ~= nil then g.state = fs end
                 local items = nil
                 pcall(function() items = c:getItems() end)
                 if items ~= nil then
@@ -370,8 +621,13 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
                 local offZ = 0
                 pcall(function() offZ = tonumber(obj:getOffZ()) or 0 end)
                 local surface = offZ > 0.1
-                if isFurniture or isAppliance or isDecor or isPlant then
-                    addObject(itemName, "w|" .. tostring(fullType or "") .. "|" .. itemName, ox, oy, rec.room, false, false, false, false, fullType)
+                local category = nil
+                if isFurniture then category = "Furniture"
+                elseif isAppliance then category = "Appliances"
+                elseif isDecor then category = "Decor"
+                elseif isPlant then category = "Plants" end
+                if category ~= nil then
+                    addObject(itemName, "w|" .. tostring(fullType or "") .. "|" .. itemName, ox, oy, rec.room, false, false, false, false, fullType, category, nil)
                 else
                     addFloorItem(itemName, ox, oy, rec.room, surface)
                 end
@@ -388,7 +644,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         end
         local key = stableKey(obj, isDoor)
         if key == nil then return end
-        local name = labelFor(obj)
+        local name = labelFor(obj, rec.room == nil)
         if name == nil then return end
         local state = nil
         if isDoor then
@@ -443,8 +699,10 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             if not see then return end
         end
         local room = rec.room
+        local category = classify(obj, name, isDoor, isWin, containerCount, wallBody, wallDecor, water)
+        local state = stateFor(obj, category, containerCount)
         if not opts.skipObjects then
-            addObject(name, key, ox, oy, room, containerCount > 0, wallBody, wallDecor, water)
+            addObject(name, key, ox, oy, room, containerCount > 0, wallBody, wallDecor, water, nil, category, state)
         end
         if containerCount > 0 and not opts.skipContainers then
             addContainer(name, ox, oy, room, obj, containerCount)
@@ -462,7 +720,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
 
     local function hasHedge(rec)
         if rec == nil or not plants then return false end
-        local lists = { rec.objects, rec.special, rec.world }
+        local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
         for li = 1, #lists do
             local list = lists[li]
             if list ~= nil then
@@ -477,7 +735,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
 
     local function tallHoppable(rec, north)
         if rec == nil or IsoFlagType == nil then return false end
-        local lists = { rec.objects, rec.special, rec.world }
+        local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
         for li = 1, #lists do
             local list = lists[li]
             if list ~= nil then
@@ -527,14 +785,14 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         local ox = (a.x + b.x) / 2
         local oy = (a.y + b.y) / 2
         if not opts.skipObjects then
-            addObject("Fence", edgeKey(a, b), ox, oy, owner.room, false, false, false, false)
+            addObject("Fence", edgeKey(a, b), ox, oy, owner.room, false, false, false, false, nil, "Barriers", nil)
         end
     end
 
     for i = 1, #snap do
         local rec = snap[i]
         if rec.tree ~= nil then visit(rec.tree, rec.x, rec.y, rec) end
-        local lists = { rec.objects, rec.special, rec.world }
+        local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
         for li = 1, #lists do
             local list = lists[li]
             if list ~= nil then
@@ -546,7 +804,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
                             pcall(function() bush = BridgePlants.objectHasFlag(o, IsoFlagType.canBeCut) == true end)
                             pcall(function() grass = BridgePlants.objectHasFlag(o, IsoFlagType.canBeRemoved) == true end)
                         end
-                        if bush or not grass then visit(o, rec.x, rec.y, rec) end
+                        if bush or not grass or isLightObject(o) then visit(o, rec.x, rec.y, rec) end
                     end
                 end
             end
@@ -556,6 +814,57 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         local rz = rec.z or z
         checkEdge(rec, byKey[rec.x .. "," .. (rec.y - 1) .. "," .. rz])
         checkEdge(rec, byKey[(rec.x + 1) .. "," .. rec.y .. "," .. rz])
+    end
+
+    local cell = nil
+    pcall(function() cell = getCell() end)
+    if cell == nil then pcall(function() cell = sq:getCell() end) end
+    if cell ~= nil and type(cell.getLamppostPositions) == "function" then
+        local stack = nil
+        pcall(function() stack = cell:getLamppostPositions() end)
+        if stack ~= nil then
+            local radiusSq = radius * radius
+            for i = 0, stack:size() - 1 do
+                local light = stack:get(i)
+                if light ~= nil then
+                    local lx, ly = nil, nil
+                    pcall(function() lx, ly = light:getX(), light:getY() end)
+                    if lx ~= nil and ly ~= nil then
+                        local dx, dy = lx - x, ly - y
+                        if dx * dx + dy * dy <= radiusSq then
+                            local switches = nil
+                            pcall(function() switches = light:getSwitches() end)
+                            local switch = nil
+                            if switches ~= nil and not switches:isEmpty() then
+                                pcall(function() switch = switches:get(0) end)
+                            end
+                            if switch ~= nil and isClass(switch, "IsoLightSwitch") then
+                                local props = propsOf(switch)
+                                if hasFlag(props, "streetlight") then
+                                    local key = stableKey(switch, false)
+                                    if key ~= nil then
+                                        local room = nil
+                                        pcall(function()
+                                            local s = switch:getSquare()
+                                            if s ~= nil then
+                                                local r = s:getRoom()
+                                                if r ~= nil then room = r:getName() end
+                                            end
+                                        end)
+                                        local on = false
+                                        pcall(function() on = switch:isActivated() == true end)
+                                        local state = on and "on" or "off"
+                                        if not opts.skipObjects then
+                                            addObject("Streetlight", key, lx, ly, room, false, false, false, false, nil, "Lights", state)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end
 
     local hereGroups = {}
@@ -597,7 +906,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             local name = rec.name
             if rec.count > 1 then name = tostring(rec.count) .. " " .. plural(rec.name) end
             if rec.container then name = name .. " (c)" end
-            objects[#objects + 1] = { name = name, d = rec.d, dir = rec.dir, room = rec.room, wallBody = rec.wallBody, wallDecor = rec.wallDecor, water = rec.water, fullType = rec.fullType }
+            objects[#objects + 1] = { name = name, d = rec.d, dir = rec.dir, room = rec.room, wallBody = rec.wallBody, wallDecor = rec.wallDecor, water = rec.water, fullType = rec.fullType, category = rec.category, state = rec.state }
         end
         if #objects == 0 then objects = nil end
     end
@@ -619,7 +928,7 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             local name = g.name
             if g.count == 1 then name = singular(g.name) end
             if containers == nil then containers = {} end
-            containers[#containers + 1] = { name = name, dir = g.dir, d = g.d, count = g.count, items = items, room = g.room }
+            containers[#containers + 1] = { name = name, dir = g.dir, d = g.d, count = g.count, items = items, room = g.room, state = g.state }
         end
     end
 

@@ -595,6 +595,9 @@ local function findInteriorSquare(building, cx, cy, cz, wantContainer)
                         if sq ~= nil and b ~= nil and b:getID() == id then
                             local stand = false
                             pcall(function() stand = sq:canStand() == true end)
+                            if stand and Bridge ~= nil and type(Bridge.standSquareOk) == "function" then
+                                pcall(function() stand = Bridge.standSquareOk(sq) == true end)
+                            end
                             if stand then
                                 local hasContainer = false
                                 pcall(function()
@@ -696,17 +699,7 @@ local function placeScavenger(tx, ty, z)
         end
     end
     if spot == nil then
-        local sx, sy, sz = math.floor(tx), math.floor(ty), math.floor(z)
-        spot = cell:getGridSquare(sx, sy, sz)
-    end
-    if spot == nil then
-        return {
-            scene = "scavenger",
-            x = math.floor(tx), y = math.floor(ty), z = math.floor(z),
-            props = "container:0/loot:0",
-            fallback = "no_building",
-            pose = "LootLow",
-        }
+        return nil
     end
     local props = "container:" .. (container and "1" or "0") .. "/loot:0"
     return {
@@ -716,6 +709,12 @@ local function placeScavenger(tx, ty, z)
         fallback = "none",
         pose = "LootLow",
     }
+end
+
+local function scavengerFallback(tx, ty, z, fallback)
+    local result = placeScavenger(tx, ty, z)
+    if result ~= nil then result.fallback = fallback end
+    return result
 end
 
 local function vehiclesArray()
@@ -788,9 +787,11 @@ local function freeSquare(x, y, z)
     if sq == nil then return nil end
     local free = false
     local blocked = false
+    local water = false
     pcall(function() free = sq:isFree(false) == true end)
     pcall(function() blocked = sq:isVehicleIntersecting() == true end)
-    if free and not blocked then return sq end
+    pcall(function() water = sq:isWaterSquare() == true end)
+    if free and not blocked and not water then return sq end
     return nil
 end
 
@@ -859,30 +860,10 @@ local function findRoadSpawn(tx, ty, z, maxR)
     return nil
 end
 
-local function fallbackCarSquare(tx, ty, z)
-    local sq = freeSquare(tx, ty, z)
-    if sq ~= nil then return sq end
-    sq = freeBeside(tx, ty, z)
-    if sq ~= nil then return sq end
-    local red = owner()
-    if red ~= nil then
-        local px, py, pz = math.floor(red:getX()), math.floor(red:getY()), math.floor(red:getZ())
-        sq = freeSquare(px, py, pz)
-        if sq ~= nil then return sq end
-        sq = freeBeside(px, py, pz)
-        if sq ~= nil then return sq end
-    end
-    return nil
-end
-
 local function driverResultForCar(car)
     if car == nil then return nil end
     local cx, cy, cz = car:getX(), car:getY(), car:getZ()
     local sx, sy, sz = Bridge.spawnSpot(cx, cy, cz, false)
-    if sx == nil then
-        local sq = freeBeside(math.floor(cx), math.floor(cy), math.floor(cz))
-        if sq ~= nil then sx, sy, sz = sq:getX(), sq:getY(), sq:getZ() end
-    end
     if sx == nil then return nil end
     local onRoad = false
     pcall(function() onRoad = isStreetSquare(car:getSquare()) end)
@@ -920,41 +901,40 @@ local function placeDriver(tx, ty, z, cap)
                     return existing
                 end
             end
-            local sq = fallbackCarSquare(tx, ty, z)
-            if sq ~= nil and dist2d(sq:getX(), sq:getY(), tx, ty) <= limit then
-                rx, ry, rz = sq:getX(), sq:getY(), sq:getZ()
+            local sx, sy, sz = Bridge.spawnSpot(tx, ty, z, false)
+            if sx ~= nil and dist2d(sx, sy, tx, ty) <= limit then
+                rx, ry, rz = sx, sy, sz
                 orientation = "X"
             end
         end
         if rx ~= nil then
             local vehicle = spawnRoadCar(rx, ry, rz, orientation)
-            local spot = freeBeside(rx, ry, rz)
-            if vehicle ~= nil and spot ~= nil
-                and dist2d(spot:getX(), spot:getY(), tx, ty) <= limit then
+            local sx, sy, sz = Bridge.spawnSpot(rx, ry, rz, false)
+            if vehicle ~= nil and sx ~= nil
+                and dist2d(sx, sy, tx, ty) <= limit then
                 return {
                     scene = "driver",
-                    x = spot:getX(), y = spot:getY(), z = spot:getZ(),
+                    x = sx, y = sy, z = sz,
                     props = string.format("car:%d,%d/road:%d", math.floor(rx), math.floor(ry), onRoad and 1 or 0),
                     fallback = "none",
                     pose = nil,
                 }
             end
         end
-        local sx, sy, sz = tx, ty, z
-        local sq = fallbackCarSquare(tx, ty, z)
-        if sq ~= nil and dist2d(sq:getX(), sq:getY(), tx, ty) <= limit then
-            sx, sy, sz = sq:getX(), sq:getY(), sq:getZ()
-        end
-        local result = placeScavenger(sx, sy, sz)
-        result.fallback = "no_car"
+        local result = placeScavenger(tx, ty, z)
+        if result ~= nil then result.fallback = "no_car" end
         return result
     end
     local cx, cy, cz = car:getX(), car:getY(), car:getZ()
     local sx, sy, sz = Bridge.spawnSpot(cx, cy, cz, false)
-    if sx == nil then sx, sy, sz = math.floor(cx), math.floor(cy), math.floor(cz) end
+    if sx == nil then
+        local result = placeScavenger(tx, ty, z)
+        if result ~= nil then result.fallback = "no_car" end
+        return result
+    end
     if dist2d(sx, sy, tx, ty) > limit then
         local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_car"
+        if result ~= nil then result.fallback = "no_car" end
         return result
     end
     return {
@@ -1092,9 +1072,7 @@ local function placeHoldout(tx, ty, z, cap)
         local nx = clamp(tx, def:getX(), def:getX2())
         local ny = clamp(ty, def:getY(), def:getY2())
         if dist2d(nx, ny, tx, ty) > limit then
-            local r = placeScavenger(tx, ty, z)
-            r.fallback = "drift"
-            return r
+            return scavengerFallback(tx, ty, z, "drift")
         end
     end
     if building == nil then
@@ -1119,9 +1097,7 @@ local function placeHoldout(tx, ty, z, cap)
         end
     end
     if #doors == 0 then
-        local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_door"
-        return result
+        return scavengerFallback(tx, ty, z, "no_door")
     end
     local sally = rankDoors(doors, tx, ty)
     local allBarred = true
@@ -1138,9 +1114,7 @@ local function placeHoldout(tx, ty, z, cap)
             if door.tagged and taggedDoor == nil then taggedDoor = door end
         end
         if taggedDoor == nil then
-            local result = placeScavenger(tx, ty, z)
-            result.fallback = "all_doors_barred"
-            return result
+            return scavengerFallback(tx, ty, z, "all_doors_barred")
         end
         sally = taggedDoor
         clearDoorBoards(sally)
@@ -1151,15 +1125,11 @@ local function placeHoldout(tx, ty, z, cap)
         if twinBarred ~= nil then clearDoorBoards(twinBarred) end
         sally.barricaded = doorBarricaded(sally.obj)
         if sally.barricaded then
-            local result = placeScavenger(tx, ty, z)
-            result.fallback = "all_doors_barred"
-            return result
+            return scavengerFallback(tx, ty, z, "all_doors_barred")
         end
     end
     if sally == nil then
-        local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_door"
-        return result
+        return scavengerFallback(tx, ty, z, "no_door")
     end
     pcall(function() sally.obj:setLocked(false) end)
     pcall(function() sally.obj:setLockedByKey(false) end)
@@ -1180,15 +1150,16 @@ local function placeHoldout(tx, ty, z, cap)
     if survivorSq == nil then
         survivorSq = sally.inside
     end
+    if survivorSq ~= nil and Bridge ~= nil and type(Bridge.standSquareOk) == "function" then
+        local ok = false
+        pcall(function() ok = Bridge.standSquareOk(survivorSq) == true end)
+        if not ok then survivorSq = nil end
+    end
     if survivorSq == nil then
-        local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_building"
-        return result
+        return scavengerFallback(tx, ty, z, "no_building")
     end
     if IsoBarricade == nil or type(IsoBarricade.AddBarricadeToObject) ~= "function" then
-        local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_barricade_api"
-        return result
+        return scavengerFallback(tx, ty, z, "no_barricade_api")
     end
     local forts, refused, preexisting, others = 0, 0, 0, 0
     for _, entry in ipairs(openings or {}) do
@@ -1210,9 +1181,7 @@ local function placeHoldout(tx, ty, z, cap)
     BridgeMeet.lastForts = forts
     BridgeMeet.lastRefused = refused
     if forts == 0 and preexisting == 0 and others > 0 then
-        local result = placeScavenger(tx, ty, z)
-        result.fallback = "no_barricade"
-        return result
+        return scavengerFallback(tx, ty, z, "no_barricade")
     end
     BridgeMeet.sally = { x = sally.inside:getX(), y = sally.inside:getY() }
     BridgeMeet.sallyDoor = sally.obj
@@ -1247,6 +1216,7 @@ local function placeScene(scene, tx, ty, z)
 end
 
 local function applyResult(st, result)
+    if result == nil then return false end
     st.meetScene = result.scene
     st.meetX, st.meetY, st.meetZ = result.x, result.y, result.z
     st.meetPose = result.pose
@@ -1309,9 +1279,10 @@ local function anchorUsable(x, y, z, strict)
         pcall(function() ok = Bridge.standSquareOk(sq) == true end)
         return ok == true, true
     end
-    local water = false
-    pcall(function() water = sq:isWaterSquare() == true end)
-    return not water, true
+    if Bridge == nil or type(Bridge.standSquareOk) ~= "function" then return false, true end
+    local ok = false
+    pcall(function() ok = Bridge.standSquareOk(sq) == true end)
+    return ok == true, true
 end
 
 local function armSpot(st)
@@ -1437,11 +1408,25 @@ local function resolveTarget(st)
     local x, y, z = spotOf(st)
     local red = owner()
     if x == nil or red == nil then return end
-    local loaded = false
-    pcall(function() loaded = getCell():getGridSquare(math.floor(x), math.floor(y), math.floor(z)) ~= nil end)
-    if not loaded then return end
+    local sq = nil
+    pcall(function() sq = getCell():getGridSquare(math.floor(x), math.floor(y), math.floor(z)) end)
+    if sq == nil then return end
+    local valid = false
+    if Bridge ~= nil and type(Bridge.standSquareOk) == "function" then
+        pcall(function() valid = Bridge.standSquareOk(sq) == true end)
+    end
+    if not valid then
+        log(string.format("anchor invalid %s, re-arming", fmtSpot(x, y, z)))
+        armSpot(st)
+        return
+    end
     if dist2d(red:getX(), red:getY(), x, y) > 55 then return end
     local result = placeScene(st.meetScene, x, y, z)
+    if result == nil then
+        log(string.format("resolve failed %s, re-arming", fmtSpot(x, y, z)))
+        armSpot(st)
+        return
+    end
     applyResult(st, result)
     log(string.format("resolved scene=%s spot=%s target=%s drift=%.0f fallback=%s",
         result.scene, fmtSpot(result.x, result.y, result.z), fmtSpot(x, y, z),
@@ -1593,7 +1578,12 @@ local function retryTick(st)
         return
     end
     local result = placeScene(st.meetRetryScene, x, y, z)
-    if result == nil then return end
+    if result == nil then
+        st.meetRetryScene = nil
+        st.meetRetryTX, st.meetRetryTY, st.meetRetryTZ = nil, nil, nil
+        armSpot(st)
+        return
+    end
     applyResult(st, result)
     st.meetRetryScene = nil
     st.meetRetryTX, st.meetRetryTY, st.meetRetryTZ = nil, nil, nil
@@ -1606,17 +1596,47 @@ local function forceSpawnEnabled()
     return sv ~= nil and sv.ForceSpawnNearPlayer == true
 end
 
-local function forceSpawnTick(st)
-    if not forceSpawnEnabled() then return false end
+function BridgeMeet.spawnNearPlayer(st, opts)
+    st = st or Bridge.store
+    if st == nil then return "no_store" end
+    opts = opts or {}
     local red = owner()
-    if red == nil then return true end
+    if red == nil then return "no_player" end
+    if not opts.force then
+        if not BridgeMeet.unjoined() then return "joined" end
+        local asleep, inCar = false, false
+        pcall(function()
+            asleep = red:isAsleep() == true
+            inCar = red:getVehicle() ~= nil
+        end)
+        if asleep or inCar then return "busy" end
+    end
     if bodyAlive() then
-        if st.meetState ~= "joined" then st.meetState = "joined" end
+        if opts.force then
+            if st.meetState ~= "joined" then st.meetState = "joined" end
+            st.want = true
+            if Bridge.mode ~= "follow" then Bridge.setMode("follow") end
+            return "alive"
+        end
+        local moved = nil
+        pcall(function() moved = Bridge.teleportToRed() end)
+        if moved ~= "teleported" then
+            pcall(function() Bridge.failSafeRespawn("find rin") end)
+            st.meetState = "joined"
+            st.meetScene = nil
+            st.meetX, st.meetY, st.meetZ = nil, nil, nil
+            st.meetTargetX, st.meetTargetY, st.meetTargetZ = nil, nil, nil
+            st.meetRetryScene = nil
+            st.meetRetryTX, st.meetRetryTY, st.meetRetryTZ = nil, nil, nil
+            st.want = true
+            return "respawn"
+        end
+        st.meetState = "joined"
         st.want = true
         if Bridge.mode ~= "follow" then Bridge.setMode("follow") end
-        return true
+        return "teleported"
     end
-    if Bridge.time - (BridgeMeet.forceAt or 0) < 60 then return true end
+    if Bridge.time - (BridgeMeet.forceAt or 0) < 60 then return "cooldown" end
     BridgeMeet.forceAt = Bridge.time
     local x, y, z = red:getX(), red:getY(), red:getZ()
     local sx, sy, sz = Bridge.spawnSpot(x, y, z, false)
@@ -1631,8 +1651,23 @@ local function forceSpawnTick(st)
         st.meetRetryTX, st.meetRetryTY, st.meetRetryTZ = nil, nil, nil
         st.want = true
         Bridge.setMode("follow")
-        log("force spawn near player")
+        log("spawn near player")
+        return "spawned"
     end
+    return "failed"
+end
+
+local function forceSpawnTick(st)
+    if not forceSpawnEnabled() then return false end
+    local red = owner()
+    if red == nil then return true end
+    if bodyAlive() then
+        if st.meetState ~= "joined" then st.meetState = "joined" end
+        st.want = true
+        if Bridge.mode ~= "follow" then Bridge.setMode("follow") end
+        return true
+    end
+    BridgeMeet.spawnNearPlayer(st, { force = true })
     return true
 end
 

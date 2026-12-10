@@ -11,7 +11,90 @@ LLMAwareness.VEHICLE_LEGEND = "Vehicles: (GC) = good condition, (WR) = worn, (DM
 local ROOM_LABEL = {
     aesthetic = "salon",
     grocerystorage = "grocery storage",
+    fossoil = "storefront",
+    gasstore = "storefront",
+    conveniencestore = "convenience store",
+    cornerstore = "corner store",
+    departmentstore = "department store",
+    grocery = "grocery store",
+    kitchen = "kitchen",
+    kitchenette = "kitchen",
+    bedroom = "bedroom",
+    livingroom = "living room",
+    bathroom = "bathroom",
+    hall = "hallway",
+    hallway = "hallway",
+    storage = "storage",
+    storageroom = "storage room",
+    office = "office",
+    closet = "closet",
+    laundry = "laundry room",
+    garage = "garage",
+    shed = "shed",
+    warehouse = "warehouse",
+    factory = "factory",
+    bar = "bar",
+    restaurant = "restaurant",
+    cafe = "cafe",
+    pharmacy = "pharmacy",
+    clinic = "clinic",
+    bank = "bank",
+    church = "church",
+    school = "school",
+    library = "library",
+    gym = "gym",
+    post = "post office",
+    police = "police station",
+    firedept = "fire station",
+    hospital = "hospital",
+    motelroom = "motel room",
+    hotelroom = "hotel room",
+    storageunit = "storage unit",
+    restaurantkitchen = "restaurant kitchen",
+    barkitchen = "bar kitchen",
+    cafekitchen = "cafe kitchen",
+    pizzakitchen = "pizzeria kitchen",
+    seafoodkitchen = "seafood kitchen",
+    westernkitchen = "western kitchen",
+    mexicankitchen = "Mexican kitchen",
+    chinese = "Chinese restaurant",
+    italian = "Italian restaurant",
+    sushi = "sushi restaurant",
 }
+
+local function roomLabel(name)
+    if type(name) ~= "string" or name == "" then return name end
+    local key = string.lower(name)
+    return ROOM_LABEL[key] or name
+end
+
+local function titleCase(text)
+    if type(text) ~= "string" or text == "" then return text end
+    return (string.gsub(text, "(%a)([%w']*)", function(a, b)
+        return string.upper(a) .. (b or "")
+    end))
+end
+
+local function inferRoomLabel(d)
+    if d == nil or d.objects == nil then return nil end
+    for i = 1, #d.objects do
+        local n = string.lower(tostring(d.objects[i].name or ""))
+        if string.find(n, "stove", 1, true) or string.find(n, "oven", 1, true)
+            or string.find(n, "fridge", 1, true) or string.find(n, "microwave", 1, true) then
+            return "kitchen"
+        end
+        if string.find(n, "bed", 1, true) then return "bedroom" end
+        if string.find(n, "toilet", 1, true) or string.find(n, "sink", 1, true)
+            or string.find(n, "shower", 1, true) or string.find(n, "bathtub", 1, true) then
+            return "bathroom"
+        end
+        if string.find(n, "shelf", 1, true) or string.find(n, "crate", 1, true)
+            or string.find(n, "locker", 1, true) then
+            return "storeroom"
+        end
+    end
+    return nil
+end
 
 LLMAwareness.lastBlock = nil
 LLMAwareness.lastAt = 0
@@ -118,6 +201,15 @@ local POOL_LABEL = {
     Place_University = "a university",
     Place_Spiffo = "a Spiffo's",
 }
+
+local function poolNoun(pool)
+    local label = POOL_LABEL[pool]
+    if type(label) ~= "string" then return nil end
+    label = string.gsub(label, "^a ", "")
+    label = string.gsub(label, "^an ", "")
+    label = string.gsub(label, "^the ", "")
+    return titleCase(label)
+end
 
 local function poolLabel(name)
     if type(name) ~= "string" or name == "" then return nil end
@@ -283,7 +375,8 @@ local function hasWord(text, word)
     return false
 end
 
-local function objectCategory(name, wallBody, wallDecor, water, fullType)
+local function objectCategory(name, wallBody, wallDecor, water, fullType, category)
+    if type(category) == "string" and category ~= "" then return category end
     local n = string.lower(tostring(name or ""))
     local ft = string.lower(tostring(fullType or ""))
     if ft ~= "" then
@@ -302,7 +395,7 @@ local function objectCategory(name, wallBody, wallDecor, water, fullType)
         end
         if string.find(ft, "mirror", 1, true) or string.find(ft, "painting", 1, true)
                 or string.find(ft, "poster", 1, true) or string.find(ft, "clock", 1, true) then
-            return "Decor"
+            return "Decorations"
         end
         if string.find(ft, "plant", 1, true) or string.find(ft, "pansies", 1, true)
                 or string.find(ft, "flower", 1, true) then
@@ -352,13 +445,66 @@ local function objectCategory(name, wallBody, wallDecor, water, fullType)
     if hasWord(n, "painting") or hasWord(n, "poster") or hasWord(n, "clock")
             or hasWord(n, "mirror") or hasWord(n, "vase") or hasWord(n, "statue")
             or hasWord(n, "ornament") or hasWord(n, "sign") then
-        return "Decor"
+        return "Decorations"
     end
-    if hasWord(n, "tree") or hasWord(n, "holly") or hasWord(n, "plant")
-            or hasWord(n, "flower") or hasWord(n, "grass") or hasWord(n, "pansies") then
+    if hasWord(n, "tree") or hasWord(n, "holly") then
+        return "Trees"
+    end
+    if hasWord(n, "plant") or hasWord(n, "flower") or hasWord(n, "grass") or hasWord(n, "pansies") then
         return "Plants"
     end
-    return "Misc"
+    if hasWord(n, "generator") then
+        return "Power"
+    end
+    if hasWord(n, "pump") or hasWord(n, "fuel") then
+        return "Fuel"
+    end
+    return "Other"
+end
+
+local CODE_TEXT = {
+    c = "container",
+    L = "locked",
+    U = "unlocked",
+    B = "barricaded",
+    O = "open",
+    C = "closed",
+    D = "destroyed",
+    X = "obstructed",
+    H = "hoppable",
+    S = "smashed",
+    F = "fixed/unopenable",
+}
+local CODE_ORDER = { "c", "L", "U", "B", "O", "C", "D", "X", "H", "S", "F" }
+
+local function legendFor(d)
+    local used = {}
+    local function scanName(name)
+        if type(name) ~= "string" then return end
+        for code in string.gmatch(name, "%((%a)%)") do
+            if CODE_TEXT[code] ~= nil then used[code] = true end
+        end
+    end
+    if d ~= nil then
+        if d.objects ~= nil then
+            for i = 1, #d.objects do scanName(d.objects[i].name) end
+        end
+        if d.containers ~= nil then
+            for i = 1, #d.containers do
+                scanName(d.containers[i].name)
+                used.c = true
+            end
+        end
+    end
+    local parts = {}
+    for i = 1, #CODE_ORDER do
+        local code = CODE_ORDER[i]
+        if used[code] then
+            parts[#parts + 1] = "(" .. code .. ") = " .. CODE_TEXT[code] .. "."
+        end
+    end
+    if #parts == 0 then return "Do not mention anything not listed here." end
+    return table.concat(parts, " ") .. " Do not mention anything not listed here."
 end
 
 local function placeLine(body, red, loot, mode)
@@ -416,9 +562,11 @@ local function placeLine(body, red, loot, mode)
     elseif room ~= nil then
         local rname = d and d.name or nil
         if rname then
+            rname = roomLabel(rname)
             loc[#loc + 1] = "in the " .. rname
         else
-            loc[#loc + 1] = "in an unnamed room"
+            local inferred = inferRoomLabel(d)
+            loc[#loc + 1] = inferred and ("in a " .. inferred) or "in a room"
         end
         if d ~= nil and d.w ~= nil and d.h ~= nil then
             loc[#loc + 1] = tostring(d.w) .. "x" .. tostring(d.h) .. " tiles"
@@ -426,9 +574,9 @@ local function placeLine(body, red, loot, mode)
         if d ~= nil and d.area ~= nil then
             loc[#loc + 1] = "(" .. tostring(d.area) .. " tiles)"
         end
-        if building then loc[#loc + 1] = "inside a building" end
+        if building then loc[#loc + 1] = "indoors" end
     else
-        loc[#loc + 1] = "sheltered"
+        loc[#loc + 1] = "under cover"
     end
 
     pcall(function()
@@ -443,7 +591,12 @@ local function placeLine(body, red, loot, mode)
         if BridgeCallout ~= nil and type(BridgeCallout.resolvePlace) == "function" then
             local poi = BridgeCallout.resolvePlace(sq)
             if poi ~= nil and poi.name ~= nil then
-                loc[#loc + 1] = "near " .. tostring(poi.name)
+                local label = tostring(poi.name)
+                local noun = poolNoun(poi.pool)
+                if noun ~= nil and not string.find(string.lower(label), string.lower(noun), 1, true) then
+                    label = label .. " " .. noun
+                end
+                loc[#loc + 1] = "near " .. label
             end
         end
     end)
@@ -551,12 +704,11 @@ local function placeLine(body, red, loot, mode)
         pcall(function() playerRoom = sq:getRoomIDString() end)
     end
     if playerRoom == "-1" or playerRoom == "0" then playerRoom = "Outside" end
-    if ROOM_LABEL[playerRoom] ~= nil then playerRoom = ROOM_LABEL[playerRoom] end
+    playerRoom = roomLabel(playerRoom)
 
     local function roomKey(r)
         if r == nil or r == "" or r == "-1" or r == "0" then return playerRoom or "Here" end
-        local key = tostring(r)
-        return ROOM_LABEL[key] or key
+        return roomLabel(tostring(r))
     end
     local hereKey = playerRoom or "Here"
 
@@ -565,7 +717,7 @@ local function placeLine(body, red, loot, mode)
         local roomOrder = {}
         for i = 1, #d.objects do
             local o = d.objects[i]
-            local cat = objectCategory(o.name, o.wallBody, o.wallDecor, o.water, o.fullType)
+            local cat = objectCategory(o.name, o.wallBody, o.wallDecor, o.water, o.fullType, o.category)
             if cat ~= "Containers" then
                 local rk = roomKey(o.room)
                 local room = roomGroups[rk]
@@ -576,7 +728,9 @@ local function placeLine(body, red, loot, mode)
                 end
                 if room.cats[cat] == nil then room.cats[cat] = {} end
                 local where = o.d < 1 and "here" or (fmtShort(o.d) .. " " .. tostring(o.dir))
-                room.cats[cat][#room.cats[cat] + 1] = tostring(o.name) .. " " .. where
+                local label = tostring(o.name)
+                if type(o.state) == "string" and o.state ~= "" then label = label .. " (" .. o.state .. ")" end
+                room.cats[cat][#room.cats[cat] + 1] = label .. " " .. where
             end
         end
         table.sort(roomOrder, function(a, b)
@@ -585,7 +739,7 @@ local function placeLine(body, red, loot, mode)
             if pa ~= pb then return pa end
             return a < b
         end)
-        local catOrder = { "Doors", "Windows", "Barriers", "Walls", "WallDecor", "Water", "Furniture", "Rugs", "Appliances", "Decor", "Containers", "Lights", "Plants", "Misc" }
+        local catOrder = { "Doors", "Windows", "Barriers", "Walls", "WallDecor", "Water", "Fuel", "Power", "Furniture", "Rugs", "Appliances", "Decorations", "Containers", "Lights", "Trees", "Hedges", "Plants", "Loose objects", "Other" }
         local lines = {}
         for ri = 1, #roomOrder do
             local rk = roomOrder[ri]
@@ -643,6 +797,7 @@ local function placeLine(body, red, loot, mode)
                 local c = room.containers[i]
                 local where = c.d < 1 and "here" or (fmtShort(c.d) .. " " .. tostring(c.dir))
                 local head = tostring(c.count) .. " " .. tostring(c.name) .. " (c) " .. where
+                if type(c.state) == "string" and c.state ~= "" then head = head .. " (" .. c.state .. ")" end
                 local items = {}
                 for j = 1, #c.items do
                     local it = c.items[j]
@@ -686,7 +841,7 @@ local function placeLine(body, red, loot, mode)
         bullets[#bullets + 1] = "Containers:\n" .. table.concat(lines, "\n")
     end
 
-    local legend = LLMAwareness.LEGEND
+    local legend = legendFor(d)
     if d ~= nil and d.vehicles ~= nil and #d.vehicles > 0 then
         legend = legend .. "\n" .. LLMAwareness.VEHICLE_LEGEND
     end

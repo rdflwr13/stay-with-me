@@ -1263,7 +1263,34 @@ function BridgeMenu.onButtonMenu(panel, button)
             end
         end
     end
+    if BridgeMeet ~= nil and type(BridgeMeet.unjoined) == "function" and BridgeMeet.unjoined()
+        and type(BridgeMeet.spawnNearPlayer) == "function" then
+        local alive = Bridge ~= nil and type(Bridge.alive) == "function" and Bridge.alive() == true
+        local label = tr(alive and "RespawnRin" or "FindRin")
+        if type(label) ~= "string" or label == "" or label == "FindRin" or label == "RespawnRin"
+            or label == "IGUI_NotAlone_FindRin" or label == "IGUI_NotAlone_RespawnRin" then
+            label = alive and "Respawn Rin" or "Find Rin"
+        end
+        local option = context:addOption(label, nil, BridgeMenu.onFindRin)
+        if option ~= nil then
+            local tipText = tr("FindRinTip")
+            if type(tipText) ~= "string" or tipText == "" or tipText == "FindRinTip"
+                or tipText == "IGUI_NotAlone_FindRinTip" then
+                tipText = "Bring Rin to you. If she is alive she is moved to a safe square near you; otherwise she is spawned nearby."
+            end
+            tip(option, tipText)
+        end
+    end
     BridgeMenu.fill(context, playerNum, true)
+end
+
+
+function BridgeMenu.onFindRin()
+    if Bridge == nil or Bridge.store == nil then return end
+    if BridgeMeet == nil or type(BridgeMeet.spawnNearPlayer) ~= "function" then return end
+    local result = nil
+    pcall(function() result = BridgeMeet.spawnNearPlayer(Bridge.store) end)
+    if type(result) == "string" then log("find rin: " .. result) end
 end
 
 

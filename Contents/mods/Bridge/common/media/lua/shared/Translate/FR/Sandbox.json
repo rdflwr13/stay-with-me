@@ -8,6 +8,8 @@
     "Sandbox_StayWithMe_RelationshipGainMultiplier_tooltip": "Mesure la rapidité avec laquelle l'amitié et la romance se développent de toutes les sources. Appliqué après les plafonds quotidiens et uniquement aux gains, jamais aux pertes. 1,0 = par défaut.",
     "Sandbox_StayWithMe_DailyFriendCap": "Casquette d'amitié quotidienne",
     "Sandbox_StayWithMe_DailyFriendCap_tooltip": "Amitié de base acquise chaque jour grâce aux conversations, aux actes et aux cadeaux avant les bonus de niveau et assouplis. Par défaut 10.",
+    "Sandbox_StayWithMe_DailyFriendLossCap": "Daily Friendship Loss Cap",
+    "Sandbox_StayWithMe_DailyFriendLossCap_tooltip": "Maximum friendship lost per day from typed LLM chat. Default 5.",
     "Sandbox_StayWithMe_DailyRomanceCap": "Casquette Romance Quotidienne",
     "Sandbox_StayWithMe_DailyRomanceCap_tooltip": "Romance de base gagnée par jour avant le niveau et bonus assouplis. Ne s'applique qu'une fois la romance ouverte. Par défaut 6.",
     "Sandbox_StayWithMe_GiftAffectionMultiplier": "Multiplicateur d'affection de cadeau",

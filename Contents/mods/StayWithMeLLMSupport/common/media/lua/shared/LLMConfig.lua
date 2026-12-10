@@ -8,6 +8,11 @@ LLMConfig.PROVIDERS = {
     { label = "Custom", host = "" },
 }
 
+LLMConfig.QUIET_MODES = {
+    { id = "quiet", label = "Quiet" },
+    { id = "standard", label = "Standard lines" },
+}
+
 LLMConfig.defaults = {
     enabled = false,
     provider = 1,
@@ -27,6 +32,10 @@ LLMConfig.defaults = {
     awarenessMaxContainerItems = 8,
     awarenessMaxBuildings = 8,
     awarenessLineOfSight = true,
+    quietMode = 2,
+    llmBondEnabled = true,
+    recentSpeechCount = 10,
+    recentSpeechHours = 2,
 }
 
 LLMConfig.AWARENESS_MODES = {
@@ -49,6 +58,13 @@ function LLMConfig.awarenessLimit(id, fallback)
     local v = tonumber(LLMConfig.get(id)) or 0
     if v > 0 then return v end
     return fallback
+end
+
+function LLMConfig.quietMode()
+    local i = tonumber(LLMConfig.get("quietMode")) or 2
+    local m = LLMConfig.QUIET_MODES[i]
+    if m == nil then m = LLMConfig.QUIET_MODES[2] end
+    return m.id
 end
 
 LLMConfig.RECENT_LINE_SIZES = { 10, 25, 50, 100, 200, 500 }

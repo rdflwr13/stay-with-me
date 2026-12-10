@@ -6,7 +6,23 @@ options:addDescription("Never share your API key or hand out your Zomboid\\Lua\\
 
 options:addTickBox("enabled", "Enable LLM chat",
     LLMConfig.defaults.enabled,
-    "When on, the mod silences her automatic lines, reads your chat and lets the model answer as her. When off, she talks on her own again.")
+    "When on, the mod reads your chat and lets the model answer as her. Quiet mode controls whether her automatic lines are silenced. When off, she talks on her own again.")
+
+local quietCombo = options:addComboBox("quietMode", "Quiet mode",
+    "Quiet stops her automatic lines. Standard lines lets her scripted lines speak while the model answers your chat.")
+for i, m in ipairs(LLMConfig.QUIET_MODES) do
+    quietCombo:addItem(m.label, i == LLMConfig.defaults.quietMode)
+end
+
+options:addTickBox("llmBondEnabled", "Award friendship/romance",
+    LLMConfig.defaults.llmBondEnabled,
+    "Let typed chat change friendship and romance. The model adds a hidden tag; it is removed before she speaks.")
+
+options:addSlider("recentSpeechCount", "Recent lines to send", 0, 50, 1,
+    LLMConfig.defaults.recentSpeechCount, "How many recent scripted lines to include in the prompt. 0 disables the block.")
+
+options:addSlider("recentSpeechHours", "Recent lines expiry (hours)", 1, 24, 1,
+    LLMConfig.defaults.recentSpeechHours, "Drop recent scripted lines older than this many in-game hours.")
 
 local modeCombo = options:addComboBox("awarenessMode", "Awareness",
     "Sends her a snapshot of the world each time she replies: time, place, room, objects, containers, buildings, both bodies, threats, and inventory. The labels show exactly what is scanned.")

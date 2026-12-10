@@ -3148,6 +3148,7 @@ end
 CFG.EVENTS_FILE = "bridge/events.txt"
 Bridge.muteLines = false
 Bridge.quietLines = false
+Bridge.speechHook = nil
 
 function Bridge.quiet()
     return Bridge.muteLines == true or Bridge.quietLines == true
@@ -3949,6 +3950,10 @@ function Bridge.speakText(text, opts)
     end
 
     if type(Bridge.markSpeech) == "function" then Bridge.markSpeech() end
+
+    if Bridge.speechHook ~= nil then
+        pcall(Bridge.speechHook, (opts ~= nil and opts.kind) or "line", tostring(text))
+    end
 
     Bridge.lastSpokeAt = Bridge.time
 

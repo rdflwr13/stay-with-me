@@ -32,7 +32,7 @@ local function warn(text) print("[BridgeWash] " .. tostring(text)) end
 BridgeWash.DEBUG = false
 
 local function dbg(text)
-    if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+    if BridgeWash.DEBUG then
         print("[BridgeWash] " .. tostring(text))
     end
 end

@@ -377,13 +377,20 @@ end
 function LLMStore.packMessages(systemText, memories, turns, playerText, awarenessText)
     local lines = {}
     local sys = systemText or ""
-    lines[#lines + 1] = "system|" .. hex("=== system ===\n[WHO YOU ARE]\n" .. sys .. "\n")
+    lines[#lines + 1] = "system|" .. hex("---\n\n[WHO YOU ARE]\n" .. sys .. "\n")
     local inject = LLMStore.injectBlock()
     if inject ~= nil and inject ~= "" then
-        lines[#lines + 1] = "system|" .. hex("=== system ===\n" .. inject .. "\n")
+        lines[#lines + 1] = "system|" .. hex("---\n\n" .. inject .. "\n")
+    end
+    local recent = nil
+    if type(LLMRecent) == "table" and type(LLMRecent.buildBlock) == "function" then
+        pcall(function() recent = LLMRecent.buildBlock() end)
+    end
+    if recent ~= nil and recent ~= "" then
+        lines[#lines + 1] = "system|" .. hex("---\n\n" .. recent .. "\n")
     end
     if #turns > 0 then
-        lines[#lines + 1] = "system|" .. hex("=== system ===\n[MESSAGES]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
+        lines[#lines + 1] = "system|" .. hex("---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
     end
     for i = 1, #turns do
         local stamp = turns[i].stamp
@@ -393,9 +400,10 @@ function LLMStore.packMessages(systemText, memories, turns, playerText, awarenes
     end
     local now = LLMStore.stamp()
     local nowPrefix = (type(now) == "string" and now ~= "") and ("[" .. now .. "]: ") or ""
+    lines[#lines + 1] = "system|" .. hex("---\n\n[PLAYER SAID]\nThis is the last thing the player said. Respond to it.\n")
     lines[#lines + 1] = "user|" .. hex("user " .. nowPrefix .. tostring(playerText or ""))
     if type(awarenessText) == "string" and awarenessText ~= "" then
-        lines[#lines + 1] = "system|" .. hex("\n=== system ===\n" .. awarenessText)
+        lines[#lines + 1] = "system|" .. hex("---\n\n" .. awarenessText)
     end
     return table.concat(lines, "\n")
 end
@@ -456,6 +464,9 @@ function LLMStore.injectBlock()
     local mems = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
     if #mems > 0 then
         parts[#parts + 1] = "[REMEMBER] " .. table.concat(mems, " ")
+    end
+    if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then
+        parts[#parts + 1] = "[BOND RULES]\nEnd every reply with a hidden tag <<BOND df dr>> where df and dr are integers from -2 to 2.\ndf changes friendship; dr changes romance. Positive when the player is kind, 0 when neutral,\nnegative when cruel. The tag is removed before speaking. Never mention it."
     end
     if #parts == 0 then return nil end
     return table.concat(parts, "\n")

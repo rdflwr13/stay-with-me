@@ -4,6 +4,8 @@
     "Sandbox_StayWithMe_RelationshipGainMultiplier_tooltip": "Как быстро растут дружба и романтика, из любых источников. После дневного предела и только на рост, не на потерю. 1.0 как было.",
     "Sandbox_StayWithMe_DailyFriendCap": "Дневной предел дружбы",
     "Sandbox_StayWithMe_DailyFriendCap_tooltip": "Сколько дружбы за день от разговора, дел и подарков, до надбавок. Обычно 10.",
+    "Sandbox_StayWithMe_DailyFriendLossCap": "Daily Friendship Loss Cap",
+    "Sandbox_StayWithMe_DailyFriendLossCap_tooltip": "Maximum friendship lost per day from typed LLM chat. Default 5.",
     "Sandbox_StayWithMe_DailyRomanceCap": "Дневной предел романтики",
     "Sandbox_StayWithMe_DailyRomanceCap_tooltip": "Сколько романтики за день, до надбавок. Только когда романтика уже открыта. Обычно 6.",
     "Sandbox_StayWithMe_GiftAffectionMultiplier": "Множитель подарков",

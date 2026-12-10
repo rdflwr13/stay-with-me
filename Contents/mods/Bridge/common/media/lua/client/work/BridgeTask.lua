@@ -5929,6 +5929,8 @@ end
 
 local function applyEat(body, item, pct)
     if body == nil or item == nil then return false end
+    local replace = nil
+    pcall(function() replace = item:getReplaceOnUse() end)
     local removed = false
     pcall(function()
         local cont = item:getContainer()
@@ -5939,6 +5941,15 @@ local function applyEat(body, item, pct)
     end)
     if not removed then
         pcall(BridgeCare.consume, item, Bridge.mp == true)
+    end
+    if type(replace) == "string" and replace ~= "" then
+        local fullType = nil
+        pcall(function() fullType = moduleDotType(item:getModuleName(), replace) end)
+        local empty = nil
+        if fullType ~= nil then pcall(function() empty = instanceItem(fullType) end) end
+        if empty ~= nil and BridgeGunRules ~= nil and type(BridgeGunRules.addToBody) == "function" then
+            pcall(BridgeGunRules.addToBody, body, empty)
+        end
     end
     if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
     return true

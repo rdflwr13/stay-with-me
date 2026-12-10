@@ -17,6 +17,7 @@ BridgeSocial.lastCheck = 0
 BridgeSocial.sentAt = -9999
 BridgeSocial.info = "none"
 BridgeSocial.CAR_CHAT_CHANCE = 0.6
+Bridge.talkVoice = nil
 
 local COMBAT_KILL_STEP = 5
 local COMBAT_DAILY_CAP = 3
@@ -179,7 +180,7 @@ function BridgeSocial.line(pool)
     return text
 end
 
-local function say(pool, routine)
+local function say(pool, routine, talkId)
     local menu = BridgeSocial.menuSpeech == true
     if not menu and routine == true and Bridge ~= nil and type(Bridge.speechBusy) == "function" and Bridge.speechBusy() then
         return nil
@@ -190,6 +191,12 @@ local function say(pool, routine)
     end
     local text = BridgeSocial.line(pool)
     if text ~= nil then
+        if talkId ~= nil and type(Bridge.talkVoice) == "function" then
+            if type(Bridge.markSpeech) == "function" then Bridge.markSpeech() end
+            if BridgeMoments ~= nil and Bridge.time ~= nil then BridgeMoments.lastLine = Bridge.time end
+            pcall(Bridge.talkVoice, talkId, pool, text)
+            return text
+        end
         Bridge.speakText(text)
         if BridgeMoments ~= nil and Bridge.time ~= nil then BridgeMoments.lastLine = Bridge.time end
     end
@@ -292,6 +299,7 @@ local function rollDay(r)
     r.dressR = 0
     r.giftF = 0
     r.giftR = 0
+    r.llmNegF = 0
     BridgeSocial.save(true)
 end
 
@@ -339,6 +347,26 @@ local function gain(r, df, dr, relaxed)
     popRel(df, dr)
 
     BridgeSocial.save(true)
+end
+
+
+function BridgeSocial.llmAward(df, dr)
+    local r = rel()
+    if r == nil then return false end
+    rollDay(r)
+    df = tonumber(df) or 0
+    dr = tonumber(dr) or 0
+    if df > 2 then df = 2 elseif df < -2 then df = -2 end
+    if dr > 2 then dr = 2 elseif dr < -2 then dr = -2 end
+    if df < 0 then
+        local cap = BridgeData.sandboxNumber("DailyFriendLossCap", 5, 0, 50)
+        local used = tonumber(r.llmNegF) or 0
+        local room = cap - used
+        if room <= 0 then df = 0 elseif -df > room then df = -room end
+        r.llmNegF = used + (-df)
+    end
+    gain(r, df, dr)
+    return true
 end
 
 
@@ -2146,7 +2174,7 @@ local function talkImpl(id)
             local okMood, mood = pcall(BridgeMood.talked, a.mood or id)
             log(id .. " mood: " .. tostring(okMood and mood or ("error " .. tostring(mood))))
         end
-        say(id .. "_Good")
+        say(id .. "_Good", nil, id)
         BridgeSocial.info = string.format("%s good f=%d r=%d", id, r.f, r.r)
         log(BridgeSocial.info)
         return BridgeSocial.info
@@ -2184,7 +2212,7 @@ local function talkImpl(id)
         local tiered = id .. (ok and "_Good_" or "_Bad_") .. group
         if lineCount(tiered) > 0 then pool = tiered end
     end
-    say(pool)
+    say(pool, nil, id)
     gesture(ok and a.anim[1] or a.anim[2])
 
     if ok and BridgeMood ~= nil then
