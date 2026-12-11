@@ -383,7 +383,15 @@ function BridgeSocial.deed(kind)
         popRel(heal, 0)
     elseif kind == "meet" then
         gain(r, 4, 0)
-        Bridge.noteEvent("meet", "meet")
+        local x, y = nil, nil
+        if BridgeMap ~= nil and type(BridgeMap.where) == "function" then
+            pcall(function() x, y = BridgeMap.where() end)
+        end
+        if x ~= nil and y ~= nil then
+            Bridge.noteEvent("meet", string.format("met at %d,%d", math.floor(x), math.floor(y)))
+        else
+            Bridge.noteEvent("meet", "met")
+        end
     end
     BridgeSocial.save(true)
 end
@@ -810,7 +818,11 @@ function BridgeSocial.dropped(item)
     if BridgeSocial.RECEIVE_ENABLED == 0 then return false end
     local said = false
     pcall(function() said = BridgeMoments.say("CarryDrop", 5 * 60, "soft", "CarryDrop") == true end)
-    if said then Bridge.noteEvent("carry_drop", "drop") end
+    if said then
+        local label = nil
+        if item ~= nil and type(item.getType) == "function" then pcall(function() label = item:getType() end) end
+        Bridge.noteEvent("carry_drop", "drop " .. tostring(label or "item"))
+    end
     return said
 end
 
@@ -1531,7 +1543,7 @@ end
 
 
 
-function BridgeSocial.received(item)
+function BridgeSocial.received(item, source)
     if item == nil then return false end
 
 
@@ -1610,7 +1622,7 @@ function BridgeSocial.received(item)
         end
     else
         if gift ~= nil and pool ~= "ReceiveAgain" and pool ~= "CarryFull" then pool = gift end
-        BridgeSocial.receiveSay(pool, item)
+        BridgeSocial.receiveSay(pool, item, source)
     end
 
     local anim = RECEIVE_GESTURE[pool]
@@ -1659,7 +1671,7 @@ function BridgeSocial.maleGift(item, pool)
 end
 
 
-function BridgeSocial.receiveSay(pool, item)
+function BridgeSocial.receiveSay(pool, item, source)
     if pool == nil then return false end
     if BridgeSocial.RECEIVE_ENABLED == 0 then return false end
     local fight = false
@@ -1672,7 +1684,7 @@ function BridgeSocial.receiveSay(pool, item)
         pcall(function() handled = BridgeGunTalk.handles(pool) == true end)
     end
     if handled then
-        pcall(function() said = BridgeGunTalk.receive(pool, item) == true end)
+        pcall(function() said = BridgeGunTalk.receive(pool, item, source) == true end)
         return said
     end
 
@@ -1685,7 +1697,9 @@ function BridgeSocial.receiveSay(pool, item)
             label = string.lower((string.gsub(tostring(pool), "^Receive", "")))
             if label == "" then label = tostring(pool) end
         end
-        Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label))
+        if source == nil then
+            Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label))
+        end
     end
     return said
 end

@@ -1,8 +1,3 @@
--- Bridge commands for AI agents: per-command replies, help, waiting on a condition,
--- screenshots, the companion profile, giving her items, and world events.
--- BridgeMain calls BridgeAgent.run from Bridge.run, BridgeAgent.result after each command,
--- and BridgeAgent.poll before reading in.txt.
-
 BridgeAgent = BridgeAgent or {}
 BridgeAgent.RESULTS_FILE = "bridge/results.txt"
 BridgeAgent.WATCH_EVERY = 120
@@ -337,7 +332,13 @@ function BridgeAgent.watch()
     pcall(function() dead = p:isDead() == true end)
     if dead and not s.dead then
         event("world.player_dead", "")
-        Bridge.noteEvent("player_dead", "dead")
+        local px, py = nil, nil
+        pcall(function() px, py = p:getX(), p:getY() end)
+        if px ~= nil and py ~= nil then
+            Bridge.noteEvent("player_dead", string.format("dead at %d,%d", math.floor(px), math.floor(py)))
+        else
+            Bridge.noteEvent("player_dead", "dead")
+        end
     end
     s.dead = dead
     if dead then return end
@@ -354,11 +355,28 @@ function BridgeAgent.watch()
         end
     end
 
-    local car = false
-    pcall(function() car = p:getVehicle() ~= nil end)
+    local veh = nil
+    pcall(function() veh = p:getVehicle() end)
+    local car = veh ~= nil
     if s.car ~= nil and car ~= s.car then
         event(car and "world.car_in" or "world.car_out", "")
-        Bridge.noteEvent("car", car and "in" or "out")
+        if car then
+            local label = "vehicle"
+            local script = nil
+            if type(veh.getScript) == "function" then pcall(function() script = veh:getScript() end) end
+            if script ~= nil then
+                if type(script.getName) == "function" then pcall(function() label = script:getName() end) end
+                if type(label) ~= "string" or label == "" then
+                    if type(script.getFullName) == "function" then pcall(function() label = script:getFullName() end) end
+                end
+            end
+            local seat = nil
+            if type(veh.getSeat) == "function" then pcall(function() seat = veh:getSeat(p) end) end
+            s.carLabel = label
+            Bridge.noteEvent("car", "in " .. tostring(label) .. " seat " .. tostring(seat))
+        else
+            Bridge.noteEvent("car", "out " .. tostring(s.carLabel or "vehicle"))
+        end
     end
     s.car = car
 

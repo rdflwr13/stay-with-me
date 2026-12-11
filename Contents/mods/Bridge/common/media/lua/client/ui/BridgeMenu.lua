@@ -32,8 +32,6 @@ local function tip(option, text)
     end)
 end
 
--- Minimal in-memory context that mirrors the ISContextMenu methods BridgeMenu
--- uses, so the same option tree can be built without a live UI context.
 BridgeMenu.TreeContext = {}
 BridgeMenu.TreeContext.__index = BridgeMenu.TreeContext
 
@@ -389,17 +387,20 @@ function BridgeMenu.onReport()
 end
 
 function BridgeMenu.onFollow()
-    Bridge.setMode("follow")
+    local res = Bridge.setMode("follow")
+    if res == "mode=follow" then Bridge.noteEvent("order", "follow") end
         Bridge.speakAck("Follow")
 end
 
 function BridgeMenu.onWait()
-    Bridge.setMode("wait")
+    local res = Bridge.setMode("wait")
+    if res == "mode=wait" then Bridge.noteEvent("order", "wait") end
         Bridge.speakAck("Wait")
 end
 
 function BridgeMenu.onRest()
-    Bridge.setMode("rest")
+    local res = Bridge.setMode("rest")
+    if res == "mode=rest" then Bridge.noteEvent("order", "rest") end
         Bridge.speakAck("Rest")
 end
 
@@ -424,6 +425,7 @@ function BridgeMenu.onHome()
     if res == "no home" then
         Bridge.speakText(tr("HomeNone"))
     else
+        Bridge.noteEvent("order", "home")
         Bridge.speakAck("HomeMode")
     end
 end
@@ -458,7 +460,8 @@ end
 
 
 function BridgeMenu.onKeepSide(side)
-    Bridge.setKeep(side)
+    local res = Bridge.setKeep(side)
+    if res == "keep=" .. tostring(side) then Bridge.noteEvent("order", "keep " .. tostring(side)) end
         if present() then Bridge.speakAck("Keep_" .. tostring(side)) end
 end
 
@@ -466,12 +469,14 @@ end
 function BridgeMenu.onKeepDistance(which)
     local far = which == "far"
     Bridge.setFar(far)
+    Bridge.noteEvent("order", far and "keep farther" or "keep closer")
         if present() then Bridge.speakAck(far and "KeepFarther" or "KeepCloser") end
 end
 
 
 function BridgeMenu.onCombat(mode)
-    Bridge.setCombat(mode)
+    local res = Bridge.setCombat(mode)
+    if res == "combat=" .. tostring(mode) then Bridge.noteEvent("order", "combat " .. tostring(mode)) end
         if present() then Bridge.speakAck("Combat_" .. tostring(mode)) end
 end
 
@@ -518,6 +523,7 @@ function BridgeMenu.onRenameDone(target, button, playerNum)
     local text = nil
     pcall(function() text = button.parent.entry:getText() end)
     Bridge.setName(text)
+    Bridge.noteEvent("order", "rename " .. tostring(text or ""))
         if present() then Bridge.speakAck("Renamed", name()) end
 end
 
@@ -3464,7 +3470,10 @@ local function bedDesignation(context, bed)
     end
     if not isHerBed then
         addCompanion(context, bed, tr("SetBed", name()), nil, function()
-            if Bridge.setBed(bed) == true then Bridge.speakAck("BedSet") end
+            if Bridge.setBed(bed) == true then
+                Bridge.noteEvent("order", "bed set")
+                Bridge.speakAck("BedSet")
+            end
         end)
     else
         local her = addCompanion(context, bed, tr("HerBed", name()), nil, function() end)
@@ -3474,6 +3483,7 @@ local function bedDesignation(context, bed)
         end
         addCompanion(context, bed, tr("ClearBed", name()), nil, function()
             Bridge.clearBed()
+            Bridge.noteEvent("order", "bed clear")
             Bridge.speakAck("BedCleared")
         end)
     end

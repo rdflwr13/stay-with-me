@@ -836,6 +836,7 @@ function BridgeCar.closeDoor(why)
     BridgeCar.opened, BridgeCar.closeAt = nil, nil
     if o == nil then return end
     if isOpen(o.part) or Bridge.mp then setDoor(o.car, o.part, false) end
+    Bridge.noteEvent("car_door", "closed " .. tostring(why))
     log("door closed: " .. tostring(why))
 end
 
@@ -986,6 +987,7 @@ function BridgeCar.stop(why)
     end
     BridgeCar.closeDoor("stop")
     BridgeCar.release()
+    Bridge.noteEvent("car_stop", tostring(BridgeCar.seat) .. " " .. tostring(why))
     BridgeCar.state, BridgeCar.phase = "idle", nil
     BridgeCar.car, BridgeCar.seat, BridgeCar.lap, BridgeCar.exit = nil, nil, false, nil
     BridgeCar.tried = {}
@@ -1061,6 +1063,7 @@ local function setInside(car, why)
     if BridgeParked ~= nil then pcall(BridgeParked.enter, car, why) end
     BridgeCar.reserve(true)
     BridgeCar.info = "inside: " .. tostring(why)
+    Bridge.noteEvent("car_enter", tostring(BridgeCar.seat) .. " " .. tostring(why))
     log(sformat("inside seat=%s%s: %s", tostring(BridgeCar.seat), BridgeCar.lap and " (lap)" or "", tostring(why)))
     if BridgeSeatPuppet ~= nil and type(BridgeSeatPuppet.show) == "function" then
         pcall(BridgeSeatPuppet.show, car)
@@ -1121,6 +1124,7 @@ local function leave(body, why)
     standUp(body)
     BridgeCar.closeDoor("left behind")
     BridgeCar.release()
+    Bridge.noteEvent("car_exit", tostring(BridgeCar.seat) .. " " .. tostring(why))
     BridgeCar.state, BridgeCar.phase = "idle", nil
     BridgeCar.car, BridgeCar.seat, BridgeCar.lap = nil, nil, false
     BridgeCar.tried = {}
@@ -1332,7 +1336,9 @@ local function goingFrame(body, red, car, inCar)
             end
             local p = doorOf(car, seat)
             if p ~= nil and locked(p) then
+                local wasLocked = BridgeCar.phase == "locked"
                 setPhase("locked")
+                if not wasLocked then Bridge.noteEvent("car_door", "locked seat " .. tostring(seat)) end
 
 
                 if not BridgeCar.lockTold then

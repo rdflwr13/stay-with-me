@@ -54,6 +54,7 @@ function BridgeInventory.sayFull()
     if last ~= nil and now - last < 120 then return end
     BridgeInventory.saidFullAt = now
     pcall(function() Bridge.speak("JobLootFull") end)
+    Bridge.noteEvent("loot_full", "inventory")
 end
 
 
@@ -3025,12 +3026,13 @@ end
 
 
 
-function BridgeInventory.handed(item)
+function BridgeInventory.handed(item, source)
     if item == nil or BridgeSocial == nil or BridgeSocial.received == nil then return end
     local b = body()
     local parked = false
     pcall(function() parked = BridgeInventory.giftCar() ~= nil end)
     if b == nil and not parked then return end
+    if source ~= nil and Bridge ~= nil and type(Bridge.lootAdd) == "function" then Bridge.lootAdd(source, item) end
     local id = nil
     pcall(function() id = item:getID() end)
     if id ~= nil and (BridgeInventory.toWear[id] ~= nil or BridgeInventory.pending[id] ~= nil) then return end
@@ -3039,7 +3041,7 @@ function BridgeInventory.handed(item)
         pcall(function() worn = b:isEquippedClothing(item) end)
         if worn then return end
     end
-    pcall(BridgeSocial.received, item)
+    pcall(BridgeSocial.received, item, source)
 end
 
 
@@ -3828,7 +3830,8 @@ function BridgeInventory.giftOption(context, b, player, list, dest)
         end
         if unit == nil then return end
         if hers then
-            pcall(BridgeSocial.received, unit)
+            if Bridge ~= nil and type(Bridge.lootAdd) == "function" then Bridge.lootAdd("player", unit) end
+            pcall(BridgeSocial.received, unit, "player")
             if b ~= nil then pcall(BridgeInventory.giftHanded, b) end
             return
         end
@@ -4660,6 +4663,22 @@ function BridgeInventory.inBody(container)
     return outer == inv
 end
 
+function BridgeInventory.sourceFor(cont, character)
+    if cont == nil then return "container" end
+    local playerInv = nil
+    if character ~= nil then pcall(function() playerInv = character:getInventory() end) end
+    if playerInv ~= nil and cont == playerInv then return "player" end
+    local ct = nil
+    pcall(function() ct = cont:getType() end)
+    if ct == "floor" then return "floor" end
+    local dead = false
+    if type(instanceof) == "function" then
+        pcall(function() dead = instanceof(cont:getParent(), "IsoDeadBody") == true end)
+    end
+    if dead then return "body" end
+    return "container"
+end
+
 
 function BridgeInventory.receive(args)
     if type(args.iseq) == "number" then Bridge.iseq = args.iseq end
@@ -5385,8 +5404,38 @@ if ISInventoryTransferAction ~= nil and not ISInventoryTransferAction.bridgeWrap
         pcall(function()
             if self.bridgeDir == "give" and BridgeInventory.inBody(self.destContainer)
                 and not BridgeInventory.inBody(self.srcContainer) then
+                local source = BridgeInventory.sourceFor(self.srcContainer, self.character)
                 for i = 1, #group do
-                    if group[i] ~= nil then BridgeInventory.handed(group[i]) end
+                    if group[i] ~= nil then BridgeInventory.handed(group[i], source) end
+                end
+                if Bridge ~= nil and type(Bridge.lootFlushIfIdle) == "function" then
+                    Bridge.lootFlushIfIdle(source, self.character, self)
+                end
+            end
+        end)
+        pcall(function()
+            if BridgeInventory.inBody(self.srcContainer)
+                and not BridgeInventory.inBody(self.destContainer) then
+                local playerInv = nil
+                pcall(function() playerInv = self.character:getInventory() end)
+                if playerInv == nil or self.destContainer ~= playerInv then
+                    local source = nil
+                    if self.bridgeDepositTask then
+                        source = self.bridgeHome and "home" or "storage"
+                    else
+                        local ct = nil
+                        pcall(function() ct = self.destContainer:getType() end)
+                        if type(ct) == "string" and ct ~= "" then source = ct else source = "container" end
+                    end
+                    local g = self.group or { self.item }
+                    for i = 1, #g do
+                        if g[i] ~= nil and Bridge ~= nil and type(Bridge.depositAdd) == "function" then
+                            Bridge.depositAdd(source, g[i])
+                        end
+                    end
+                    if Bridge ~= nil and type(Bridge.depositFlushIfIdle) == "function" then
+                        Bridge.depositFlushIfIdle(source, self.character, self)
+                    end
                 end
             end
         end)
@@ -6058,7 +6107,38 @@ if ISInventoryTransferAction ~= nil and ISInventoryTransferAction.perform ~= nil
         pcall(function()
             if self.item ~= nil and BridgeInventory.inBody(self.destContainer)
                 and not BridgeInventory.inBody(self.srcContainer) then
-                BridgeInventory.handed(self.item)
+                local source = BridgeInventory.sourceFor(self.srcContainer, self.character)
+                BridgeInventory.handed(self.item, source)
+                if Bridge ~= nil and type(Bridge.lootFlushIfIdle) == "function" then
+                    Bridge.lootFlushIfIdle(source, self.character, self)
+                end
+            end
+        end)
+
+        pcall(function()
+            if BridgeInventory.inBody(self.srcContainer)
+                and not BridgeInventory.inBody(self.destContainer) then
+                local playerInv = nil
+                pcall(function() playerInv = self.character:getInventory() end)
+                if playerInv == nil or self.destContainer ~= playerInv then
+                    local source = nil
+                    if self.bridgeDepositTask then
+                        source = self.bridgeHome and "home" or "storage"
+                    else
+                        local ct = nil
+                        pcall(function() ct = self.destContainer:getType() end)
+                        if type(ct) == "string" and ct ~= "" then source = ct else source = "container" end
+                    end
+                    local g = self.group or { self.item }
+                    for i = 1, #g do
+                        if g[i] ~= nil and Bridge ~= nil and type(Bridge.depositAdd) == "function" then
+                            Bridge.depositAdd(source, g[i])
+                        end
+                    end
+                    if Bridge ~= nil and type(Bridge.depositFlushIfIdle) == "function" then
+                        Bridge.depositFlushIfIdle(source, self.character, self)
+                    end
+                end
             end
         end)
 

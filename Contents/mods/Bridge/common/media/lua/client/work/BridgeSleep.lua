@@ -527,7 +527,19 @@ function BridgeSleep.flushQueue()
                     BridgeSleep.letting = false
                     if not ok then warn("queued sleep call failed: " .. tostring(err)) end
                     log("sleep let through")
-                    Bridge.noteEvent("sleep", "sleep")
+                    local bed = entry.args ~= nil and entry.args[2] or nil
+                    local label = nil
+                    if bed ~= nil then
+                        if type(bed.getName) == "function" then pcall(function() label = bed:getName() end) end
+                        if type(label) ~= "string" or label == "" then
+                            if type(bed.getObjectName) == "function" then pcall(function() label = bed:getObjectName() end) end
+                        end
+                    end
+                    if type(label) == "string" and label ~= "" then
+                        Bridge.noteEvent("sleep", "sleep " .. label)
+                    else
+                        Bridge.noteEvent("sleep", "sleep")
+                    end
                 end
             end
         end

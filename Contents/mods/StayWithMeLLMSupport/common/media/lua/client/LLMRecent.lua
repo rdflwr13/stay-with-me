@@ -4,26 +4,113 @@ LLMRecent.EVENTS_FILE = "recent-events.txt"
 LLMRecent.MAX_STORED = 100
 LLMRecent.EVENT_KINDS = {}
 
-local EVENT_KIND_LIST = {
-    "fight_end", "fight_at", "kills", "horde", "place", "place_again",
-    "city", "city_again", "home", "storage", "job_end", "job_start",
-    "job_cancel", "deposit", "loot", "chore_end", "chore_abort", "chore_stop",
-    "chore_fail", "chore_blacklist", "fetch", "health_step", "wound", "heal",
-    "wash", "sleep", "exercise", "gift", "receive", "dress", "equip", "reload",
-    "mag_care", "meet",
-    "carry_drop", "drop", "wear", "unwear", "gear", "transmog", "car",
-    "player_hurt", "player_dead", "climb_tall_start",
-    "climb_tall_done", "affection", "device", "car_enter", "car_exit",
-    "car_stop", "car_task", "car_task_done", "car_seat", "car_door",
-    "car_mechanic", "car_crash", "car_hurt", "car_health", "car_greet",
-    "car_ahead", "car_horde", "car_zombie", "car_fuel", "car_engine",
-    "car_light", "car_radio", "car_weather", "car_state", "car_eating",
-    "car_drinking", "car_animal", "car_fast", "car_reckless", "car_roadkill",
-    "car_lightning",
+LLMRecent.SCHEMA = {
+    fight_end = {
+        legend = "fight_end = outcome + place.",
+        fields = {
+            place = "at <place>",
+            nearbyThreats = "nearbyThreats = zombies within 8 tiles at the busiest moment",
+            targetDist = "targetDist = tiles to the gun target",
+            aimOnly = "aimOnly = no shots fired",
+            shots = "shots = rounds fired",
+            hitEvents = "hitEvents = hit events (pellets/multi-target)",
+            kills = "kills = confirmed kills",
+            playerHit = "playerHit = the player was hurt (omitted when not)",
+        },
+    },
+    fight_at = { legend = "fight_at = fight end location (legacy)." },
+    kills = { legend = "kills = confirmed kills." },
+    horde = { legend = "horde = zombies nearby." },
+    place = { legend = "place = first visit; (area) = resolved by area; (building) = named building." },
+    place_again = { legend = "place_again = re-entry after a gap." },
+    city = { legend = "city = first visit to a city." },
+    city_again = { legend = "city_again = re-entry to a city." },
+    home = { legend = "home = returned/at home + hours." },
+    storage = { legend = "storage = mark/unmark + place." },
+    job_start = { legend = "job_start = job + target (+ together = with the player)." },
+    job_end = { legend = "job_end = job + outcome; done/fail only when non-zero." },
+    job_cancel = { legend = "job_cancel = job + reason." },
+    deposit = { legend = "deposit = destination (home/storage) + item names." },
+    loot = { legend = "loot = source (player/floor/body/container/area) + item names; area adds a total." },
+    chore_end = { legend = "chore_end = chore + result." },
+    chore_abort = { legend = "chore_abort = chore." },
+    chore_stop = { legend = "chore_stop = chore." },
+    chore_fail = { legend = "chore_fail = chore + reason + count." },
+    chore_blacklist = { legend = "chore_blacklist = reason." },
+    fetch = { legend = "fetch = source + item." },
+    health_step = { legend = "health_step = care step." },
+    wound = { legend = "wound = type + body part." },
+    heal = { legend = "heal = count." },
+    wash = { legend = "wash = kind + count." },
+    sleep = { legend = "sleep = bed." },
+    exercise = { legend = "exercise = done." },
+    gift = { legend = "gift = item + reaction." },
+    receive = { legend = "receive = source + item." },
+    dress = { legend = "dress = outfit." },
+    equip = { legend = "equip = item." },
+    reload = { legend = "reload = gun + rounds." },
+    mag_care = { legend = "mag_care = mode + magazine." },
+    meet = { legend = "meet = place." },
+    carry_drop = { legend = "carry_drop = item." },
+    drop = { legend = "drop = item." },
+    wear = { legend = "wear = item." },
+    unwear = { legend = "unwear = item." },
+    gear = { legend = "gear = attach/detach slot + item." },
+    transmog = { legend = "transmog = outfit." },
+    car = { legend = "car = player vehicle in/out." },
+    player_hurt = { legend = "player_hurt = health." },
+    player_dead = { legend = "player_dead = place." },
+    climb_tall_start = { legend = "climb_tall_start = height." },
+    climb_tall_done = { legend = "climb_tall_done = done." },
+    affection = { legend = "affection = moment." },
+    device = { legend = "device = tv/radio + room." },
+    car_enter = { legend = "car_enter = companion enters a car; seat + reason." },
+    car_exit = { legend = "car_exit = companion leaves a car; seat + reason." },
+    car_stop = { legend = "car_stop = companion car action stopped; seat + reason." },
+    car_door = { legend = "car_door = door closed or locked." },
+    car_task = { legend = "car_task = companion car task." },
+    car_task_done = { legend = "car_task_done = companion car task done." },
+    car_seat = { legend = "car_seat = seat change." },
+    car_mechanic = { legend = "car_mechanic = repair." },
+    car_crash = { legend = "car_crash = crash." },
+    car_hurt = { legend = "car_hurt = damage." },
+    car_health = { legend = "car_health = health." },
+    car_greet = { legend = "car_greet = greeting." },
+    car_ahead = { legend = "car_ahead = road ahead." },
+    car_horde = { legend = "car_horde = zombies." },
+    car_zombie = { legend = "car_zombie = zombie." },
+    car_fuel = { legend = "car_fuel = fuel." },
+    car_engine = { legend = "car_engine = engine." },
+    car_light = { legend = "car_light = lights." },
+    car_radio = { legend = "car_radio = radio." },
+    car_weather = { legend = "car_weather = weather." },
+    car_state = { legend = "car_state = state." },
+    car_eating = { legend = "car_eating = eating." },
+    car_drinking = { legend = "car_drinking = drinking." },
+    car_animal = { legend = "car_animal = animal." },
+    car_fast = { legend = "car_fast = speed." },
+    car_reckless = { legend = "car_reckless = driving." },
+    car_roadkill = { legend = "car_roadkill = roadkill." },
+    car_lightning = { legend = "car_lightning = lightning." },
+    horse = { legend = "horse = mount/dismount." },
+    home_set = { legend = "home_set = home or corpse pile set." },
+    order = { legend = "order = player order (follow/wait/rest/home/keep/combat/rename/bed)." },
+    deposit_fail = { legend = "deposit_fail = why a deposit could not start." },
+    loot_full = { legend = "loot_full = inventory full or truncated." },
 }
 
-for i = 1, #EVENT_KIND_LIST do
-    LLMRecent.EVENT_KINDS[EVENT_KIND_LIST[i]] = true
+LLMRecent.FIELD_ORDER = { "place", "nearbyThreats", "targetDist", "aimOnly", "shots", "hitEvents", "kills", "playerHit" }
+
+LLMRecent.LEGEND_ORDER = {
+    "receive", "fetch", "place", "place_again", "fight_end", "job_start", "job_end",
+    "loot", "deposit", "car", "car_enter", "car_exit", "car_door", "car_stop",
+    "gear", "horse", "home_set", "order", "deposit_fail", "loot_full",
+    "wound", "sleep", "meet", "device", "storage", "wash", "home",
+    "climb_tall_start", "climb_tall_done",
+}
+
+for kind, _ in pairs(LLMRecent.SCHEMA) do
+    LLMRecent.EVENT_KINDS[kind] = true
 end
 
 local function hex(text)
@@ -169,16 +256,66 @@ function LLMRecent.readEvents()
     return out
 end
 
+local function hasToken(text, token)
+    if type(text) ~= "string" or type(token) ~= "string" or token == "" then return false end
+    local start = 1
+    while true do
+        local i, j = string.find(text, token, start, true)
+        if i == nil then return false end
+        local before = i > 1 and string.sub(text, i - 1, i - 1) or ""
+        local after = string.sub(text, j + 1, j + 1)
+        local bw = before == "" or string.find(before, "[%w_]") == nil
+        local aw = after == "" or string.find(after, "[%w_]") == nil
+        if bw and aw then return true end
+        start = j + 1
+    end
+end
+
+local function fieldToken(frag)
+    if type(frag) ~= "string" then return nil end
+    return string.match(frag, "^([%a_]+)")
+end
+
 function LLMRecent.buildEventBlock()
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" then return nil end
     local max = tonumber(LLMConfig.get("recentEventMax")) or 50
     if max <= 0 then return nil end
     local list = LLMRecent.readEvents()
     if #list == 0 then return nil end
-    local lines = { "[RECENT EVENTS]",
-        "Newest first. receive/loot/fetch = source + item. place first/again = first visit. fight_at = fight end location.",
-        "nearbyThreats = zombies within 8 tiles at the busiest moment. targetDist = tiles to the gun target. aimOnly = no shots fired.",
-        "kills = confirmed kills. playerHit = the player was hurt. hitEvents = hit events (pellets/multi-target)." }
+    local present = {}
+    local bodies = {}
+    for i = 1, #list do
+        present[list[i].kind] = true
+        bodies[i] = tostring(list[i].text)
+    end
+    local window = table.concat(bodies, "\n")
+    local lines = { "[RECENT EVENTS]", "Newest first." }
+    local schema = LLMRecent.SCHEMA or {}
+    local order = LLMRecent.LEGEND_ORDER or {}
+    local fieldOrder = LLMRecent.FIELD_ORDER or {}
+    local seen = {}
+    local function emit(kind)
+        if seen[kind] or not present[kind] then return end
+        seen[kind] = true
+        local entry = schema[kind]
+        if entry == nil then return end
+        local parts = {}
+        if entry.legend ~= nil then parts[#parts + 1] = entry.legend end
+        if entry.fields ~= nil then
+            local frags = {}
+            for _, key in ipairs(fieldOrder) do
+                local frag = entry.fields[key]
+                if frag ~= nil then
+                    local token = fieldToken(frag)
+                    if token ~= nil and hasToken(window, token) then frags[#frags + 1] = frag end
+                end
+            end
+            if #frags > 0 then parts[#parts + 1] = table.concat(frags, ". ") .. "." end
+        end
+        if #parts > 0 then lines[#lines + 1] = table.concat(parts, " ") end
+    end
+    for _, kind in ipairs(order) do emit(kind) end
+    for kind, _ in pairs(present) do emit(kind) end
     for i = 1, math.min(max, #list) do
         lines[#lines + 1] = "[" .. tostring(list[i].stamp) .. "] " .. tostring(list[i].kind) .. " " .. tostring(list[i].text)
     end

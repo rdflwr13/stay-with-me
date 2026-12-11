@@ -594,6 +594,7 @@ function BridgeTask.kinds.lootArea.update(body)
                 BridgeTask.lootAct = nil
                 BridgeTask.lootSrc = nil
                 BridgeTask.lootTook = (BridgeTask.lootTook or 0) + 1
+                if Bridge ~= nil and type(Bridge.lootAdd) == "function" then Bridge.lootAdd("area", pend) end
                 if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() end
                 if not BridgeTask.lootSaid then
                     BridgeTask.lootSaid = true

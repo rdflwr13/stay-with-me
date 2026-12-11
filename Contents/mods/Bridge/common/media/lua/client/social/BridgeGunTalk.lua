@@ -190,7 +190,7 @@ function BridgeGunTalk.equip(item)
 end
 
 
-function BridgeGunTalk.receive(pool, item)
+function BridgeGunTalk.receive(pool, item, source)
     local said = nil
     if NEUTRAL[pool] == true then
         said = BridgeGunTalk.sayNeutral(pool, 5 * 60, pool)
@@ -202,7 +202,9 @@ function BridgeGunTalk.receive(pool, item)
         if item ~= nil then pcall(function() n = tonumber(item:getCount()) or 1 end) end
         local label = Bridge.itemLabel(item)
         if label == nil then label = string.lower((string.gsub(tostring(pool), "^Receive", ""))) end
-        Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label) .. " " .. tostring(BridgeGunTalk.band()))
+        if source == nil then
+            Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label) .. " " .. tostring(BridgeGunTalk.band()))
+        end
     end
     return said
 end
@@ -223,7 +225,9 @@ function BridgeGunTalk.loot(pool, item, kind)
         local label = Bridge.itemLabel(item)
         if label == nil then label = string.lower((string.gsub(tostring(pool), "^Receive", ""))) end
         local src = kind or "container"
-        Bridge.noteEvent("loot", tostring(src) .. " " .. tostring(n) .. "x " .. tostring(label) .. " " .. tostring(BridgeGunTalk.band()))
+        if BridgeTask == nil or (BridgeTask.kind ~= "lootArea" and BridgeTask.kind ~= "deposit") then
+            Bridge.lootAdd(src, item)
+        end
     end
     return said
 end

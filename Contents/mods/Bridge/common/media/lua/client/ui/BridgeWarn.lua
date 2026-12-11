@@ -145,6 +145,7 @@ function BridgeWarn.checkInventory(used, cap, truncated)
     if not truncated and used < cap * BridgeWarn.WARN_RATIO then return end
 
     BridgeWarn.shown.inventory = true
+    Bridge.noteEvent("loot_full", truncated and "truncated" or "inventory")
     pcall(function()
         if Bridge ~= nil and type(Bridge.speak) == "function" then Bridge.speak("JobLootFull") end
     end)

@@ -330,7 +330,7 @@ function BridgeMoments.freshWounds(wounds)
         for _, name in ipairs(FLAGS) do
             if f[name] then
 
-                if not k[name] and not first and not k.covered then fresh[name] = true end
+                if not k[name] and not first and not k.covered then fresh[name] = w.key end
                 k[name] = true
             elseif not covered then
                 k[name] = nil
@@ -387,11 +387,14 @@ function BridgeMoments.deviceTick(red, body, danger, busy, fightNow, say)
     local room = nil
     pcall(function() room = sq:getRoom() end)
     if room == nil then return false end
+    local roomName = nil
+    if type(room.getName) == "function" then pcall(function() roomName = room:getName() end) end
+    if type(roomName) ~= "string" or roomName == "" then roomName = "room" end
     local tv, radio = roomDeviceCached(room, sq, math.floor(red:getZ()))
     if tv then
         if BridgeMoments.lastShowAt == nil or Bridge.time - BridgeMoments.lastShowAt >= 30 * 60 then
             if say("EvIdleWorldTV", 10 * MINUTE, false, "IdleWorldTV", "device") then
-                Bridge.noteEvent("device", "tv")
+                Bridge.noteEvent("device", "tv in " .. roomName)
                 return true
             end
         end
@@ -401,7 +404,7 @@ function BridgeMoments.deviceTick(red, body, danger, busy, fightNow, say)
         local inCar = false
         pcall(function() inCar = red:getVehicle() ~= nil end)
         if not inCar and say("EvIdleWorldRadio", 10 * MINUTE, false, "IdleWorldRadio", "device") then
-            Bridge.noteEvent("device", "radio")
+            Bridge.noteEvent("device", "radio in " .. roomName)
             return true
         end
     end
@@ -470,9 +473,9 @@ function BridgeMoments.update(body)
     pcall(function() wounds = BridgeHeal.scan(red) end)
     local fresh = BridgeMoments.freshWounds(wounds)
     local names = {}
-    for k, _ in pairs(fresh) do
+    for k, v in pairs(fresh) do
         names[#names + 1] = k
-        Bridge.noteEvent("wound", tostring(k))
+        Bridge.noteEvent("wound", tostring(k) .. " " .. tostring(v))
         BridgeMoments.pending[k] = Bridge.time
     end
     if #names > 0 then
@@ -625,7 +628,6 @@ function BridgeMoments.update(body)
                 and nightNow() and BridgeMoments.dateDay ~= day then
             if momentSay("EvAffectionDate", 90 * MINUTE, false, "AffectionDate") then
                 BridgeMoments.dateDay = day
-                Bridge.noteEvent("affection", "date")
                 return
             end
         end

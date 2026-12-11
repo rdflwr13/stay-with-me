@@ -422,6 +422,7 @@ BridgeTask.lootSrc = nil
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.exercisePhase = nil
@@ -3673,6 +3674,8 @@ function BridgeTask.dangerNear(body, radius)
 end
 
 function BridgeTask.reset()
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if BridgeTask.walkLadder ~= nil then
         if BridgeLadder ~= nil then pcall(BridgeLadder.cleanupSegment, Bridge.body, false) end
         BridgeTask.walkLadder = nil
@@ -3753,6 +3756,7 @@ function BridgeTask.reset()
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.sitPlan = nil
@@ -3784,6 +3788,8 @@ function BridgeTask.reset()
 end
 
 function BridgeTask.start(kind, targets, corpseDest, opts)
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if BridgeTask.ENABLED ~= 1 then return "disabled" end
     if BridgeTask.active then return "busy" end
     if Bridge == nil or not Bridge.alive() or Bridge.kind ~= "zombie" then return "no body" end
@@ -4208,7 +4214,13 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     if type(firstTarget) == "table" and firstTarget.together == true then
         startText = startText .. " together"
     end
-    Bridge.noteEvent("job_start", startText)
+    local now = Bridge.time or 0
+    local last = BridgeTask.lastStart
+    local same = last ~= nil and last.kind == kind and last.target == targetLabel
+    if not (same and (now - (last.at or 0)) < 300) then
+        BridgeTask.lastStart = { kind = kind, target = targetLabel, at = now }
+        if kind ~= "lootArea" then Bridge.noteEvent("job_start", startText) end
+    end
     BridgeTask.state = "running"
     BridgeTask.current = nil
     BridgeTask.phase = nil
@@ -4577,6 +4589,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.sitPlan = nil
@@ -4761,6 +4774,8 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 end
 
 function BridgeTask.cancel(reason)
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if not BridgeTask.active then return "idle" end
     BridgeTask.nextJob = nil
     BridgeTask.cancelled = true
@@ -4846,6 +4861,7 @@ function BridgeTask.cancel(reason)
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.layPlan = nil
@@ -4931,8 +4947,10 @@ function BridgeTask.finish()
     elseif BridgeTask.blockedReason ~= nil then
         outcome = "blocked"
     end
-    Bridge.noteEvent("job_end", tostring(finishKind) .. " " .. outcome .. " done " .. tostring(doneN)
-        .. " fail " .. tostring(failN))
+    local endText = tostring(finishKind) .. " " .. outcome
+    if doneN > 0 then endText = endText .. " done " .. tostring(doneN) end
+    if failN > 0 then endText = endText .. " fail " .. tostring(failN) end
+    if finishKind ~= "lootArea" then Bridge.noteEvent("job_end", endText) end
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local def = BridgeTask.kind ~= nil and BridgeTask.kinds[BridgeTask.kind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, body) end
@@ -4979,9 +4997,8 @@ function BridgeTask.finish()
     local wasLootFull = BridgeTask.lootFull == true
     local wasGrabOnly = BridgeTask.grabOnly == true
     local depositFull = BridgeTask.depositFull == true
-    local depositCount = tonumber(BridgeTask.depositCount)
-    if depositCount ~= nil and depositCount > 0 then
-        Bridge.noteEvent("deposit", tostring(depositCount))
+    if finishKind == "deposit" and Bridge ~= nil and type(Bridge.depositFlushAll) == "function" then
+        Bridge.depositFlushAll()
     end
     BridgeTask.depositFull = nil
     BridgeTask.depositCount = nil
@@ -4991,13 +5008,15 @@ function BridgeTask.finish()
     BridgeTask.lootPendingAt = nil
     BridgeTask.lootAct = nil
     BridgeTask.lootSrc = nil
+    BridgeTask.lootNames = nil
     BridgeTask.lootSettled = false
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
-    if (BridgeTask.lootTook or 0) > 0 then
-        Bridge.noteEvent("loot", "area " .. tostring(BridgeTask.lootTook) .. " items")
+    if finishKind == "lootArea" and Bridge ~= nil and type(Bridge.lootFlush) == "function" then
+        Bridge.lootFlush("area")
     end
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     if body ~= nil then pcall(function() BridgeMove.stopPath(body) end) end
@@ -5084,7 +5103,7 @@ function BridgeTask.finish()
                 or finishKind == "read" then
             if (finishKind == "washSink" or finishKind == "shower" or finishKind == "bath")
                     and (BridgeTask.doneCount or 0) > 0 then
-                Bridge.noteEvent("wash", finishKind)
+                Bridge.noteEvent("wash", tostring(finishKind) .. " x" .. tostring(BridgeTask.doneCount or 0))
             end
         elseif finishKind == "brushTeeth" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakText(U.sayGet("MintyFresh")) end

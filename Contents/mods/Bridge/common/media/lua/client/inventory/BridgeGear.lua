@@ -323,6 +323,7 @@ function BridgeGear.attachSlot(b, item, slot, quiet)
         sayGear("Equip", "Got it.")
     end
     log("attached " .. tostring(item:getType()) .. " at " .. tostring(slot.location))
+    Bridge.noteEvent("gear", "attach " .. tostring(slot.location) .. " " .. tostring(item:getType()))
     return true
 end
 
@@ -377,6 +378,7 @@ function BridgeGear.detach(b, item)
     playGearMove(b, animset, "detach")
     sayGear("Unequip", "Taking it off.")
     log("detached " .. tostring(item:getType()))
+    Bridge.noteEvent("gear", "detach " .. tostring(item:getType()))
     return true
 end
 
