@@ -5392,108 +5392,113 @@ if ISInventoryTransferAction ~= nil and not ISInventoryTransferAction.bridgeWrap
         end)
         ISBaseTimedAction.perform(self)
     end
+    function BridgeInventory.wrapTransfer()
+        local originalNew = ISInventoryTransferAction.new
+        ISInventoryTransferAction.new = function(self, character, item, srcContainer, destContainer, time)
+            local o = originalNew(self, character, item, srcContainer, destContainer, time)
 
-    local originalNew = ISInventoryTransferAction.new
-    ISInventoryTransferAction.new = function(self, character, item, srcContainer, destContainer, time)
-        local o = originalNew(self, character, item, srcContainer, destContainer, time)
-
-        BridgeInventory.markHers(o)
-        if BridgeParked ~= nil and (BridgeParked.isParked(srcContainer) or BridgeParked.isParked(destContainer)) then
-            o.stopOnWalk = false
-            o.stopOnRun = false
-        end
-        if not isClient() or self ~= ISInventoryTransferAction or item == nil then return o end
-        local fromBody = BridgeInventory.inBody(srcContainer)
-        local toBody = BridgeInventory.inBody(destContainer)
-        local dir = nil
-        if fromBody and toBody then dir = "inner"
-        elseif toBody then dir = "give"
-        elseif fromBody then dir = "take" end
-        if dir == nil then return o end
-        local inv = character:getInventory()
-        local function carried(c)
-            local outer = nil
-            pcall(function() outer = c:getOutermostContainer() end)
-            return outer == inv
-        end
-        local room = true
-        pcall(function() room = inv:hasRoomFor(character, item) ~= false end)
-        if dir == "give" and not carried(srcContainer) then
-
-
-
-            local srcRef = BridgeInventory.destRef(srcContainer)
-            if srcRef ~= nil then
-                o.bridgeSrc = srcRef
-            elseif room then
-
-
-
-
-            local first = originalNew(self, character, item, srcContainer, inv, time)
-            local fromFloor = false
-            pcall(function() fromFloor = srcContainer:getType() == "floor" end)
-            local herLoot = nil
-            pcall(function() herLoot = BridgeInventory.lootAnimFor(srcContainer) end)
-            local relay = { character = character, item = item, id = item:getID(), dest = destContainer, action = first,
-                            fromFloor = fromFloor, herLoot = herLoot }
-            first:setOnComplete(BridgeInventory.relayGive, relay)
-            first.bridgeRelay = relay
-            BridgeInventory.markHers(first)
-            return first
+            BridgeInventory.markHers(o)
+            if BridgeParked ~= nil and (BridgeParked.isParked(srcContainer) or BridgeParked.isParked(destContainer)) then
+                o.stopOnWalk = false
+                o.stopOnRun = false
             end
-        end
-        setmetatable(o, BridgeTransferAction)
-        o.bridgeDir = dir
-        o.maxTime = 25
-        o.loopedAction = false
+            if not isClient() or self ~= ISInventoryTransferAction or item == nil then return o end
+            local fromBody = BridgeInventory.inBody(srcContainer)
+            local toBody = BridgeInventory.inBody(destContainer)
+            local dir = nil
+            if fromBody and toBody then dir = "inner"
+            elseif toBody then dir = "give"
+            elseif fromBody then dir = "take" end
+            if dir == nil then return o end
+            local inv = character:getInventory()
+            local function carried(c)
+                local outer = nil
+                pcall(function() outer = c:getOutermostContainer() end)
+                return outer == inv
+            end
+            local room = true
+            pcall(function() room = inv:hasRoomFor(character, item) ~= false end)
+            if dir == "give" and not carried(srcContainer) then
 
 
 
 
-        if dir == "give" then
-            local equipped, heavy = false, false
-            pcall(function() equipped = character:isEquipped(item) end)
-            pcall(function() heavy = isForceDropHeavyItem ~= nil and isForceDropHeavyItem(item) end)
-            if equipped and not heavy and ISUnequipAction ~= nil then
-                pcall(function()
-                    local un = ISUnequipAction:new(character, item, 50)
+                local srcRef = BridgeInventory.destRef(srcContainer)
+                if srcRef ~= nil then
+                    o.bridgeSrc = srcRef
+                elseif room then
 
 
 
 
-                    local valid = un.isValid
-                    un.isValid = function(self)
-                        local fits = true
-                        pcall(function() fits = destContainer:hasRoomFor(character, item) ~= false end)
-                        if not fits then
-                            log("unequip before give skipped: no room for " .. tostring(item:getType()))
-                            return false
+                local first = originalNew(self, character, item, srcContainer, inv, time)
+                local fromFloor = false
+                pcall(function() fromFloor = srcContainer:getType() == "floor" end)
+                local herLoot = nil
+                pcall(function() herLoot = BridgeInventory.lootAnimFor(srcContainer) end)
+                local relay = { character = character, item = item, id = item:getID(), dest = destContainer, action = first,
+                                fromFloor = fromFloor, herLoot = herLoot }
+                first:setOnComplete(BridgeInventory.relayGive, relay)
+                first.bridgeRelay = relay
+                first.maxTime = -1
+                BridgeInventory.markHers(first)
+                return first
+                end
+            end
+            setmetatable(o, BridgeTransferAction)
+            o.bridgeDir = dir
+            o.maxTime = 25
+            o.loopedAction = false
+
+
+
+
+            if dir == "give" then
+                local equipped, heavy = false, false
+                pcall(function() equipped = character:isEquipped(item) end)
+                pcall(function() heavy = isForceDropHeavyItem ~= nil and isForceDropHeavyItem(item) end)
+                if equipped and not heavy and ISUnequipAction ~= nil then
+                    pcall(function()
+                        local un = ISUnequipAction:new(character, item, 50)
+
+
+
+
+                        local valid = un.isValid
+                        un.isValid = function(self)
+                            local fits = true
+                            pcall(function() fits = destContainer:hasRoomFor(character, item) ~= false end)
+                            if not fits then
+                                log("unequip before give skipped: no room for " .. tostring(item:getType()))
+                                return false
+                            end
+                            return valid(self)
                         end
-                        return valid(self)
-                    end
-                    ISTimedActionQueue.add(un)
-                end)
-                o.unequipFirst = true
+                        ISTimedActionQueue.add(un)
+                    end)
+                    o.unequipFirst = true
+                end
             end
-        end
-        if dir == "take" and not carried(destContainer) then
-            if BridgeInventory.toFloor(o) then
+            if dir == "take" and not carried(destContainer) then
+                if BridgeInventory.toFloor(o) then
 
 
-                o.bridgeDrop = true
-                BridgeInventory.markHers(o)
-            else
-                o.finalDest = destContainer
-                o.destContainer = inv
+                    o.bridgeDrop = true
+                    BridgeInventory.markHers(o)
+                else
+                    o.finalDest = destContainer
+                    o.destContainer = inv
 
 
 
-                o.bridgeDirect = BridgeInventory.destRef(destContainer)
+                    o.bridgeDirect = BridgeInventory.destRef(destContainer)
+                end
             end
+            return o
         end
-        return o
+        ISInventoryTransferAction.bridgeWrapper = ISInventoryTransferAction.new
     end
+    BridgeInventory.wrapTransfer()
     ISInventoryTransferAction.bridgeWrapped = true
     log("transfer wrapped for multiplayer")
 end

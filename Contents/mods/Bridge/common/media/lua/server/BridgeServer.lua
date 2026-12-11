@@ -14,6 +14,8 @@ BridgeServer.panicSaved = {}
 BridgeServer.panicKeep = {}
 BridgeServer.panicWatch = {}
 BridgeServer.verbose = false
+BridgeServer.logFailures = true
+BridgeServer.failLogged = {}
 BridgeServer.touched = {}
 BridgeServer.lost = {}
 BridgeServer.lostLogged = {}
@@ -50,6 +52,16 @@ local function logf(fmt, ...)
     if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeServer] " .. string.format(fmt, ...)) end
 end
 local function warn(text) print("[BridgeServer] " .. tostring(text)) end
+local function logFail(text)
+    if BridgeServer.logFailures then print("[BridgeServer][FAIL] " .. tostring(text)) end
+end
+local function logFailOnce(key, text)
+    if not BridgeServer.logFailures then return end
+    key = tostring(key)
+    if BridgeServer.failLogged[key] then return end
+    BridgeServer.failLogged[key] = true
+    print("[BridgeServer][FAIL] " .. tostring(text))
+end
 local function tripwire(event, body, reason, caller)
     local sid, oid, pid, ex, inList, asn = nil, nil, nil, nil, nil, nil
     if body ~= nil then
@@ -2860,6 +2872,15 @@ local function onTick()
             BridgeServer.verbose = on
             log("verbose log " .. (on and "on" or "off"))
         end
+        local failOn = true
+        pcall(function()
+            local reader = getFileReader("bridge/failures-off.txt", false)
+            if reader ~= nil then
+                failOn = false
+                reader:close()
+            end
+        end)
+        BridgeServer.logFailures = failOn
     end
 
     if BridgeServer.newSecond and sec % 10 == 0 and tripModOn() then
@@ -3063,6 +3084,8 @@ BridgeServer.junesc = junesc
 BridgeServer.kidsKey = kidsKey
 BridgeServer.log = log
 BridgeServer.logf = logf
+BridgeServer.logFail = logFail
+BridgeServer.logFailOnce = logFailOnce
 BridgeServer.markHuman = markHuman
 BridgeServer.matchRecord = matchRecord
 BridgeServer.nestedKids = nestedKids

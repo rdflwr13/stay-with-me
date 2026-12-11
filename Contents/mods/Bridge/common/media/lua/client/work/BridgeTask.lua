@@ -5979,7 +5979,7 @@ local function applyEat(body, item, pct)
     end
     if type(replace) == "string" and replace ~= "" then
         local fullType = nil
-        pcall(function() fullType = moduleDotType(item:getModuleName(), replace) end)
+        pcall(function() fullType = moduleDotType(item:getModule(), replace) end)
         local empty = nil
         if fullType ~= nil then pcall(function() empty = instanceItem(fullType) end) end
         if empty ~= nil and BridgeGunRules ~= nil and type(BridgeGunRules.addToBody) == "function" then
