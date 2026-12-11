@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "src-flashlight"
+$src = Join-Path $Root "src\swmflashlight"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeFlashlightBeam\common\media\java\client\StayWithMeFlashlightBeam.jar"
 $tmp = Join-Path $env:TEMP ("swmflashlightbeam-" + [guid]::NewGuid().ToString("N"))
@@ -29,6 +29,9 @@ try {
         throw "javac failed for stubs"
     }
 
+    if (-not (Test-Path -LiteralPath $src)) {
+        throw "Missing source folder $src"
+    }
     $files = Get-ChildItem -LiteralPath $src -Recurse -Filter *.java | ForEach-Object { $_.FullName }
     if (-not $files) {
         throw "No Java sources found under $src"
@@ -57,6 +60,11 @@ try {
     }
     if ($entries -notcontains "swmflashlight/Patch_GetTorches.class") {
         throw "Jar is missing swmflashlight/Patch_GetTorches.class"
+    }
+    foreach ($entry in $entries) {
+        if ($entry -like "swmviewpointfix/*" -or $entry -like "swmllm/*") {
+            throw "Jar contains a foreign package entry: $entry"
+        }
     }
 
     Write-Output "Built $out"

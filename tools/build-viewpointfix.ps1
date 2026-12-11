@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "src"
+$src = Join-Path $Root "src\swmviewpointfix"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeViewpointFix\common\media\java\client\StayWithMeViewpointFix.jar"
 $tmp = Join-Path $env:TEMP ("swmviewpointfix-" + [guid]::NewGuid().ToString("N"))
@@ -29,6 +29,9 @@ try {
         throw "javac failed for stubs"
     }
 
+    if (-not (Test-Path -LiteralPath $src)) {
+        throw "Missing source folder $src"
+    }
     $files = Get-ChildItem -LiteralPath $src -Recurse -Filter *.java | ForEach-Object { $_.FullName }
     if (-not $files) {
         throw "No Java sources found under $src"
@@ -72,6 +75,11 @@ try {
     }
     if ($entries -notcontains "swmviewpointfix/Projection.class") {
         throw "Jar is missing swmviewpointfix/Projection.class"
+    }
+    foreach ($entry in $entries) {
+        if ($entry -like "swmflashlight/*" -or $entry -like "swmllm/*") {
+            throw "Jar contains a foreign package entry: $entry"
+        }
     }
 
     Write-Output "Built $out"
