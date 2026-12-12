@@ -1,5 +1,10 @@
 {
     "IGUI_NotAlone_WindowMain": "Main Menu",
+    "IGUI_NotAlone_WarnTitleZombie": "Zombies are disabled",
+    "IGUI_NotAlone_WarnTitleInventory": "Inventory almost full",
+    "IGUI_NotAlone_WarnTitleCompat": "Compatibility notice",
+    "IGUI_NotAlone_WarnTitleSeat": "Seat companion notice",
+    "IGUI_NotAlone_WarnTitleGeneric": "Notice",
     "IGUI_NotAlone_OptUIScale": "UI size",
     "IGUI_NotAlone_OptUIScaleAuto": "Auto",
     "IGUI_NotAlone_OptUIScaleTip": "Size of the companion menu and appearance windows. Auto follows screen height.",

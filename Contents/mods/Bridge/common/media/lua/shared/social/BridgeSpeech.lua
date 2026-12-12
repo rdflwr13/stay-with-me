@@ -10,6 +10,7 @@ BridgeSpeech.state = {}
 BridgeSpeech.auto = nil
 BridgeSpeech.autoDone = false
 BridgeSpeech.status = "idle"
+BridgeSpeech.userOverrides = nil
 
 local function log(text)
     if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeSpeech] " .. tostring(text)) end
@@ -73,6 +74,36 @@ local function cacheKey(mod, lang)
     return tostring(mod) .. "|" .. tostring(lang)
 end
 
+local function readAllLines(reader)
+    local lines = {}
+    local ok = pcall(function()
+        local guard = 0
+        while guard < 60000 do
+            guard = guard + 1
+            local line = reader:readLine()
+            if line == nil then break end
+            lines[#lines + 1] = tostring(line)
+        end
+    end)
+    return lines, ok
+end
+
+local function parseLines(lines)
+    local map = {}
+    local count = 0
+    local bad = 0
+    for i = 1, #lines do
+        local k, value = string.match(lines[i], '^%s*"([^"]+)"%s*:%s*"(.*)"%s*,?%s*$')
+        if k ~= nil then
+            map[k] = decode(value)
+            count = count + 1
+        elseif string.find(lines[i], '"', 1, true) ~= nil then
+            bad = bad + 1
+        end
+    end
+    return map, count, bad
+end
+
 local function readLocale(mod, lang)
     local key = cacheKey(mod, lang)
     if BridgeSpeech.tables[key] ~= nil then return BridgeSpeech.tables[key] end
@@ -85,30 +116,10 @@ local function readLocale(mod, lang)
         local reader = nil
         pcall(function() reader = getModFileReader(mod, candidates[i], false) end)
         if reader ~= nil then
-            local lines = {}
-            local ok = pcall(function()
-                local guard = 0
-                while guard < 60000 do
-                    guard = guard + 1
-                    local line = reader:readLine()
-                    if line == nil then break end
-                    lines[#lines + 1] = tostring(line)
-                end
-            end)
+            local lines, ok = readAllLines(reader)
             pcall(function() reader:close() end)
             if ok and #lines > 0 then
-                local map = {}
-                local count = 0
-                local bad = 0
-                for i = 1, #lines do
-                    local k, value = string.match(lines[i], '^%s*"([^"]+)"%s*:%s*"(.*)"%s*,?%s*$')
-                    if k ~= nil then
-                        map[k] = decode(value)
-                        count = count + 1
-                    elseif string.find(lines[i], '"', 1, true) ~= nil then
-                        bad = bad + 1
-                    end
-                end
+                local map, count, bad = parseLines(lines)
                 if count > 0 then
                     BridgeSpeech.tables[key] = map
                     BridgeSpeech.state[key] = "ok"
@@ -127,6 +138,42 @@ local function readLocale(mod, lang)
     end
     BridgeSpeech.state[key] = "failed"
     return nil
+end
+
+function BridgeSpeech.loadUserOverrides(path)
+    BridgeSpeech.userOverrides = nil
+    if type(path) ~= "string" or path == "" then return false end
+    local reader = nil
+    pcall(function() reader = getFileReader(path, false) end)
+    if reader == nil then
+        log("user override none path=" .. tostring(path))
+        return false
+    end
+    local lines, ok = readAllLines(reader)
+    pcall(function() reader:close() end)
+    if not ok or #lines == 0 then
+        log("user override none path=" .. tostring(path))
+        return false
+    end
+    local map, count, bad = parseLines(lines)
+    local kept = {}
+    local keptCount = 0
+    for k, v in pairs(map) do
+        if type(v) == "string" and v ~= "" then
+            kept[k] = v
+            keptCount = keptCount + 1
+        end
+    end
+    if keptCount == 0 then
+        log("user override none path=" .. tostring(path))
+        return false
+    end
+    BridgeSpeech.userOverrides = kept
+    log(string.format("user override keys=%d loaded=yes path=%s", keptCount, tostring(path)))
+    if bad > 0 then
+        log("user override unmatched=" .. tostring(bad))
+    end
+    return true
 end
 
 local function candidateLangs()
@@ -229,6 +276,8 @@ local function sourceTable()
 end
 
 local function localizedValue(key)
+    local u = BridgeSpeech.userOverrides
+    if type(u) == "table" and u[key] ~= nil then return u[key], true end
     local lang = BridgeSpeech.locale()
     if lang == nil then return nil, false end
     local map = sourceTable()
@@ -314,17 +363,21 @@ function BridgeSpeech.getSay(suffix, a, b)
 end
 
 function BridgeSpeech.info()
+    local override = 0
+    if type(BridgeSpeech.userOverrides) == "table" then
+        override = tableSize(BridgeSpeech.userOverrides)
+    end
     local lang = BridgeSpeech.locale()
-    if lang == nil then return "locale=game keys=0 loaded=no" end
+    if lang == nil then return string.format("locale=game keys=0 loaded=no override=%d", override) end
     if lang == "AUTO" then
         local hit = detectAuto()
-        if hit == nil then return "locale=game keys=0 loaded=no auto=none" end
+        if hit == nil then return string.format("locale=game keys=0 loaded=no auto=none override=%d", override) end
         local map = BridgeSpeech.tables[cacheKey(hit.mod, hit.lang)]
         local n = map ~= nil and tableSize(map) or 0
-        return string.format("locale=%s mod=%s keys=%d loaded=yes", hit.lang, hit.mod, n)
+        return string.format("locale=%s mod=%s keys=%d loaded=yes override=%d", hit.lang, hit.mod, n, override)
     end
     local map = BridgeSpeech.tables[cacheKey("Bridge", lang)]
     local loaded = map ~= nil and "yes" or "no"
     local n = map ~= nil and tableSize(map) or 0
-    return string.format("locale=%s keys=%d loaded=%s", lang, n, loaded)
+    return string.format("locale=%s keys=%d loaded=%s override=%d", lang, n, loaded, override)
 end

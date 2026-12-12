@@ -1,0 +1,7 @@
+name=Stay With Me - Custom Lines (Optional)
+id=BridgeUserLines
+author=Albrecht
+description=Load your own translated speech lines from Zomboid/Lua/StayWithMeLines/IG_UI.json. Requires Stay With Me.
+modversion=1.0
+versionMin=42.21
+require=\Bridge

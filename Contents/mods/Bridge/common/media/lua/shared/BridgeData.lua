@@ -82,6 +82,32 @@ function BridgeData.horseRidingEnabled()
 end
 
 
+BridgeData.DWVF_ACTIVE = nil
+
+function BridgeData.dwvfActive()
+    local cached = BridgeData.DWVF_ACTIVE
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("DeadWorksVehicleFramework") or mods:contains("\\DeadWorksVehicleFramework")
+    end)
+    if not ok or active == nil then return false end
+    if not active then
+        BridgeData.DWVF_ACTIVE = false
+        return false
+    end
+    local ready = false
+    pcall(function()
+        ready = DWVF ~= nil and type(DWVF.ready) == "function" and DWVF.ready() == true
+            and DWVCabin ~= nil
+    end)
+    if ready then BridgeData.DWVF_ACTIVE = true end
+    return ready
+end
+
+
 
 
 
