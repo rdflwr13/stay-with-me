@@ -4,11 +4,21 @@ local S = BridgeAnimalScan
 S.enabled = true
 S.TTL = 300
 S.MAX_ANIMALS = 64
+S.SNAP_MAX = 512
 S.DEFAULT_MAX = 8
+S.TAG_AGE = {
+    default = 300,
+    fastforward = 15,
+    npcCalm = 10,
+    tickPass = 30,
+    care = 300,
+    combat = 1,
+    server = 300,
+}
 
 S.stats = {
     builds = 0, hits = 0, misses = 0, evictions = 0,
-    queries = 0, lastMs = 0, maxMs = 0, lastError = nil,
+    queries = 0, lastMs = 0, maxMs = 0, lastError = nil, lastTag = nil,
 }
 
 local snap = nil
@@ -26,6 +36,7 @@ end
 
 local function tickNow()
     if Bridge ~= nil and tonumber(Bridge.tick) ~= nil then return tonumber(Bridge.tick) end
+    if BridgeServer ~= nil and tonumber(BridgeServer.tick) ~= nil then return tonumber(BridgeServer.tick) end
     if Bridge ~= nil and tonumber(Bridge.time) ~= nil then return tonumber(Bridge.time) end
     return 0
 end
@@ -65,7 +76,7 @@ local function build()
     local entries = {}
     local ok, err = pcall(function()
         BridgeAnimals.eachAnimal(function(a)
-            if #entries >= S.MAX_ANIMALS then return end
+            if #entries >= S.SNAP_MAX then return end
             if a == nil then return end
             local x, y, z = posOf(a)
             if x == nil or y == nil then return end
@@ -88,12 +99,35 @@ local function build()
     return snap
 end
 
-local function refresh()
+local function refresh(maxAge)
     local cell = cellNow()
     if snap == nil or snapCell ~= cell then return build() end
     local tick = tickNow()
-    if snapTick == nil or tick - snapTick >= S.TTL then return build() end
+    maxAge = tonumber(maxAge) or S.TTL
+    if maxAge < 1 then maxAge = 1 end
+    if snapTick == nil or tick - snapTick >= maxAge then return build() end
     return snap
+end
+
+local function tagOf(opts)
+    if type(opts) ~= "table" then return nil end
+    local tag = opts.tag
+    if type(tag) == "string" then return tag end
+    return nil
+end
+
+local function ageOf(opts)
+    if type(opts) ~= "table" then return S.TTL end
+    local age = tonumber(opts.age)
+    if age ~= nil and age >= 1 then return math.floor(age) end
+    local tag = tagOf(opts)
+    if tag ~= nil and S.TAG_AGE[tag] ~= nil then return S.TAG_AGE[tag] end
+    return S.TTL
+end
+
+local function markQuery(opts)
+    S.stats.queries = S.stats.queries + 1
+    S.stats.lastTag = tagOf(opts) or "default"
 end
 
 function S.near(x, y, z, radius, opts)
@@ -103,17 +137,17 @@ function S.near(x, y, z, radius, opts)
     radius = tonumber(radius) or 10
     local max = S.DEFAULT_MAX
     if type(opts) == "table" and tonumber(opts.max) ~= nil then max = math.floor(tonumber(opts.max)) end
+    S.stats.lastTag = tagOf(opts) or "default"
 
     local key = string.format("%.1f|%.1f|%d|%.1f|%d", x, y, z, radius, max)
-    local rec = memo[key]
     local tick = tickNow()
+    local list = refresh(ageOf(opts))
+    if list == nil then return {} end
+    local rec = memo[key]
     if rec ~= nil and rec.tick == tick then
         S.stats.hits = S.stats.hits + 1
         return rec.out
     end
-
-    local list = refresh()
-    if list == nil then return {} end
     S.stats.queries = S.stats.queries + 1
     S.stats.misses = S.stats.misses + 1
 
@@ -138,9 +172,90 @@ function S.near(x, y, z, radius, opts)
     return out
 end
 
-function S.count(x, y, z, radius)
-    local list = S.near(x, y, z, radius, { max = S.MAX_ANIMALS })
-    return #list
+function S.count(x, y, z, radius, opts)
+    x, y = tonumber(x), tonumber(y)
+    if x == nil or y == nil then return 0 end
+    z = math.floor(tonumber(z) or 0)
+    radius = tonumber(radius) or 10
+    S.stats.lastTag = tagOf(opts) or "default"
+    local list = refresh(ageOf(opts))
+    if list == nil then return 0 end
+    markQuery(opts)
+    local r2 = radius * radius
+    local n = 0
+    for i = 1, #list do
+        local e = list[i]
+        if e.z == z then
+            local d2 = (e.x - x) ^ 2 + (e.y - y) ^ 2
+            if d2 <= r2 then n = n + 1 end
+        end
+    end
+    return n
+end
+
+function S.find(pred, maxN, opts)
+    S.stats.lastTag = tagOf(opts) or "default"
+    local list = refresh(ageOf(opts))
+    if list == nil then return {} end
+    markQuery(opts)
+    maxN = tonumber(maxN)
+    local out = {}
+    for i = 1, #list do
+        local e = list[i]
+        local pass = true
+        if pred ~= nil then
+            local ok, v = pcall(pred, e)
+            pass = ok and v == true
+        end
+        if pass then
+            out[#out + 1] = e
+            if maxN ~= nil and maxN >= 1 and #out >= maxN then break end
+        end
+    end
+    return out
+end
+
+function S.each(fn, opts)
+    if type(fn) ~= "function" then return end
+    S.stats.lastTag = tagOf(opts) or "default"
+    local list = refresh(ageOf(opts))
+    if list == nil then return end
+    markQuery(opts)
+    for i = 1, #list do fn(list[i]) end
+end
+
+function S.byOnlineId(id, opts)
+    if id == nil then return nil end
+    S.stats.lastTag = tagOf(opts) or "default"
+    local list = refresh(ageOf(opts))
+    if list == nil then return nil end
+    markQuery(opts)
+    for i = 1, #list do
+        local a = list[i].a
+        if a ~= nil then
+            local v = nil
+            pcall(function() v = a:getOnlineID() end)
+            if v == id then return a end
+        end
+    end
+    return nil
+end
+
+function S.byAnimalId(id, opts)
+    if id == nil then return nil end
+    S.stats.lastTag = tagOf(opts) or "default"
+    local list = refresh(ageOf(opts))
+    if list == nil then return nil end
+    markQuery(opts)
+    for i = 1, #list do
+        local a = list[i].a
+        if a ~= nil then
+            local v = nil
+            pcall(function() v = a:getAnimalID() end)
+            if v == id then return a end
+        end
+    end
+    return nil
 end
 
 function S.invalidate(reason)
@@ -152,9 +267,15 @@ end
 
 function S.statsText()
     local s = S.stats
-    return string.format("n=%d builds=%d hits=%d miss=%d q=%d ms=%.2f/%.2f err=%s",
-        snap ~= nil and #snap or 0, s.builds, s.hits, s.misses, s.queries,
+    return string.format("snap=%d tag=%s builds=%d hits=%d miss=%d q=%d ms=%.2f/%.2f err=%s",
+        snap ~= nil and #snap or 0, tostring(s.lastTag or "none"), s.builds, s.hits, s.misses, s.queries,
         s.lastMs, s.maxMs, tostring(s.lastError or "none"))
+end
+
+function S.diagLine()
+    local s = S.stats
+    return string.format("animal scan snap=%d tag=%s builds=%d q=%d ms=%.2f/%.2f",
+        snap ~= nil and #snap or 0, tostring(s.lastTag or "none"), s.builds, s.queries, s.lastMs, s.maxMs)
 end
 
 if Events ~= nil and Events.OnGameStart ~= nil then

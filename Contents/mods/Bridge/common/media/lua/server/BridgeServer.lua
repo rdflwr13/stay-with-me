@@ -1533,26 +1533,17 @@ local function gunTarget(player, args)
     end
     if target == nil then
         pcall(function()
-            local animals = getCell():getAnimals()
-            if animals == nil then return end
-            for i = 0, animals:size() - 1 do
-                local a = animals:get(i)
-                if a ~= nil and tid ~= nil then
-                    local oid = nil
-                    pcall(function() oid = a:getOnlineID() end)
-                    if oid == tid then target = a return end
-                end
+            if tid ~= nil and BridgeAnimalScan ~= nil and type(BridgeAnimalScan.byOnlineId) == "function" then
+                target = BridgeAnimalScan.byOnlineId(tid, { tag = "server" })
             end
             if target == nil then
                 local x, y, zz = tonumber(args.x), tonumber(args.y), tonumber(args.z)
                 if x == nil or y == nil or zz == nil then return end
-                for i = 0, animals:size() - 1 do
-                    local a = animals:get(i)
-                    if a ~= nil and math.abs(a:getZ() - zz) < 0.5 and dist(a, x, y) <= 1.0 then
-                        target = a
-                        break
-                    end
-                end
+                if BridgeAnimalScan == nil or type(BridgeAnimalScan.find) ~= "function" then return end
+                local found = BridgeAnimalScan.find(function(e)
+                    return e.a ~= nil and math.abs(e.a:getZ() - zz) < 0.5 and dist(e.a, x, y) <= 1.0
+                end, 1, { tag = "server" })
+                if found[1] ~= nil then target = found[1].a end
             end
         end)
     end
@@ -1755,23 +1746,6 @@ local function companionAtRelaxed(player, args, reach)
 
     if math.abs(body:getZ() - z) >= 1 then return nil, nil end
     return body, sq
-end
-
-local function animalById(id)
-    local animal = nil
-    if id == nil then return nil end
-    pcall(function()
-        local list = getCell():getAnimals()
-        if list == nil then return end
-        for i = 0, list:size() - 1 do
-            local a = list:get(i)
-            if a ~= nil and a:getOnlineID() == id then
-                animal = a
-                break
-            end
-        end
-    end)
-    return animal
 end
 
 local function actorReach(player, body, args, tx, ty)
@@ -2500,13 +2474,18 @@ local function animalFlagOn()
     pcall(function() online = getOnlinePlayers():size() end)
     if online == 0 then return end
     local animals = {}
-    pcall(function()
-        local it = getCell():getAnimals():iterator()
-        while it:hasNext() do
-            local a = it:next()
-            if a ~= nil and not a:isDead() then animals[#animals + 1] = { x = a:getX(), y = a:getY(), z = a:getZ() } end
-        end
-    end)
+    if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.each) == "function" then
+        pcall(function()
+            BridgeAnimalScan.each(function(e)
+                local a = e.a
+                if a ~= nil then
+                    local dead = false
+                    pcall(function() dead = a:isDead() == true end)
+                    if not dead then animals[#animals + 1] = { x = e.x, y = e.y, z = a:getZ() } end
+                end
+            end, { tag = "server" })
+        end)
+    end
     if #animals == 0 then return end
     for who, rec in pairs(world().players) do
         local b = BridgeServer.bodies[who]
@@ -3033,7 +3012,10 @@ BridgeServer.FETCH_MARGIN = FETCH_MARGIN
 BridgeServer.claimAt = claimAt
 BridgeServer.actorReach = actorReach
 BridgeServer.addHerRecord = addHerRecord
-BridgeServer.animalById = animalById
+BridgeServer.animalById = function(id)
+    if BridgeAnimalScan == nil or type(BridgeAnimalScan.byOnlineId) ~= "function" then return nil end
+    return BridgeAnimalScan.byOnlineId(id, { tag = "server" })
+end
 BridgeServer.animalFlagOff = animalFlagOff
 BridgeServer.animalFlagOn = animalFlagOn
 BridgeServer.animalReach = animalReach

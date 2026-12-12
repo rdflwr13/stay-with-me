@@ -32,6 +32,15 @@ options:addSlider("recentEventHours", "Recent events expiry (hours)", 1, 24, 1,
     LLMConfig.defaults.recentEventHours,
     "Drop recent event lines older than this many in-game hours.")
 
+options:addSlider("memoryMax", "Long-term memories stored", 0, 200, 10,
+    LLMConfig.defaults.memoryMax, "How many long-term memories to keep. 0 disables storage.")
+
+options:addSlider("memoryKeepDays", "Memory expiry (in-game days)", 0, 365, 1,
+    LLMConfig.defaults.memoryKeepDays, "Drop memories older than this many in-game days. 0 keeps them forever.")
+
+options:addSlider("memoryInject", "Memories to send", 0, 30, 1,
+    LLMConfig.defaults.memoryInject, "How many long-term memories to include in the prompt. 0 disables the block.")
+
 local modeCombo = options:addComboBox("awarenessMode", "Awareness",
     "Sends her a snapshot of the world each time she replies: time, place, room, objects, containers, buildings, both bodies, threats, and inventory. The labels show exactly what is scanned.")
 for i, m in ipairs(LLMConfig.AWARENESS_MODES) do

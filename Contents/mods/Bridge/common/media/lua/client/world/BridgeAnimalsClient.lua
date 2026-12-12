@@ -30,8 +30,10 @@ local function tickPass()
     if not enabled() then return end
     local mod = rawget(_G, "BridgeAnimalsNoFear")
     if mod == nil or type(mod.isProtectedAnimal) ~= "function" then return end
-    if BridgeAnimals == nil or type(BridgeAnimals.eachAnimal) ~= "function" then return end
-    BridgeAnimals.eachAnimal(function(a)
+    if BridgeAnimalScan == nil or type(BridgeAnimalScan.each) ~= "function" then return end
+    BridgeAnimalScan.each(function(e)
+        local a = e.a
+        if a == nil then return end
         local ok, protected = pcall(mod.isProtectedAnimal, a)
         if ok and protected == true and clearVisual(a, mod) then
             local log = rawget(_G, "BridgeLog")
@@ -39,7 +41,7 @@ local function tickPass()
                 print("[BridgeAnimalsNoFear] client cleared companion alert")
             end
         end
-    end)
+    end, { tag = "tickPass" })
 end
 
 if Events ~= nil and Events.OnTick ~= nil then

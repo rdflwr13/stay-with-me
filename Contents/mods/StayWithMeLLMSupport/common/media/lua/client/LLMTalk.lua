@@ -74,7 +74,6 @@ function LLMTalk.request(id, pool, text)
     local temp = tonumber(LLMConfig.get("temperature")) or 0.8
     local packed = nil
     if LLMStore ~= nil and type(LLMStore.packMessages) == "function" and LLMStore.dir ~= nil then
-        local memories = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
         local lines = 50
         if LLMConfig ~= nil and type(LLMConfig.recentLines) == "function" then
             lines = LLMConfig.recentLines()
@@ -84,7 +83,7 @@ function LLMTalk.request(id, pool, text)
         if type(LLMAwareness) == "table" and type(LLMAwareness.build) == "function" then
             pcall(function() awareness = LLMAwareness.build() end)
         end
-        packed = LLMStore.packMessages(system, memories, turns, user, awareness)
+        packed = LLMStore.packMessages(system, turns, user, awareness)
     end
     local meta = {
         model = LLMConfig.get("model"),

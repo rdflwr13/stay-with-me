@@ -17,17 +17,9 @@ local function register()
         if id == nil then return end
 
         local target = nil
-        pcall(function()
-            local list = getCell():getAnimals()
-            if list == nil then return end
-            for i = 0, list:size() - 1 do
-                local a = list:get(i)
-                if a ~= nil and a:getOnlineID() == id then
-                    target = a
-                    break
-                end
-            end
-        end)
+        if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.byOnlineId) == "function" then
+            target = BridgeAnimalScan.byOnlineId(id, { tag = "server" })
+        end
         if target == nil then return end
         if not BridgeAnimals.hostile(target) then return end
 
@@ -124,18 +116,19 @@ end
 local function npcCalmTick(force)
     local mod = noFear()
     if mod == nil then return end
-    if BridgeAnimals == nil or type(BridgeAnimals.eachAnimal) ~= "function" then return end
+    if BridgeAnimalScan == nil or type(BridgeAnimalScan.each) ~= "function" then return end
     if force ~= true then
         calmTick = calmTick + 1
         if calmTick % NPC_CALM_TICK ~= 0 then return end
     end
     local now = getTimestampMs()
-    BridgeAnimals.eachAnimal(function(a)
-        if mod.isProtectedAnimal(a) and eligible(a) then
+    BridgeAnimalScan.each(function(e)
+        local a = e.a
+        if a ~= nil and mod.isProtectedAnimal(a) and eligible(a) then
             local z, dist = nearestReal(a, mod)
             if z ~= nil then pcall(react, a, z, dist, now) end
         end
-    end)
+    end, { tag = "npcCalm" })
 end
 
 Events.OnTick.Add(function() pcall(npcCalmTick) end)

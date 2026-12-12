@@ -38,6 +38,9 @@ LLMConfig.defaults = {
     recentSpeechHours = 2,
     recentEventMax = 50,
     recentEventHours = 8,
+    memoryMax = 60,
+    memoryKeepDays = 30,
+    memoryInject = 12,
 }
 
 LLMConfig.AWARENESS_MODES = {

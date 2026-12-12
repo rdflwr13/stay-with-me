@@ -1546,6 +1546,7 @@ end
 function BridgeSocial.received(item, source)
     if item == nil then return false end
 
+    local fromPlayer = source == nil or source == "player"
 
     local pool = BridgeSocial.receivePool(item)
     local favCat = nil
@@ -1565,16 +1566,19 @@ function BridgeSocial.received(item, source)
         got = md.bridgeReceived == true
         lastPool = md.bridgeRecvPool
     end)
-    if got and lastPool == pool then return false end
+    if got and lastPool == pool and not fromPlayer then return false end
 
+    local giftSource = (source == "player" or source == "gift")
     local gift, giftStatus = nil, nil
-    pcall(function() gift = BridgeSocial.giftPool(item, pool) end)
-    if gift ~= nil then pcall(function() giftStatus = BridgeSocial.gift(item, gift) end) end
+    if giftSource then
+        pcall(function() gift = BridgeSocial.giftPool(item, pool) end)
+        if gift ~= nil then pcall(function() giftStatus = BridgeSocial.gift(item, gift) end) end
+    end
     local maleStatus = nil
-    if isMale() then pcall(function() maleStatus = BridgeSocial.maleGift(item, pool) end) end
+    if giftSource and isMale() then pcall(function() maleStatus = BridgeSocial.maleGift(item, pool) end) end
     local pendingGift = (giftStatus == "full") or (maleStatus == "full")
 
-    if not pendingGift then
+    if not pendingGift and (giftSource or source == nil) then
         pcall(function()
             local md = item:getModData()
             if md == nil then return end

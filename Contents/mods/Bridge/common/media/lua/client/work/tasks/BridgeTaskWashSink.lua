@@ -1,5 +1,8 @@
 local T = BridgeTask
 local U = T.U
+local beginCleanHands = T.beginCleanHands
+local clearPoseHands = T.clearPoseHands
+local endCleanHands = T.endCleanHands
 
 BridgeTask.kinds.washSink = {}
 
@@ -128,6 +131,17 @@ function BridgeTask.kinds.washSink.update(body)
     end
 
     if BridgeTask.washPhase == nil then
+        if BridgeTask.cleanStowPending then
+            local moving = false
+            pcall(function() moving = BridgeWeapon ~= nil and BridgeWeapon.busy() end)
+            if moving then
+                BridgeTask.info = "putting weapon away"
+                return true
+            end
+            BridgeTask.cleanStowPending = false
+        end
+        beginCleanHands(body, "wash", nil, nil)
+        clearPoseHands(body)
         local cleanNow = false
         pcall(function()
             cleanNow = BridgeWash ~= nil and BridgeWash.dirtyParts ~= nil
@@ -249,6 +263,11 @@ function BridgeTask.kinds.washSink.leave(body)
     BridgeTask.washPhase = nil
     BridgeTask.washSoundAt = nil
     BridgeTask.washScope = nil
+    if BridgeTask.cleanStowPending then
+        BridgeTask.cleanStowPending = false
+        if body ~= nil then pcall(function() BridgeWeapon.cancelMove(body) end) end
+    end
+    if body ~= nil then pcall(endCleanHands, body) end
     if body ~= nil then
         pcall(function()
             if tostring(body:getBumpType()) == "washFace" then body:setBumpType("") end

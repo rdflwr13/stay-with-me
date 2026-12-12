@@ -11,6 +11,33 @@ LLMStore.dir = nil
 LLMStore.nextMem = 1
 LLMStore.nextTurn = 1
 
+local function cfgNumber(id, fallback)
+    if LLMConfig == nil or type(LLMConfig.get) ~= "function" then return fallback end
+    local v = tonumber(LLMConfig.get(id))
+    if v == nil or v ~= v then return fallback end
+    return v
+end
+
+function LLMStore.memoryMax()
+    return math.floor(cfgNumber("memoryMax", LLMStore.MAX_MEMORIES))
+end
+
+function LLMStore.memoryInject()
+    return math.floor(cfgNumber("memoryInject", LLMStore.INJECT_MEMORIES))
+end
+
+function LLMStore.memoryKeepDays()
+    return math.floor(cfgNumber("memoryKeepDays", 30))
+end
+
+function LLMStore.day()
+    local d = 0
+    pcall(function() d = getGameTime():getDay() end)
+    d = tonumber(d)
+    if d == nil or d ~= d then d = 0 end
+    return math.floor(d)
+end
+
 LLMStore.SAVE_KEY = "SWMLLM"
 LLMStore.saveId = nil
 LLMStore.modDataReady = false
@@ -253,12 +280,26 @@ function LLMStore.readMemories()
     local out = {}
     local lines = LLMStore.readLines("memories.txt")
     for i = 1, #lines do
-        local id, tag, weight, text = string.match(lines[i], "^mem|(%d+)|([^|]*)|(%d+)|(.*)$")
+        local id, tag, weight, day, stamp, text = string.match(lines[i], "^mem|(%d+)|([^|]*)|(%d+)|(%d+)|([^|]*)|(.*)$")
+        if id == nil then
+            id, tag, weight, day, text = string.match(lines[i], "^mem|(%d+)|([^|]*)|(%d+)|(%d+)|(.*)$")
+            stamp = nil
+        end
+        if id == nil then
+            id, tag, weight, text = string.match(lines[i], "^mem|(%d+)|([^|]*)|(%d+)|(.*)$")
+            day = 0
+            stamp = nil
+        end
         if id ~= nil then
             local n = tonumber(id)
             if n ~= nil then
                 if n >= LLMStore.nextMem then LLMStore.nextMem = n + 1 end
-                out[#out + 1] = { id = n, tag = tag, weight = tonumber(weight) or 1, text = unhex(text) }
+                local d = tonumber(day) or 0
+                local s = stamp
+                if s == nil or s == "" then
+                    if d <= 0 then s = "D?" else s = "D" .. tostring(d) end
+                end
+                out[#out + 1] = { id = n, tag = tag, weight = tonumber(weight) or 1, day = d, stamp = s, text = unhex(text) }
             end
         end
     end
@@ -269,42 +310,93 @@ function LLMStore.writeMemories(list)
     local lines = {}
     for i = 1, #list do
         local m = list[i]
+        local stamp = m.stamp
+        if stamp == nil or stamp == "" then
+            local d = tonumber(m.day) or 0
+            if d <= 0 then stamp = "D?" else stamp = "D" .. tostring(d) end
+        end
         lines[#lines + 1] = "mem|" .. tostring(m.id) .. "|" .. tostring(m.tag) .. "|"
-            .. tostring(m.weight) .. "|" .. hex(m.text)
+            .. tostring(m.weight) .. "|" .. tostring(m.day or 0) .. "|" .. tostring(stamp) .. "|" .. hex(m.text)
     end
     return LLMStore.writeLines("memories.txt", lines)
 end
 
-function LLMStore.addMemory(tag, weight, text)
+function LLMStore.addMemory(tag, weight, text, day, stamp)
     if type(text) ~= "string" or text == "" then return nil end
+    local max = LLMStore.memoryMax()
+    if max <= 0 then return nil end
+    day = math.floor(tonumber(day) or LLMStore.day())
+    stamp = tostring(stamp or LLMStore.stamp())
+    LLMStore.pruneMemories()
     local list = LLMStore.readMemories()
     for i = 1, #list do
         if list[i].text == text then return list[i].id end
     end
-    local m = { id = LLMStore.nextMem, tag = tag or "event", weight = tonumber(weight) or 1, text = text }
+    local m = { id = LLMStore.nextMem, tag = tag or "event", weight = tonumber(weight) or 1, day = day, stamp = stamp, text = text }
     LLMStore.nextMem = LLMStore.nextMem + 1
     list[#list + 1] = m
-    if #list > LLMStore.MAX_MEMORIES then
+    if #list > max then
         table.sort(list, function(a, b)
             if a.weight ~= b.weight then return a.weight > b.weight end
             return a.id > b.id
         end)
         local kept = {}
-        for i = 1, LLMStore.MAX_MEMORIES do kept[i] = list[i] end
+        for i = 1, max do kept[i] = list[i] end
         list = kept
     end
     LLMStore.writeMemories(list)
     return m.id
 end
 
-function LLMStore.topMemories(count)
+function LLMStore.addMemoryOnce(key, weight, text, day)
+    if type(key) ~= "string" or key == "" then return nil end
+    local list = LLMStore.readMemories()
+    for i = 1, #list do
+        if list[i].tag == key then return list[i].id end
+    end
+    return LLMStore.addMemory(key, weight, text, day)
+end
+
+function LLMStore.pruneMemories()
+    local keep = LLMStore.memoryKeepDays()
+    if keep <= 0 then return end
+    local now = LLMStore.day()
+    local list = LLMStore.readMemories()
+    local out = {}
+    local dropped = false
+    for i = 1, #list do
+        local m = list[i]
+        local day = tonumber(m.day) or 0
+        if day > 0 and (now - day) > keep then
+            dropped = true
+        else
+            out[#out + 1] = m
+        end
+    end
+    if dropped then LLMStore.writeMemories(out) end
+end
+
+function LLMStore.topMemoryRecords(count)
+    local max = LLMStore.memoryMax()
+    if max <= 0 then return {} end
+    local limit = tonumber(count) or LLMStore.memoryInject()
+    if limit <= 0 then return {} end
     local list = LLMStore.readMemories()
     table.sort(list, function(a, b)
         if a.weight ~= b.weight then return a.weight > b.weight end
         return a.id > b.id
     end)
     local out = {}
-    for i = 1, math.min(count or LLMStore.INJECT_MEMORIES, #list) do
+    for i = 1, math.min(limit, #list) do
+        out[#out + 1] = list[i]
+    end
+    return out
+end
+
+function LLMStore.topMemories(count)
+    local list = LLMStore.topMemoryRecords(count)
+    local out = {}
+    for i = 1, #list do
         out[#out + 1] = list[i].text
     end
     return out
@@ -374,7 +466,7 @@ function LLMStore.recentTurns(count)
     return out
 end
 
-function LLMStore.packMessages(systemText, memories, turns, playerText, awarenessText)
+function LLMStore.packMessages(systemText, turns, playerText, awarenessText)
     local lines = {}
     local sys = systemText or ""
     lines[#lines + 1] = "system|" .. hex("---\n\n[WHO YOU ARE]\n" .. sys .. "\n")
@@ -468,15 +560,26 @@ function LLMStore.injectBlock()
     local parts = {}
     local bond = LLMStore.bondLine()
     if bond ~= nil then parts[#parts + 1] = bond end
-    local mems = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
-    if #mems > 0 then
-        parts[#parts + 1] = "[REMEMBER] " .. table.concat(mems, " ")
-    end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then
         parts[#parts + 1] = "[BOND RULES]\nEnd every reply with a hidden tag <<BOND df dr>> where df and dr are integers from -2 to 2.\ndf changes friendship; dr changes romance. Positive when the player is kind, 0 when neutral,\nnegative when cruel. The tag is removed before speaking. Never mention it."
     end
+    local mems = LLMStore.topMemoryRecords(LLMStore.memoryInject())
+    if #mems > 0 then
+        local lines = {}
+        for i = 1, #mems do
+            local line = nil
+            if LLMRecent ~= nil and type(LLMRecent.formatMemory) == "function" then
+                line = LLMRecent.formatMemory(mems[i])
+            end
+            if type(line) ~= "string" or line == "" then
+                line = tostring(mems[i].stamp or "") .. " " .. tostring(mems[i].text or "")
+            end
+            lines[#lines + 1] = line
+        end
+        parts[#parts + 1] = "[REMEMBER]\nDurable milestones from earlier days, most important first.\n" .. table.concat(lines, "\n")
+    end
     if #parts == 0 then return nil end
-    return table.concat(parts, "\n")
+    return table.concat(parts, "\n\n")
 end
 
 LLMStore.LAST_PROMPT = "bridge/llm/lastprompt.txt"

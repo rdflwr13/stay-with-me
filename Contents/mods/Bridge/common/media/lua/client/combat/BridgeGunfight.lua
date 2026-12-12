@@ -1553,22 +1553,19 @@ local function pickTarget(body, red, opts)
             end
         end
     end
-    if BridgeAnimals ~= nil and BridgeAnimals.wanted then
-        local animals = nil
-        pcall(function() animals = cell:getAnimals() end)
-        if animals ~= nil then
-            local animalCount = animals:size()
-            for i = 0, animalCount - 1 do
-                local a = animals:get(i)
-                if a ~= nil and math.abs(a:getZ() - bz) < 0.8 then
-                    local dx, dy = a:getX() - bx, a:getY() - by
-                    local d2 = dx * dx + dy * dy
-                    if d2 <= range2 then
-                        local dSelf = math.sqrt(d2)
-                        if dSelf <= range and BridgeGunfight.inGunArc(fx, fy, bx, by, a, dSelf) and targetOk(a, body, red) then
-                            addCandidate(a, dSelf, speedScoreOf(a), U.dist(red, a))
-                        end
-                    end
+    if BridgeAnimals ~= nil and BridgeAnimals.wanted
+            and BridgeAnimalScan ~= nil and type(BridgeAnimalScan.find) == "function" then
+        local found = BridgeAnimalScan.find(function(e)
+            return e.a ~= nil and math.abs(e.a:getZ() - bz) < 0.8
+        end, nil, { tag = "combat" })
+        for i = 1, #found do
+            local a = found[i].a
+            local dx, dy = a:getX() - bx, a:getY() - by
+            local d2 = dx * dx + dy * dy
+            if d2 <= range2 then
+                local dSelf = math.sqrt(d2)
+                if dSelf <= range and BridgeGunfight.inGunArc(fx, fy, bx, by, a, dSelf) and targetOk(a, body, red) then
+                    addCandidate(a, dSelf, speedScoreOf(a), U.dist(red, a))
                 end
             end
         end

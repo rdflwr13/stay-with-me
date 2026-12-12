@@ -213,13 +213,12 @@ function LLMAgent.tick()
             end
             local packed = nil
             if LLMStore.dir ~= nil then
-                local memories = LLMStore.topMemories(LLMStore.INJECT_MEMORIES)
                 local lines = 50
                 if LLMConfig ~= nil and type(LLMConfig.recentLines) == "function" then
                     lines = LLMConfig.recentLines()
                 end
                 local turns = LLMStore.recentTurns(math.max(1, math.floor(lines / 2)))
-                packed = LLMStore.packMessages(systemPrompt(name), memories, turns, m.text, awareness)
+                packed = LLMStore.packMessages(systemPrompt(name), turns, m.text, awareness)
             end
             local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
             local temp = tonumber(LLMConfig.get("temperature")) or 0.8

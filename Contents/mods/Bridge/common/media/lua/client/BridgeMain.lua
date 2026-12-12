@@ -1200,12 +1200,19 @@ function Bridge.refreshStore()
     if BridgeHome ~= nil and BridgeHome.syncHandle then pcall(BridgeHome.syncHandle) end
 end
 
+local function initMemoryStore()
+    if BridgeDayLog ~= nil and type(BridgeDayLog.init) == "function" then
+        BridgeDayLog.init(Bridge.store)
+    end
+end
+
 function Bridge.initStore()
     keepBridge()
     Bridge.mp = isClient()
 
     if Bridge.mp and Bridge.gotData and Bridge.world ~= nil then
         Bridge.refreshStore()
+        initMemoryStore()
         return
     end
     local ok, md = pcall(function() return BridgeData.world(BridgeData.LOCAL) end)
@@ -1215,6 +1222,7 @@ function Bridge.initStore()
         Bridge.world = md
         if not Bridge.mp then Bridge.gotData = true end
         Bridge.refreshStore()
+        initMemoryStore()
         if not Bridge.mp and Bridge.gotData and Bridge.store ~= nil then
             if BridgePregame ~= nil and type(BridgePregame.onStoreReady) == "function" then
                 local okPre, errPre = pcall(BridgePregame.onStoreReady, Bridge.store)
@@ -1769,8 +1777,13 @@ CFG.EVENTS_FILE = "bridge/events.txt"
 Bridge.muteLines = false
 Bridge.quietLines = false
 Bridge.speechHook = nil
+Bridge.dayKey = nil
+Bridge.dayAcc = nil
 
 function Bridge.noteEvent(kind, text)
+    if kind ~= "day_summary" and BridgeDayLog ~= nil and type(BridgeDayLog.count) == "function" then
+        BridgeDayLog.count(kind, text)
+    end
     if Bridge.speechHook ~= nil then pcall(Bridge.speechHook, kind, tostring(text)) end
 end
 
@@ -3854,6 +3867,10 @@ function Bridge.onTick()
     if BridgeMeet ~= nil and type(BridgeMeet.tick) == "function" then pcall(BridgeMeet.tick) end
 
     if Bridge.every(60) then Bridge.ensurePresent() end
+
+    if Bridge.every(60) and BridgeDayLog ~= nil and type(BridgeDayLog.rollover) == "function" then
+        BridgeDayLog.rollover()
+    end
 
 
     if Bridge.every(60, 10) then pcall(Bridge.goneCheck) end

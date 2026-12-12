@@ -4950,7 +4950,21 @@ function BridgeTask.finish()
     local endText = tostring(finishKind) .. " " .. outcome
     if doneN > 0 then endText = endText .. " done " .. tostring(doneN) end
     if failN > 0 then endText = endText .. " fail " .. tostring(failN) end
-    if finishKind ~= "lootArea" then Bridge.noteEvent("job_end", endText) end
+    if finishKind ~= "lootArea" then
+        Bridge.noteEvent("job_end", endText)
+        if finishKind ~= nil and Bridge.store ~= nil then
+            local jobs = BridgeData.jobsOf(Bridge.store)
+            if jobs[finishKind] ~= true then
+                jobs[finishKind] = true
+                Bridge.noteEvent("job_first", endText)
+                if Bridge.mp then
+                    pcall(function()
+                        sendClientCommand(BridgeData.owner(), "Bridge", "state", { jobs = BridgeData.cleanJobs(Bridge.store.jobs) })
+                    end)
+                end
+            end
+        end
+    end
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local def = BridgeTask.kind ~= nil and BridgeTask.kinds[BridgeTask.kind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, body) end

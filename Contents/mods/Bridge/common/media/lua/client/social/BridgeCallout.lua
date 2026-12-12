@@ -752,6 +752,18 @@ function BridgeCallout.forceMilestone(n)
         end
     end
     Bridge.noteEvent("kills", tostring(n))
+    if n == 1 and Bridge.store ~= nil then
+        local firsts = BridgeData.firstsOf(Bridge.store)
+        if firsts.kill ~= true then
+            firsts.kill = true
+            Bridge.noteEvent("first_kill", "first kill")
+            if Bridge.mp then
+                pcall(function()
+                    sendClientCommand(BridgeData.owner(), "Bridge", "state", { firsts = BridgeData.cleanFirsts(Bridge.store.firsts) })
+                end)
+            end
+        end
+    end
     if Bridge.quiet() then
         if type(Bridge.markSpeech) == "function" then Bridge.markSpeech() end
         pcall(function() Bridge.bridgeEvent("KillMilestone" .. n, text) end)
@@ -2090,6 +2102,18 @@ local function writeLastFight()
         line = line .. " at " .. tostring(poi.name) .. placeTag(poi)
     end
     Bridge.noteEvent("fight_end", line)
+    if Bridge.store ~= nil then
+        local firsts = BridgeData.firstsOf(Bridge.store)
+        if firsts.fight ~= true then
+            firsts.fight = true
+            Bridge.noteEvent("first_fight", line)
+            if Bridge.mp then
+                pcall(function()
+                    sendClientCommand(BridgeData.owner(), "Bridge", "state", { firsts = BridgeData.cleanFirsts(Bridge.store.firsts) })
+                end)
+            end
+        end
+    end
     if Bridge.store ~= nil then Bridge.store.lastFight = rec end
     if Bridge.mp then
         pcall(function()

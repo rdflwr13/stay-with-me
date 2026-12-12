@@ -1331,25 +1331,29 @@ local function pickTarget(body, red, mode)
         end
     end
 
-    if BridgeAnimals ~= nil and BridgeAnimals.wanted then
+    if BridgeAnimals ~= nil and BridgeAnimals.wanted
+            and BridgeAnimalScan ~= nil and type(BridgeAnimalScan.find) == "function" then
         pcall(function()
-            local animals = getCell():getAnimals()
-            if animals == nil then return end
-            for i = 0, animals:size() - 1 do
-                local a = animals:get(i)
-                if a ~= nil and BridgeAnimals.hostile(a) and a:isAlive()
-                    and math.abs(a:getZ() - anchor:getZ()) < 0.8 and visible(a, anchor) then
-                    local dSelf = dist(a, body)
-                    local dRed = dist(a, red)
-                    local near = dSelf < engageSelf or (not BridgeFight.guardOnly and dRed < engageRed)
-                    if near then
-                        local score = BridgeFight.threat(a, body, red, mode)
-                        if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(a:getX(), a:getY(), a:getZ()) then
-                            score = score + (BridgeAim.TARGET_PENALTY or 30)
-                        end
-                        if score < bestD then
-                            best, bestD = a, score
-                        end
+            local found = BridgeAnimalScan.find(function(e)
+                local a = e.a
+                if a == nil then return false end
+                local hostile, alive = false, false
+                pcall(function() hostile = BridgeAnimals.hostile(a) == true end)
+                pcall(function() alive = a:isAlive() == true end)
+                return hostile and alive and math.abs(a:getZ() - anchor:getZ()) < 0.8 and visible(a, anchor)
+            end, nil, { tag = "combat" })
+            for i = 1, #found do
+                local a = found[i].a
+                local dSelf = dist(a, body)
+                local dRed = dist(a, red)
+                local near = dSelf < engageSelf or (not BridgeFight.guardOnly and dRed < engageRed)
+                if near then
+                    local score = BridgeFight.threat(a, body, red, mode)
+                    if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(a:getX(), a:getY(), a:getZ()) then
+                        score = score + (BridgeAim.TARGET_PENALTY or 30)
+                    end
+                    if score < bestD then
+                        best, bestD = a, score
                     end
                 end
             end

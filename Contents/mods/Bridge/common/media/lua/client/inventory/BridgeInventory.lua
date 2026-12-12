@@ -3772,7 +3772,10 @@ function BridgeInventory.giftCar()
 end
 
 
-function BridgeInventory.giftHanded(b, id)
+function BridgeInventory.giftHanded(b, id, item)
+    if item ~= nil and BridgeSocial ~= nil and type(BridgeSocial.received) == "function" then
+        pcall(BridgeSocial.received, item, "gift")
+    end
     if b == nil then return end
     pcall(function()
         local red = BridgeData.owner()
@@ -3860,7 +3863,7 @@ function BridgeInventory.giftOption(context, b, player, list, dest)
                     if b ~= nil then
                         local id = nil
                         pcall(function() id = unit:getID() end)
-                        act:setOnComplete(BridgeInventory.giftHanded, b, id)
+                        act:setOnComplete(BridgeInventory.giftHanded, b, id, unit)
                         pcall(function() player:faceLocationF(b:getX(), b:getY()) end)
                     end
                     ISTimedActionQueue.add(act)

@@ -1855,7 +1855,7 @@ function BridgeTask.kinds.gift.update(body)
         BridgeTask.info = "gift: item not hers"
         return BridgeTask.finish()
     end
-    pcall(function() BridgeSocial.received(g.item) end)
+    pcall(function() BridgeSocial.received(g.item, "gift") end)
     if BridgeInventory ~= nil and type(BridgeInventory.giftHanded) == "function" then
         pcall(BridgeInventory.giftHanded, body, nil)
     end

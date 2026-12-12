@@ -679,6 +679,33 @@ local function applyLastFight(ctx)
     return changed
 end
 
+local function applyMemory(ctx)
+    local player, args, rec = ctx.player, ctx.args, ctx.rec
+    local changed = false
+    if args.days ~= nil then
+        local days = BridgeData.cleanDays(args.days)
+        if days ~= nil then
+            rec.days = days
+            changed = true
+        end
+    end
+    if args.jobs ~= nil then
+        local jobs = BridgeData.cleanJobs(args.jobs)
+        if jobs ~= nil then
+            rec.jobs = jobs
+            changed = true
+        end
+    end
+    if args.firsts ~= nil then
+        local firsts = BridgeData.cleanFirsts(args.firsts)
+        if firsts ~= nil then
+            rec.firsts = firsts
+            changed = true
+        end
+    end
+    return changed
+end
+
 local function applySkills(ctx)
     local player, args, rec = ctx.player, ctx.args, ctx.rec
     local changed = false
@@ -1047,6 +1074,7 @@ BridgeServer.Commands.state = function(player, args)
     if applyRel(ctx) then ctx.changed = true end
     if applyVisited(ctx) then ctx.changed = true end
     if applyLastFight(ctx) then ctx.changed = true end
+    if applyMemory(ctx) then ctx.changed = true end
     if applySkills(ctx) then ctx.changed = true end
     if applyKills(ctx) then ctx.changed = true end
     if applyBookXp(ctx) then ctx.changed = true end

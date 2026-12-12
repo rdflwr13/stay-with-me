@@ -462,33 +462,20 @@ function BridgeAnimalCare.resolve(ref)
     local obj = ref.obj
     if obj ~= nil and BridgeAnimalCare.isTended(obj) then return obj end
     if ref.onlineID == nil and ref.animalID == nil then return nil end
-    local match, count = nil, 0
-    pcall(function()
-        local cell = getCell()
-        if cell == nil then return end
-        local list = cell:getAnimals()
-        if list == nil then return end
-        local n = 0
-        pcall(function() n = list:size() end)
-        for i = 0, n - 1 do
-            local a = nil
-            pcall(function() a = list:get(i) end)
-            if a ~= nil then
-                local oid, aid = nil, nil
-                pcall(function() oid = a:getOnlineID() end)
-                pcall(function() aid = a:getAnimalID() end)
-                local ok = true
-                if ref.onlineID ~= nil and oid ~= ref.onlineID then ok = false end
-                if ref.animalID ~= nil and aid ~= ref.animalID then ok = false end
-                if ok then
-                    count = count + 1
-                    match = a
-                end
-            end
+    if BridgeAnimalScan == nil then return nil end
+    if ref.onlineID ~= nil then
+        if type(BridgeAnimalScan.byOnlineId) ~= "function" then return nil end
+        local a = BridgeAnimalScan.byOnlineId(ref.onlineID, { tag = "care" })
+        if a == nil then return nil end
+        if ref.animalID ~= nil then
+            local aid = nil
+            pcall(function() aid = a:getAnimalID() end)
+            if aid ~= ref.animalID then return nil end
         end
-    end)
-    if count == 1 then return match end
-    return nil
+        return a
+    end
+    if type(BridgeAnimalScan.byAnimalId) ~= "function" then return nil end
+    return BridgeAnimalScan.byAnimalId(ref.animalID, { tag = "care" })
 end
 
 function BridgeAnimalCare.poseFor(a)
@@ -616,57 +603,51 @@ function BridgeAnimalCare.targetsIn(b, cap)
     local out = {}
     if type(b) ~= "table" then return out end
     cap = tonumber(cap) or MAX_TARGETS
-    local cell = nil
-    pcall(function() cell = getCell() end)
-    if cell == nil then return out end
-    local list = nil
-    pcall(function() list = cell:getAnimals() end)
-    if list == nil then return out end
-    local n = 0
-    pcall(function() n = list:size() end)
-    local inBox, tended = 0, 0
+    if BridgeAnimalScan == nil or type(BridgeAnimalScan.find) ~= "function" then return out end
+    local scanned, inBox, tended = 0, 0, 0
     local rejects = {}
-    for i = 0, n - 1 do
-        if #out >= cap then break end
-        local a = nil
-        pcall(function() a = list:get(i) end)
-        if a ~= nil then
-            local sq = sqOf(a)
-            if sq ~= nil then
-                local ax, ay, az = sq:getX(), sq:getY(), sq:getZ()
-                if ax >= b.x1 and ax <= b.x2 and ay >= b.y1 and ay <= b.y2
-                        and math.abs(az - b.z) < 1 then
-                    inBox = inBox + 1
-                    if BridgeAnimalCare.canTend(a) then
-                        tended = tended + 1
-                        local fx, fy = ax, ay
-                        pcall(function() fx, fy = a:getX(), a:getY() end)
-                        out[#out + 1] = {
-                            x = ax,
-                            y = ay,
-                            z = math.floor(az),
-                            animal = a,
-                            ref = BridgeAnimalCare.refOf(a),
-                            fx = fx,
-                            fy = fy,
-                        }
-                    else
-                        if BridgeLog ~= nil and BridgeLog.on() then
-                            local reason = BridgeAnimalCare.tendReason(a) or "?"
-                            if reason == "ok" then reason = "notready" end
-                            rejects[reason] = (rejects[reason] or 0) + 1
-                        end
-                    end
-                end
+    local found = BridgeAnimalScan.find(function(e)
+        scanned = scanned + 1
+        local a = e.a
+        if a == nil then return false end
+        local ax, ay, az = math.floor(e.x), math.floor(e.y), e.z
+        if ax >= b.x1 and ax <= b.x2 and ay >= b.y1 and ay <= b.y2
+                and math.abs(az - b.z) < 1 then
+            inBox = inBox + 1
+            if BridgeAnimalCare.canTend(a) then
+                tended = tended + 1
+                return true
+            end
+            if BridgeLog ~= nil and BridgeLog.on() then
+                local reason = BridgeAnimalCare.tendReason(a) or "?"
+                if reason == "ok" then reason = "notready" end
+                rejects[reason] = (rejects[reason] or 0) + 1
             end
         end
+        return false
+    end, cap, { tag = "care" })
+    for i = 1, #found do
+        local e = found[i]
+        local a = e.a
+        local ax, ay, az = math.floor(e.x), math.floor(e.y), e.z
+        local fx, fy = ax, ay
+        pcall(function() fx, fy = a:getX(), a:getY() end)
+        out[#out + 1] = {
+            x = ax,
+            y = ay,
+            z = math.floor(az),
+            animal = a,
+            ref = BridgeAnimalCare.refOf(a),
+            fx = fx,
+            fy = fy,
+        }
     end
     if BridgeLog ~= nil and BridgeLog.on() then
         local parts = {}
         for k, v in pairs(rejects) do parts[#parts + 1] = tostring(k) .. ":" .. tostring(v) end
         table.sort(parts)
         log(string.format("targetsIn cell=%d inbox=%d tended=%d out=%d cap=%d reject=%s box=%s,%s,%s,%s,z%s",
-            n, inBox, tended, #out, cap, (#parts > 0 and table.concat(parts, ",") or "-"),
+            scanned, inBox, tended, #out, cap, (#parts > 0 and table.concat(parts, ",") or "-"),
             tostring(b.x1), tostring(b.y1), tostring(b.x2), tostring(b.y2), tostring(b.z)))
     end
     return out

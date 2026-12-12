@@ -15,7 +15,6 @@ BridgeDrive.ON = {
     FAST   = 1,
     ZOMBIE = 1,
     GREET  = 1,
-    ANIMAL = 0,
     EXIT   = 1,
     STATE  = 1,
     ROADKILL = 1,
@@ -63,14 +62,6 @@ BridgeDrive.HORDE_EVERY = 300
 BridgeDrive.GREET_DELAY  = 150
 BridgeDrive.GREET_RADIUS = 8
 
-
-
-BridgeDrive.ANIMAL_MIN    = 8
-BridgeDrive.ANIMAL_MAX    = 30
-BridgeDrive.ANIMAL_HALF   = 15
-BridgeDrive.ANIMAL_EVERY  = 300
-BridgeDrive.ANIMAL_FULL_EVERY = 600
-BridgeDrive.ANIMAL_REPEAT = 600
 
 
 BridgeDrive.EXIT_RADIUS = 8
@@ -290,7 +281,6 @@ BridgeDrive.EVENTS = {
     EvCarReckless  = { slot = "DriveReckless",  cooldown = 120, urgent = false, cat = "FAST" },
     EvCarGreetClear   = { slot = "DriveGreetClear",   cooldown = 300, urgent = true, cat = "GREET" },
     EvCarGreetZombies = { slot = "DriveGreetZombies", cooldown = 300, urgent = true, cat = "GREET" },
-    EvCarAnimal    = { slot = "DriveAnimal",    cooldown = 45,  urgent = false, cat = "ANIMAL" },
     EvCarExitClear   = { slot = "CarExitClear",   cooldown = 300, urgent = true, cat = "EXIT" },
     EvCarExitZombies = { slot = "CarExitZombies", cooldown = 300, urgent = true, cat = "EXIT" },
     EvCarRoadkill  = { slot = "DriveRoadkill",  cooldown = 60,  urgent = true,  cat = "ROADKILL" },
@@ -607,142 +597,8 @@ end
 
 
 
-local function wildAnimal(obj)
-    local isAnimal = false
-    pcall(function() isAnimal = instanceof(obj, "IsoAnimal") end)
-    if not isAnimal then return false end
-    local wild = false
-    if obj.isWild ~= nil then pcall(function() wild = obj:isWild() == true end) end
-    if not wild then return false end
-    local inZone = false
-    pcall(function()
-        if DesignationZoneAnimal ~= nil and DesignationZoneAnimal.getZone ~= nil then
-            inZone = DesignationZoneAnimal.getZone(obj:getX(), obj:getY(), obj:getZ()) ~= nil
-        end
-    end)
-    return not inZone
-end
 
 
-local function animalMemory()
-    if BridgeDrive.animalSeen == nil then BridgeDrive.animalSeen = {} end
-
-    if Bridge.time - (BridgeDrive.animalPrunedAt or -99999) >= 10 * BridgeDrive.SEC then
-        BridgeDrive.animalPrunedAt = Bridge.time
-        local old = {}
-        for id, at in pairs(BridgeDrive.animalSeen) do
-            if Bridge.time - at >= BridgeDrive.ANIMAL_REPEAT then old[#old + 1] = id end
-        end
-        for i = 1, #old do BridgeDrive.animalSeen[old[i]] = nil end
-    end
-    return BridgeDrive.animalSeen
-end
-
-
-local function animalId(obj)
-    local id = nil
-    if obj.getModData ~= nil then pcall(function() id = obj:getModData().AnimalMapID end) end
-    if id == nil then
-        local t, x, y = "animal", 0, 0
-        if obj.getAnimalType ~= nil then pcall(function() t = tostring(obj:getAnimalType()) end) end
-        pcall(function() x, y = math.floor(obj:getX()), math.floor(obj:getY()) end)
-        id = t .. ":" .. tostring(x) .. ":" .. tostring(y)
-    end
-    return id
-end
-
-
-
-
-
-local function eachObj(collection, fn)
-    if collection == nil then return end
-    if type(collection) == "table" then
-        for _, obj in pairs(collection) do fn(obj) end
-        return
-    end
-    local usedIterator = false
-    pcall(function()
-        if collection.iterator ~= nil then
-            local it = collection:iterator()
-            if it ~= nil and it.hasNext ~= nil and it.next ~= nil then
-                while it:hasNext() do
-                    local obj = it:next()
-                    if obj ~= nil then fn(obj) end
-                end
-                usedIterator = true
-            end
-        end
-    end)
-    if usedIterator then return end
-    local done = false
-    pcall(function()
-        if collection.size ~= nil then
-            local n = collection:size()
-            if type(n) == "number" then
-                if collection.get ~= nil then
-                    for i = 0, n - 1 do fn(collection:get(i)) end
-                else
-                    for i = 0, n - 1 do fn(collection[i]) end
-                end
-                done = true
-            end
-        end
-    end)
-    if done then return end
-    pcall(function()
-        local n = collection.length
-        if type(n) == "number" then
-            for i = 0, n - 1 do fn(collection[i]) end
-        end
-    end)
-end
-
-
-
-local function scanAnimal(car, red)
-    local C = BridgeCar.frame(car)
-    if C == nil then return nil end
-    local found = nil
-    local function consider(obj)
-        pcall(function()
-            if found ~= nil or not wildAnimal(obj) then return end
-            local x, y = nil, nil
-            pcall(function() x, y = obj:getX(), obj:getY() end)
-            if x == nil then return end
-            local rx, ry = x - C.cx, y - C.cy
-            local along = rx * C.fx + ry * C.fy
-            local side = ry * C.fx - rx * C.fy
-            if along < BridgeDrive.ANIMAL_MIN or along > BridgeDrive.ANIMAL_MAX
-                or math.abs(side) > BridgeDrive.ANIMAL_HALF then return end
-            local seen = false
-            pcall(function() seen = red:CanSee(obj) end)
-            if not seen then return end
-            local id = animalId(obj)
-            local mem = animalMemory()
-            if mem[id] ~= nil and Bridge.time - mem[id] < BridgeDrive.ANIMAL_REPEAT then return end
-            mem[id] = Bridge.time
-            found = obj
-        end)
-    end
-    local cell = getCell()
-    if cell == nil then return nil end
-    if cell.getMovingObjects ~= nil then
-        local list = nil
-        pcall(function() list = cell:getMovingObjects() end)
-        eachObj(list, consider)
-    end
-    if found == nil and cell.getObjectList ~= nil then
-        local now = Bridge.time or 0
-        if BridgeDrive.animalFullAt == nil or now >= BridgeDrive.animalFullAt then
-            BridgeDrive.animalFullAt = now + BridgeDrive.ANIMAL_FULL_EVERY
-            local list = nil
-            pcall(function() list = cell:getObjectList() end)
-            eachObj(list, consider)
-        end
-    end
-    return found
-end
 
 
 
@@ -1119,16 +975,6 @@ function BridgeDrive.tick(red)
 
 
 
-
-
-    if BridgeDrive.ON.ANIMAL == 1 and Bridge.every(BridgeDrive.ANIMAL_EVERY, 185) then
-        local animal = nil
-        pcall(function() animal = scanAnimal(car, red) end)
-        if animal ~= nil and say("EvCarAnimal") then
-            BridgeDrive.hpBase = hp or BridgeDrive.hpBase
-            return
-        end
-    end
 
 
     if speed >= BridgeDrive.RECKLESS_KMH and not BridgeDrive.recklessSaid then

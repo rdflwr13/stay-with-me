@@ -4,6 +4,19 @@ LLMRecent.EVENTS_FILE = "recent-events.txt"
 LLMRecent.MAX_STORED = 100
 LLMRecent.EVENT_KINDS = {}
 
+LLMRecent.PROMOTE = {
+    day_summary = { tag = "day", weight = 2, mode = "every", legend = "day = a day's activity summary." },
+    job_first = { tag = "job", weight = 6, mode = "job", legend = "job = first time a job kind finished." },
+    first_fight = { tag = "first:fight", weight = 8, mode = "once", legend = "fight = first fight and its outcome." },
+    first_kill = { tag = "first:kill", weight = 7, mode = "once", legend = "kill = first confirmed kill." },
+    place = { tag = "first:place", weight = 6, mode = "place", legend = "place = first visit to a place." },
+    city = { tag = "first:city", weight = 6, mode = "city", legend = "city = first visit to a city." },
+    home_set = { tag = "home", weight = 9, mode = "home", legend = "home = home established." },
+    meet = { tag = "first:meet", weight = 8, mode = "once", legend = "meet = first meeting." },
+    gift = { tag = "first:gift", weight = 8, mode = "once", legend = "gift = first gift and the reaction it earned." },
+    heal = { tag = "first:heal", weight = 8, mode = "once", legend = "heal = first time you treated the player." },
+}
+
 LLMRecent.SCHEMA = {
     fight_end = {
         legend = "fight_end = outcome + place.",
@@ -40,17 +53,17 @@ LLMRecent.SCHEMA = {
     fetch = { legend = "fetch = source + item." },
     health_step = { legend = "health_step = care step." },
     wound = { legend = "wound = type + body part." },
-    heal = { legend = "heal = count." },
+    heal = { legend = "heal = number of wounds treated." },
     wash = { legend = "wash = kind + count." },
     sleep = { legend = "sleep = bed." },
     exercise = { legend = "exercise = done." },
-    gift = { legend = "gift = item + reaction." },
+    gift = { legend = "gift = gift pool + friendship gain + romance gain." },
     receive = { legend = "receive = source + item." },
     dress = { legend = "dress = outfit." },
     equip = { legend = "equip = item." },
     reload = { legend = "reload = gun + rounds." },
     mag_care = { legend = "mag_care = mode + magazine." },
-    meet = { legend = "meet = place." },
+    meet = { legend = "meet = met at coordinates." },
     carry_drop = { legend = "carry_drop = item." },
     drop = { legend = "drop = item." },
     wear = { legend = "wear = item." },
@@ -162,10 +175,242 @@ local function appendRecord(file, kind, text, max)
     end
 end
 
+local function firstToken(text)
+    if type(text) ~= "string" then return "job" end
+    return string.match(text, "^([%w_]+)") or "job"
+end
+
+local function placeKey(text)
+    local s = tostring(text or "")
+    local name = string.match(s, "^first%s+(.-)%s+%(%a+%)$")
+    if name == nil then name = string.match(s, "^first%s+(.+)$") end
+    if name == nil or name == "" then name = s end
+    if name == "" then name = "place" end
+    return name
+end
+
+local function camelWords(text)
+    local s = tostring(text or "")
+    s = string.gsub(s, "(%l)(%u)", "%1 %2")
+    s = string.gsub(s, "_", " ")
+    return string.lower(s)
+end
+
+local GIFT_LABEL = {
+    ReceiveTreat = "a treat",
+    ReceiveFun = "something fun",
+    ReceiveTeddy = "a teddy bear",
+    ReceiveMemento = "a memento",
+    ReceiveJewelry = "jewelry",
+    ReceiveHairCare = "hair care",
+    ReceiveMakeup = "makeup",
+    ReceivePerfume = "perfume",
+    ReceiveCologne = "cologne",
+    ReceiveRead = "a readable item",
+}
+
+local JOB_LABEL = {
+    washSink = "washing the sink",
+    chopTree = "chopping a tree",
+    cleanUp = "cleaning up",
+    lootArea = "looting the area",
+    deposit = "storing items",
+    fillWater = "filling water",
+    emptyFluid = "emptying fluid",
+    pryDoor = "prying a door",
+    shower = "showering",
+    bath = "bathing",
+    harvestCrops = "harvesting crops",
+    digFurrows = "digging furrows",
+    sowSeeds = "sowing seeds",
+    fertilizePlants = "fertilizing plants",
+    tendCrops = "tending crops",
+    climbLadder = "climbing a ladder",
+    read = "reading",
+    brushTeeth = "brushing teeth",
+    smoke = "smoking",
+    eat = "eating",
+    petAnimals = "petting animals",
+    tendAnimals = "tending animals",
+    fillTroughs = "filling troughs",
+    animalCare = "caring for animals",
+    openDoors = "opening doors",
+    closeDoors = "closing doors",
+    openWindows = "opening windows",
+    closeWindows = "closing windows",
+    openCurtains = "opening curtains",
+    closeCurtains = "closing curtains",
+    lightsOn = "turning lights on",
+    lightsOff = "turning lights off",
+    sit = "sitting",
+    lay = "lying down",
+    exercise = "exercising",
+    roam = "roaming",
+    moveCorpses = "moving corpses",
+    smashWindow = "smashing a window",
+}
+
+local OUTCOME_LABEL = {
+    none = "finished",
+    done = "completed",
+    partial = "partly completed",
+    blocked = "blocked",
+    cancelled = "cancelled",
+}
+
+local function formatGift(text)
+    local pool, df, dr = string.match(text, "^(%S+)%s+([%-%d]+)%s+([%-%d]+)$")
+    if pool == nil then return "first gift." end
+    local label = GIFT_LABEL[pool] or camelWords(pool)
+    local f = tonumber(df) or 0
+    local r = tonumber(dr) or 0
+    return "first gift was " .. label .. " (+" .. tostring(f) .. " friendship, +" .. tostring(r) .. " romance)."
+end
+
+local function formatPlace(text)
+    local name, kind = string.match(text, "^first%s+(.-)%s+%((%a+)%)$")
+    if name == nil then return "first visit to " .. tostring(text) .. "." end
+    if kind == "area" then return "first visit to " .. name .. ", resolved by area." end
+    if kind == "building" then return "first visit to " .. name .. ", named building." end
+    return "first visit to " .. name .. "."
+end
+
+local function formatJob(text)
+    local kind, outcome = string.match(text, "^(%S+)%s+(%S+)")
+    if kind == nil then return "first job." end
+    local label = JOB_LABEL[kind] or camelWords(kind)
+    local word = OUTCOME_LABEL[outcome] or tostring(outcome)
+    local done = tonumber(string.match(text, "done (%d+)")) or 0
+    local fail = tonumber(string.match(text, "fail (%d+)")) or 0
+    local counts = ""
+    if done > 0 or fail > 0 then
+        local bits = {}
+        if done > 0 then bits[#bits + 1] = tostring(done) .. " done" end
+        if fail > 0 then bits[#bits + 1] = tostring(fail) .. " failed" end
+        counts = ", " .. table.concat(bits, ", ")
+    end
+    return "first time " .. label .. " (" .. word .. counts .. ")."
+end
+
+local function formatFight(text)
+    local mode, dur = string.match(text, "^(%S+)%s+(%d+)s")
+    local bits = {}
+    if mode ~= nil then bits[#bits + 1] = mode .. " " .. dur .. "s" end
+    local nearby = tonumber(string.match(text, "nearbyThreats (%d+)"))
+    if nearby ~= nil then bits[#bits + 1] = tostring(nearby) .. " nearby threats" end
+    local dist = tonumber(string.match(text, "targetDist ([%d%.]+)"))
+    if dist ~= nil then bits[#bits + 1] = string.format("target %.0fm", dist) end
+    if string.find(text, "aimOnly", 1, true) ~= nil then bits[#bits + 1] = "aimed only" end
+    local shots = tonumber(string.match(text, "shots (%d+)"))
+    if shots ~= nil then bits[#bits + 1] = tostring(shots) .. " shots" end
+    local hits = tonumber(string.match(text, "hitEvents (%d+)"))
+    if hits ~= nil then bits[#bits + 1] = tostring(hits) .. " hits" end
+    local kills = tonumber(string.match(text, "kills (%d+)"))
+    if kills ~= nil then bits[#bits + 1] = tostring(kills) .. " kills" end
+    if string.find(text, "playerHit", 1, true) ~= nil then bits[#bits + 1] = "player hit" end
+    local place = string.match(text, " at (.+)$")
+    if place ~= nil then bits[#bits + 1] = "at " .. place end
+    if #bits == 0 then return "first fight." end
+    return "first fight: " .. table.concat(bits, ", ") .. "."
+end
+
+local function formatKill(text)
+    return "first kill."
+end
+
+local function formatCity(text)
+    return "first visit to the city of " .. tostring(text) .. "."
+end
+
+local function formatHome(text)
+    return "home established."
+end
+
+local function formatMeet(text)
+    local x, y = string.match(text, "met at ([%-%d]+),([%-%d]+)")
+    if x ~= nil and y ~= nil then
+        local label = nil
+        if BridgeCallout ~= nil and type(BridgeCallout.cityAt) == "function" then
+            local box = nil
+            pcall(function() box = BridgeCallout.cityAt(tonumber(x), tonumber(y)) end)
+            if box ~= nil and box.label ~= nil then label = tostring(box.label) end
+        end
+        if label ~= nil then return "first meeting near " .. label .. "." end
+        return "first meeting at " .. x .. "," .. y .. "."
+    end
+    return "first meeting."
+end
+
+local function formatHeal(text)
+    local n = tonumber(text) or 0
+    if n == 1 then return "first heal, treated 1 wound." end
+    return "first heal, treated " .. tostring(n) .. " wounds."
+end
+
+local function formatDay(text)
+    return tostring(text) .. "."
+end
+
+function LLMRecent.formatMemory(m)
+    if type(m) ~= "table" then return nil end
+    local tag = tostring(m.tag or "")
+    local text = tostring(m.text or "")
+    local stamp = tostring(m.stamp or ("D" .. tostring(m.day or 0)))
+    local kind, sentence
+    if tag == "first:gift" then
+        kind, sentence = "gift", formatGift(text)
+    elseif tag == "first:fight" then
+        kind, sentence = "fight", formatFight(text)
+    elseif tag == "first:kill" then
+        kind, sentence = "kill", formatKill(text)
+    elseif tag == "home" then
+        kind, sentence = "home", formatHome(text)
+    elseif tag == "first:meet" then
+        kind, sentence = "meet", formatMeet(text)
+    elseif tag == "first:heal" then
+        kind, sentence = "heal", formatHeal(text)
+    elseif tag == "day" then
+        kind = "day"
+        local d = string.match(text, "^Day (%d+):")
+        if d ~= nil then stamp = "D" .. d end
+        sentence = formatDay(text)
+    elseif string.sub(tag, 1, 12) == "first:place:" then
+        kind, sentence = "place", formatPlace(text)
+    elseif string.sub(tag, 1, 11) == "first:city:" then
+        kind, sentence = "city", formatCity(text)
+    elseif string.sub(tag, 1, 4) == "job:" then
+        kind, sentence = "job", formatJob(text)
+    else
+        kind, sentence = "memory", text
+    end
+    if type(sentence) ~= "string" or sentence == "" then sentence = text end
+    return stamp .. " " .. kind .. ": " .. sentence
+end
+
 function LLMRecent.add(kind, text)
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" then return end
     if LLMConfig.get("enabled") ~= true then return end
     if type(text) ~= "string" or text == "" then return end
+    local promote = LLMRecent.PROMOTE[kind]
+    if promote ~= nil and LLMStore ~= nil and type(LLMStore.addMemory) == "function"
+            and type(LLMStore.addMemoryOnce) == "function" then
+        if promote.mode == "every" then
+            LLMStore.addMemory(promote.tag, promote.weight, text)
+        elseif promote.mode == "once" then
+            LLMStore.addMemoryOnce(promote.tag, promote.weight, text)
+        elseif promote.mode == "job" then
+            LLMStore.addMemoryOnce("job:" .. firstToken(text), promote.weight, text)
+        elseif promote.mode == "place" then
+            LLMStore.addMemoryOnce("first:place:" .. placeKey(text), promote.weight, text)
+        elseif promote.mode == "city" then
+            LLMStore.addMemoryOnce("first:city:" .. tostring(text), promote.weight, text)
+        elseif promote.mode == "home" then
+            if text == "home" then LLMStore.addMemoryOnce("home", promote.weight, text) end
+        end
+    end
+    if kind == "day_summary" or kind == "job_first" or kind == "first_fight" or kind == "first_kill" then
+        return
+    end
     if LLMRecent.EVENT_KINDS[kind] == true then return LLMRecent.addEvent(kind, text) end
     appendRecord(LLMRecent.FILE, kind or "line", text, LLMRecent.MAX_STORED)
 end

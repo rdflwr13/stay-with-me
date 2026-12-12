@@ -264,31 +264,33 @@ function BridgeFastForward.animalsNear(b, every)
     BridgeFastForward.animalsAt = now
     local found = false
     local total, nearest, scanned, watched = 0, nil, false, 0
-    pcall(function()
-        local cell = getCell ~= nil and getCell() or nil
-        if cell == nil then return end
-        local bx, by, bz = b:getX(), b:getY(), b:getZ()
-        local r = BridgeFastForward.ANIMAL_R
-        local it = cell:getAnimals():iterator()
-        while it:hasNext() do
-            local o = it:next()
-            if not o:isDead() then
-                total = total + 1
-                local dx, dy = o:getX() - bx, o:getY() - by
-                local d = math.sqrt(dx * dx + dy * dy)
-                if nearest == nil or d < nearest then nearest = d end
-                if d <= r and math.abs(o:getZ() - bz) <= 1 and BridgeFastForward.watchAnimal(o) then
-                    found = true
-                    watched = watched + 1
+    if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.each) == "function" then
+        pcall(function()
+            local bx, by, bz = b:getX(), b:getY(), b:getZ()
+            local r = BridgeFastForward.ANIMAL_R
+            BridgeAnimalScan.each(function(e)
+                local o = e.a
+                if o == nil then return end
+                local dead = false
+                pcall(function() dead = o:isDead() == true end)
+                if not dead then
+                    total = total + 1
+                    local dx, dy = e.x - bx, e.y - by
+                    local d = math.sqrt(dx * dx + dy * dy)
+                    if nearest == nil or d < nearest then nearest = d end
+                    if d <= r and math.abs(o:getZ() - bz) <= 1 and BridgeFastForward.watchAnimal(o) then
+                        found = true
+                        watched = watched + 1
 
-                    if BridgeFastForward.flagged ~= nil and not BridgeFastForward.recentlyExposed(now) then
-                        BridgeFastForward.stress[o] = o:getStress()
+                        if BridgeFastForward.flagged ~= nil and not BridgeFastForward.recentlyExposed(now) then
+                            BridgeFastForward.stress[o] = o:getStress()
+                        end
                     end
                 end
-            end
-        end
-        scanned = true
-    end)
+            end, { tag = "fastforward" })
+            scanned = true
+        end)
+    end
 
     if Bridge ~= nil and Bridge.verbose and (total > 0 or not scanned)
         and now - (BridgeFastForward.scanLogAt or -9999) >= 600 then
@@ -376,33 +378,36 @@ BridgeFastForward.FLEE_R = 6.5
 
 
 function BridgeFastForward.noteScared(b, now)
-    pcall(function()
-        local cell = getCell ~= nil and getCell() or nil
-        if cell == nil then return end
-        local bx, by, bz = b:getX(), b:getY(), b:getZ()
-        local r2 = BridgeFastForward.SCARE_R * BridgeFastForward.SCARE_R
-        local f2 = BridgeFastForward.FLEE_R * BridgeFastForward.FLEE_R
-        local it = cell:getAnimals():iterator()
-        while it:hasNext() do
-            local a = it:next()
-            if not a:isDead() and not (BridgeAnimals ~= nil and BridgeAnimals.hostile(a)) then
-                local dx, dy = a:getX() - bx, a:getY() - by
-                local d2 = dx * dx + dy * dy
-                if d2 <= r2 and math.abs(a:getZ() - bz) <= 1
-                        and not companionAnimal(a) and not leashed(a) then
-                    local rec = BridgeFastForward.scared[a]
-                    if rec == nil then
-                        local base = BridgeFastForward.stress[a]
-                        if base == nil then base = a:getStress() end
-                        rec = { base = base, alerted = a:isAlerted(), flee = false, leash = leashed(a) }
-                        BridgeFastForward.scared[a] = rec
+    if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.each) == "function" then
+        pcall(function()
+            local bx, by, bz = b:getX(), b:getY(), b:getZ()
+            local r2 = BridgeFastForward.SCARE_R * BridgeFastForward.SCARE_R
+            local f2 = BridgeFastForward.FLEE_R * BridgeFastForward.FLEE_R
+            BridgeAnimalScan.each(function(e)
+                local a = e.a
+                if a == nil then return end
+                local dead, hostile = false, false
+                pcall(function() dead = a:isDead() == true end)
+                if BridgeAnimals ~= nil then pcall(function() hostile = BridgeAnimals.hostile(a) == true end) end
+                if not dead and not hostile then
+                    local dx, dy = e.x - bx, e.y - by
+                    local d2 = dx * dx + dy * dy
+                    if d2 <= r2 and math.abs(a:getZ() - bz) <= 1
+                            and not companionAnimal(a) and not leashed(a) then
+                        local rec = BridgeFastForward.scared[a]
+                        if rec == nil then
+                            local base = BridgeFastForward.stress[a]
+                            if base == nil then base = a:getStress() end
+                            rec = { base = base, alerted = a:isAlerted(), flee = false, leash = leashed(a) }
+                            BridgeFastForward.scared[a] = rec
+                        end
+                        rec.at = now
+                        if not rec.flee and d2 <= f2 and not a:isAnimalMoving() then rec.flee = true end
                     end
-                    rec.at = now
-                    if not rec.flee and d2 <= f2 and not a:isAnimalMoving() then rec.flee = true end
                 end
-            end
-        end
-    end)
+            end, { tag = "fastforward" })
+        end)
+    end
     BridgeFastForward.scaredAt = now
     BridgeFastForward.calmPass = 0
 end
