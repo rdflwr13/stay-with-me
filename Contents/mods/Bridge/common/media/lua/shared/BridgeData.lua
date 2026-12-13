@@ -82,6 +82,23 @@ function BridgeData.horseRidingEnabled()
 end
 
 
+BridgeData.KTO_ACTIVE = nil
+
+function BridgeData.ktoActive()
+    local cached = BridgeData.KTO_ACTIVE
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("KeepThemOut") or mods:contains("\\KeepThemOut")
+    end)
+    if not ok or active == nil then return false end
+    BridgeData.KTO_ACTIVE = active == true
+    return BridgeData.KTO_ACTIVE
+end
+
+
 BridgeData.DWVF_ACTIVE = nil
 
 function BridgeData.dwvfActive()

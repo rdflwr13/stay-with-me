@@ -3446,6 +3446,12 @@ function BridgeMove.toggleDoor(body, door, kind)
 
 
 
+        if not wasOpen and door:isBarricaded() and BridgeDoors ~= nil then
+            if not BridgeDoors.unlock(door) then
+                log("toggleDoor rejected barricaded")
+                return false
+            end
+        end
         local actor = nil
         if not far and BridgeData ~= nil then actor = BridgeData.owner() end
         if not wasOpen and BridgeDoors ~= nil then
@@ -3999,6 +4005,9 @@ function BridgeMove.closeNow(body, rec, passed)
             why = passed and "closed behind" or "closed, did not go through"
             local st = BridgeMove.closeStats
             if st ~= nil then st.closed = st.closed + 1 end
+            if BridgeDoors ~= nil and type(BridgeDoors.relatch) == "function" then
+                pcall(BridgeDoors.relatch, rec.door)
+            end
         else
             why = "left open: " .. (ok and "blocked" or tostring(done))
         end
@@ -5597,11 +5606,13 @@ function BridgeMove.openDoor(body, object)
     local key = nil
     pcall(function() key = BridgeDoors ~= nil and BridgeDoors.key(object) or nil end)
     if object:isBarricaded() then
-        BridgeMove.obstacle = "door barricaded"
-        BridgeMove.doorWay = nil
-        BridgeMove.noDoorUntil = Bridge.time + 1800
-        DOOR.blacklistDoor(body, object, "barricade")
-        return false
+        if not (BridgeDoors ~= nil and BridgeDoors.unlock(object)) then
+            BridgeMove.obstacle = "door barricaded"
+            BridgeMove.doorWay = nil
+            BridgeMove.noDoorUntil = Bridge.time + 1800
+            DOOR.blacklistDoor(body, object, "barricade")
+            return false
+        end
     end
     if object:IsOpen() then
         if key ~= nil then BridgeMove.badDoors[key] = nil end
