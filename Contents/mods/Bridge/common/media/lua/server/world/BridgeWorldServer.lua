@@ -87,6 +87,80 @@ BridgeServer.Commands.water = function(player, args)
     end)
 end
 
+BridgeServer.Commands.fuel = function(player, args)
+    local kind = tostring(args.kind or "")
+    local amount = tonumber(args.amount)
+    if amount == nil or amount <= 0 then return end
+    if amount > 60 then amount = 60 end
+    local _body, sq = BridgeServer.companionAtRelaxed(player, args, 6)
+    if sq == nil then return end
+    if kind == "pump" then
+        pcall(function()
+            local objects = sq:getObjects()
+            for i = 0, objects:size() - 1 do
+                local o = objects:get(i)
+                local has = false
+                pcall(function() has = o ~= nil and o:hasProperty("fuelAmount") == true end)
+                local units = 0
+                pcall(function() units = o ~= nil and tonumber(o:getPipedFuelAmount()) or 0 end)
+                if has or units > 0 then
+                    local left = units - amount
+                    if left < 0 then left = 0 end
+                    o:setPipedFuelAmount(left)
+                    return
+                end
+            end
+        end)
+        return
+    end
+    if kind == "vehicle" then
+        local vehicle = nil
+        pcall(function() vehicle = getVehicleById(tonumber(args.vehicle) or -1) end)
+        if vehicle == nil then return end
+        local part = nil
+        pcall(function() part = vehicle:getPartById("GasTank") end)
+        if part == nil then return end
+        pcall(function()
+            local left = (tonumber(part:getContainerContentAmount()) or 0) - amount
+            if left < 0 then left = 0 end
+            part:setContainerContentAmount(left)
+            vehicle:transmitPartModData(part)
+        end)
+    end
+end
+
+BridgeServer.Commands.refuelGenerator = function(player, args)
+    local body, sq = BridgeServer.companionAtRelaxed(player, args, 6)
+    local result = { id = args.id, ok = false, added = 0, why = nil, x = args.x, y = args.y, z = args.z }
+    local function reply(why, added, ok)
+        result.why = why
+        result.added = added or 0
+        result.ok = ok == true
+        sendServerCommand(player, "Bridge", "refuelGeneratorResult", result)
+    end
+    if body == nil or sq == nil then return reply("nobody", 0, false) end
+    local gen = nil
+    pcall(function()
+        local objects = sq:getObjects()
+        for i = 0, objects:size() - 1 do
+            local o = objects:get(i)
+            if o ~= nil and instanceof(o, "IsoGenerator") then gen = o break end
+        end
+    end)
+    if gen == nil then return reply("gone", 0, false) end
+    local want = tonumber(args.amount) or 0
+    local free = (tonumber(gen:getMaxFuel()) or 0) - (tonumber(gen:getFuel()) or 0)
+    local amount = math.min(want, free)
+    if amount <= 0 then return reply("full", 0, true) end
+    local before = tonumber(gen:getFuel()) or 0
+    local ok, err = pcall(function() gen:setFuel(before + amount) end)
+    pcall(function() gen:sync() end)
+    local after = tonumber(gen:getFuel()) or before
+    local added = math.max(0, after - before)
+    if not ok then return reply("error", 0, false) end
+    reply(nil, added, added > 0)
+end
+
 
 
 BridgeServer.Commands.cleanSquare = function(player, args)

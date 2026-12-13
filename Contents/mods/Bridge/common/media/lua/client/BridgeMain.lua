@@ -2993,7 +2993,7 @@ CFG.SAFE_COMMANDS = { say = true, voice = true, quiet = true, come = true, follo
     homecache = true,
     look = true, take = true, sizeselftest = true, chores = true, choresselftest = true,
     questsurvivorsselftest = true, questsurvivors = true, corpsespot = true, read = true, readselftest = true, eatreset = true,
-    job = true, target = true, ["assert"] = true, scenario = true, wait = true, verbose = true, help = true, waitfor = true, shot = true, profile = true, give = true, wear = true, knockdown = true }
+    job = true, target = true, ["assert"] = true, scenario = true, wait = true, verbose = true, help = true, waitfor = true, shot = true, profile = true, give = true, wear = true, knockdown = true, memory = true }
 
 
 

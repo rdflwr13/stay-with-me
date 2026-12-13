@@ -325,6 +325,12 @@ function Bridge.onServerCommand(module, command, args)
         end
         Bridge.result = "trough water: " .. tostring(args.ok) .. " " .. tostring(args.added) .. " " .. tostring(args.why or "")
         log(Bridge.result)
+    elseif command == "refuelGeneratorResult" then
+        if BridgeTask ~= nil and type(BridgeTask.refuelGeneratorResult) == "function" then
+            pcall(function() BridgeTask.refuelGeneratorResult(args) end)
+        end
+        Bridge.result = "refuel: " .. tostring(args.ok) .. " " .. tostring(args.added) .. " " .. tostring(args.why or "")
+        log(Bridge.result)
     elseif command == "hutchCareResult" then
         if BridgeTask ~= nil and type(BridgeTask.hutchCareResult) == "function" then
             pcall(function() BridgeTask.hutchCareResult(args) end)

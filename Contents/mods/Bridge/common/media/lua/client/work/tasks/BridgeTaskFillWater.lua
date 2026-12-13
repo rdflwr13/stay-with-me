@@ -30,12 +30,14 @@ local function fillCurrentItem(st)
     return list[i + 1]
 end
 
-local function fillSoundStart(body, st, item)
+local function fillSoundStart(body, st, item, source)
     st = st or BridgeTask
     fillSoundStop(body, st)
-    if body == nil or st.fillSink == nil then return end
+    if body == nil then return end
     local name = "GetWaterFromTap"
-    if BridgeWash ~= nil and BridgeWash.fillSoundFor ~= nil then
+    if source ~= nil and type(source.sound) == "function" then
+        pcall(function() name = source.sound(item) end)
+    elseif st.fillSink ~= nil and BridgeWash ~= nil and BridgeWash.fillSoundFor ~= nil then
         pcall(function() name = BridgeWash.fillSoundFor(st.fillSink, item) end)
     end
     local emitter = nil
@@ -51,8 +53,9 @@ local function fillSoundStart(body, st, item)
     U.log("fill sound " .. tostring(name) .. " id=" .. tostring(snd))
 end
 
-local function fillApply(body, sink, item, amount)
-    if body == nil or sink == nil or item == nil or amount == nil or amount <= 0 then return end
+local function fillApply(body, sink, source, item, amount)
+    if body == nil or item == nil or amount == nil or amount <= 0 then return end
+    if source == nil then return end
     if BridgeWash ~= nil and type(BridgeWash.isFeedingTrough) == "function"
             and BridgeWash.isFeedingTrough(sink) then return end
     local fc = nil
@@ -60,8 +63,7 @@ local function fillApply(body, sink, item, amount)
     if fc == nil then return end
     local before = -1
     pcall(function() before = fc:getAmount() end)
-    local fluid = Fluid.Water
-    pcall(function() if sink:isTaintedWater() == true and Fluid.TaintedWater ~= nil then fluid = Fluid.TaintedWater end end)
+    local fluid = source.fluid()
     pcall(function() fc:addFluid(fluid, amount) end)
     local after = before
     pcall(function() after = fc:getAmount() end)
@@ -74,17 +76,17 @@ local function fillApply(body, sink, item, amount)
     pcall(function() sendItemStats(item) end)
     if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
     if isClient() then
-        local sq = nil
-        pcall(function() sq = sink:getSquare() end)
-        if sq ~= nil then
+        local args = nil
+        if source.mp ~= nil and type(source.mp.args) == "function" then
+            pcall(function() args = source.mp.args(added) end)
+        end
+        if args ~= nil then
             pcall(function()
-                sendClientCommand(BridgeData.owner(), "Bridge", "water",
-                    { x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = added })
+                sendClientCommand(BridgeData.owner(), "Bridge", source.mp.command, args)
             end)
         end
     else
-        pcall(function() sink:useFluid(added) end)
-        pcall(function() sink:transmitModData() end)
+        if type(source.drain) == "function" then pcall(function() source.drain(added) end) end
     end
     U.log(string.format("fill %s +%.2f -> %s", tostring(item:getName()), added, tostring(after)))
 end
@@ -103,14 +105,33 @@ function BridgeTask.fillRun(body, st, opts)
     local single = opts.single == true
     local quiet = opts.quiet == true
     local sink = st.fillSink
+    local source = st.fillSource
+    if source == nil and BridgeWash ~= nil and type(BridgeWash.waterSource) == "function" then
+        source = BridgeWash.waterSource(sink)
+    end
     local sq = nil
-    if sink ~= nil then pcall(function() sq = sink:getSquare() end) end
+    if source ~= nil and type(source.square) == "function" then
+        pcall(function() sq = source.square() end)
+    end
     local target = nil
-    if sq ~= nil then target = { x = sq:getX(), y = sq:getY(), z = sq:getZ() } end
+    if source ~= nil and type(source.target) == "function" then
+        pcall(function() target = source.target() end)
+    end
+    if target == nil and sq ~= nil then target = { x = sq:getX(), y = sq:getY(), z = sq:getZ() } end
     if target == nil then
         if not quiet then Bridge.speak("CantReachWater") end
         if single then return "unreachable" end
         return BridgeTask.finish()
+    end
+
+    if source ~= nil and type(source.powered) == "function" then
+        local powered = true
+        pcall(function() powered = source.powered() == true end)
+        if not powered then
+            if not quiet then Bridge.speak("JobFillNothing") end
+            if single then return "unreachable" end
+            return BridgeTask.finish()
+        end
     end
 
     if st.fillPhase == nil then
@@ -123,7 +144,7 @@ function BridgeTask.fillRun(body, st, opts)
         local keep = {}
         for _, it in ipairs(list) do
             local ok = false
-            pcall(function() ok = BridgeWash.isFillable(it) and U.ownedByBody(body, it) end)
+            pcall(function() ok = BridgeWash.isFillable(it, source.fluid()) and U.ownedByBody(body, it) end)
             if ok then keep[#keep + 1] = it end
         end
         st.fillItems = keep
@@ -141,14 +162,14 @@ function BridgeTask.fillRun(body, st, opts)
         BridgeTask.pathFails = 0
         holdFillItem(body, keep[1])
         local avail = 0
-        pcall(function() avail = BridgeWash.waterUnits(sink) end)
+        pcall(function() avail = source.amount() end)
         if avail <= 0 then
             if not quiet then fillSay("JobFillDry", "JobFillDry") end
             if single then return "dry" end
             return BridgeTask.finish()
         end
         local tainted = false
-        pcall(function() tainted = sink:isTaintedWater() == true end)
+        pcall(function() tainted = source.tainted() == true end)
         st.fillTainted = tainted
         st.fillPhase = "going"
         st.fillSince = Bridge.time
@@ -168,7 +189,7 @@ function BridgeTask.fillRun(body, st, opts)
             pcall(function()
                 bsq = getCell():getGridSquare(math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
             end)
-            local wet = tsq ~= nil and BridgeWash.waterSquare(tsq)
+            local wet = tsq ~= nil and source.wetSquare(tsq)
             if single and wet and bsq ~= nil
                     and bsq:getX() == target.x and bsq:getY() == target.y then
                 BridgeRoute.state.spot = nil
@@ -210,7 +231,7 @@ function BridgeTask.fillRun(body, st, opts)
         return true
     end
 
-    pcall(function() body:faceLocationF(sq:getX() + 0.5, sq:getY() + 0.5) end)
+    pcall(function() body:faceLocationF(target.x + 0.5, target.y + 0.5) end)
     local cur = fillCurrentItem(st)
     local anim = st.fillAnim
     if cur ~= nil then
@@ -236,14 +257,14 @@ function BridgeTask.fillRun(body, st, opts)
     if st.fillTicks == nil then
         local it = fillCurrentItem(st)
         local ok = false
-        pcall(function() ok = it ~= nil and BridgeWash.isFillable(it) and U.ownedByBody(body, it) end)
+        pcall(function() ok = it ~= nil and BridgeWash.isFillable(it, source.fluid()) and U.ownedByBody(body, it) end)
         if not ok then
             st.fillIndex = st.fillIndex + 1
             return true
         end
         holdFillItem(body, it)
         local avail = 0
-        pcall(function() avail = BridgeWash.waterUnits(sink) end)
+        pcall(function() avail = source.amount() end)
         if avail <= 0 then
             fillSoundStop(body, st)
             if not quiet then fillSay("JobFillDry", "JobFillDry") end
@@ -268,7 +289,7 @@ function BridgeTask.fillRun(body, st, opts)
         st.fillSince = Bridge.time
         st.fillAnim = fillAnimFor(it)
         pcall(function() body:setBumpType(st.fillAnim) end)
-        fillSoundStart(body, st, it)
+        fillSoundStart(body, st, it, source)
         BridgeTask.info = string.format("fill %s amount=%.2f ticks=%d",
             tostring(it:getName()), amount, st.fillTicks)
         return true
@@ -278,7 +299,7 @@ function BridgeTask.fillRun(body, st, opts)
     if fillAge >= (st.fillTicks or 1) then
         local it = fillCurrentItem(st)
         fillSoundStop(body, st)
-        fillApply(body, sink, it, st.fillAmount)
+        fillApply(body, sink, source, it, st.fillAmount)
         st.fillTicks = nil
         st.fillAmount = nil
         st.fillIndex = st.fillIndex + 1
@@ -291,7 +312,7 @@ function BridgeTask.fillRun(body, st, opts)
             return BridgeTask.finish()
         end
         local avail = 0
-        pcall(function() avail = BridgeWash.waterUnits(sink) end)
+        pcall(function() avail = source.amount() end)
         if avail <= 0 then
             if not quiet then fillSay("JobFillDry", "JobFillDry") end
             return BridgeTask.finish()
@@ -302,10 +323,18 @@ function BridgeTask.fillRun(body, st, opts)
     return true
 end
 
-function BridgeTask.kinds.fillWater.available(body, scope)
+function BridgeTask.kinds.fillWater.available(body, scope, opts)
     local ok = false
     pcall(function()
-        ok = BridgeWash ~= nil and BridgeWash.fillables ~= nil and #BridgeWash.fillables(body) > 0
+        local fluid = nil
+        if opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
+            fluid = opts.source.fluid()
+        end
+        local powered = true
+        if opts ~= nil and opts.source ~= nil and type(opts.source.powered) == "function" then
+            powered = opts.source.powered() == true
+        end
+        ok = powered and BridgeWash ~= nil and BridgeWash.fillables ~= nil and #BridgeWash.fillables(body, fluid) > 0
     end)
     return ok
 end
@@ -323,6 +352,7 @@ function BridgeTask.kinds.fillWater.leave(body)
     fillSoundStop(body, BridgeTask)
     local anim = BridgeTask.fillAnim
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil

@@ -382,6 +382,8 @@ BridgeTask.washSince = 0
 BridgeTask.washTicks = nil
 BridgeTask.washScope = nil
 BridgeTask.fillSink = nil
+BridgeTask.fillSource = nil
+BridgeTask.refuel = nil
 BridgeTask.fillPhase = nil
 BridgeTask.fillSince = 0
 BridgeTask.fillItems = nil
@@ -3731,6 +3733,8 @@ function BridgeTask.reset()
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -4063,7 +4067,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 
     local availScope = nil
     if kind == "washSink" then availScope = opts ~= nil and opts.scope or "self" end
-    if def.available ~= nil and not def.available(Bridge.body, availScope) then
+    if def.available ~= nil and not def.available(Bridge.body, availScope, opts) then
     if kind == "gift" then
         BridgeTask.gift = { item = nil }
         local t = targets[1]
@@ -4440,6 +4444,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     end
     if kind == "fillWater" then
         BridgeTask.fillSink = opts ~= nil and opts.sink or nil
+        BridgeTask.fillSource = opts ~= nil and opts.source or nil
         BridgeTask.fillItems = opts ~= nil and opts.items or nil
         BridgeTask.fillItem = opts ~= nil and opts.item or nil
         BridgeTask.fillPhase = nil
@@ -4452,6 +4457,18 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         BridgeTask.fillSoundHandle = nil
         BridgeTask.fillPourType = nil
         BridgeTask.fillAnim = nil
+    end
+    if kind == "refuelGenerator" then
+        BridgeTask.current = targets[1]
+        BridgeTask.refuel = setmetatable({}, { __index = BridgeTask })
+        BridgeTask.refuel.current = targets[1]
+        BridgeTask.refuel.waterContainer = opts ~= nil and opts.item or nil
+        BridgeTask.refuel.waterPhase = nil
+        BridgeTask.refuel.phase = nil
+        BridgeTask.refuel.waterPourStart = nil
+        BridgeTask.refuel.waterPourSpan = nil
+        BridgeTask.refuel.waterSoundId = nil
+        BridgeTask.refuel.waterEmitter = nil
     end
     if kind == "waterPlants" then
         BridgeTask.waterContainer = nil
@@ -4644,7 +4661,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     pcall(function() BridgeTask.clearChop(Bridge.body) end)
 
 
-    if kind == "cleanUp" or kind == "washSink" or kind == "fillWater" or kind == "emptyFluid" then pcall(stowCleanWeapon, Bridge.body) end
+    if kind == "cleanUp" or kind == "washSink" or kind == "fillWater" or kind == "emptyFluid" or kind == "refuelGenerator" then pcall(stowCleanWeapon, Bridge.body) end
 
 
     local choreReady = true
@@ -4712,6 +4729,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         elseif kind == "eat" then
             Bridge.speakAck("EatStart")
         elseif kind == "fillWater" then
+        elseif kind == "refuelGenerator" then
         elseif kind == "emptyFluid" then
         elseif kind == "shower" then
         elseif kind == "bath" then
@@ -4837,6 +4855,8 @@ function BridgeTask.cancel(reason)
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -4993,6 +5013,8 @@ function BridgeTask.finish()
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -5110,7 +5132,7 @@ function BridgeTask.finish()
         elseif finishKind == "smashWindow" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("SmashWindowDone") else Bridge.speak("SmashWindowFail") end
         elseif finishKind == "sit" or finishKind == "lay" or finishKind == "exercise" or finishKind == "washSink"
-                or finishKind == "fillWater" or finishKind == "emptyFluid" or finishKind == "pryDoor"
+                or finishKind == "fillWater" or finishKind == "refuelGenerator" or finishKind == "emptyFluid" or finishKind == "pryDoor"
                 or finishKind == "shower" or finishKind == "bath" or finishKind == "anim" or finishKind == "harvestCrops"
                 or finishKind == "digFurrows" or finishKind == "sowSeeds"
                 or finishKind == "fertilizePlants" or finishKind == "tendCrops" or finishKind == "climbLadder"
@@ -5216,6 +5238,16 @@ function BridgeTask.progress()
             local span = BridgeTask.LOOT_ITEM_TIME or 30
             if span <= 0 then span = 1 end
             local p = (Bridge.time - BridgeTask.troughFeedStart) * U.ffMult() / span
+            if p < 0 then p = 0 elseif p > 1 then p = 1 end
+            return p
+        end
+    end
+    if BridgeTask.kind == "refuelGenerator" then
+        local T = BridgeTask.refuel
+        if T ~= nil and T.waterPourStart ~= nil and T.waterPourSpan ~= nil then
+            local span = T.waterPourSpan
+            if span <= 0 then span = 1 end
+            local p = (Bridge.time - T.waterPourStart) * U.ffMult() / span
             if p < 0 then p = 0 elseif p > 1 then p = 1 end
             return p
         end

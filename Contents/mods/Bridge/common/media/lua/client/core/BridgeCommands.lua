@@ -1151,6 +1151,10 @@ function Bridge.run(line)
         return "exit to menu"
     end
 
+    if Bridge.extraCommands ~= nil then
+        local extra = Bridge.extraCommands[cmd]
+        if type(extra) == "function" then return extra(parts, line) end
+    end
     return "unknown command: " .. tostring(cmd)
 end
 

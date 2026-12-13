@@ -4041,6 +4041,262 @@ function BridgeMenu.onTroughMenu(playerNum, context, worldobjects, test)
     if BridgeTask.active then opt.notAvailable = true end
 end
 
+local function fuelSubmenu(context, obj)
+    local sub = nil
+    local names = {}
+    pcall(function()
+        local n = ISWorldObjectContextMenu.getMoveableDisplayName(obj)
+        if n ~= nil then names[#names + 1] = n end
+    end)
+    pcall(function()
+        local n = obj:getFluidUiName()
+        if n ~= nil then names[#names + 1] = n end
+    end)
+    for i = 1, #names do
+        local nm = names[i]
+        if type(nm) == "string" and nm ~= "" then
+            local parent = nil
+            pcall(function() parent = context:getOptionFromName(nm) end)
+            if parent ~= nil and parent.subOption ~= nil then
+                pcall(function() sub = context:getSubMenu(parent.subOption) end)
+                if sub ~= nil then break end
+            end
+        end
+    end
+    local rin = nil
+    if sub ~= nil then
+        local rinOpt = nil
+        pcall(function() rinOpt = sub:getOptionFromName(name()) end)
+        if rinOpt == nil then
+            pcall(function()
+                rinOpt = sub:addOption(name())
+                local rinSub = BridgeMenu.submenu(sub)
+                sub:addSubMenu(rinOpt, rinSub)
+                rin = rinSub
+            end)
+        else
+            pcall(function() rin = sub:getSubMenu(rinOpt.subOption) end)
+        end
+    end
+    if rin == nil then rin = BridgeMenu.rinTopMenu(context) end
+    return rin
+end
+
+local function fuelReachable(sq)
+    local ok = false
+    pcall(function() ok = sq ~= nil and AdjacentFreeTileFinder.Find(sq, Bridge.body) ~= nil end)
+    return ok
+end
+
+function BridgeMenu.onFillFuelPump(pump, list, item)
+    if BridgeTask == nil or pump == nil then return end
+    local sq = nil
+    pcall(function() sq = pump:getSquare() end)
+    if sq == nil then return end
+    if not BridgeWash.fuelPower(sq) then
+        Bridge.speak("JobFillNothing")
+        return
+    end
+    if BridgeWash.fuelUnits(pump) <= 0 then
+        Bridge.speak("JobFillDry")
+        return
+    end
+    local source = nil
+    pcall(function() source = BridgeWash.fuelSource(pump) end)
+    if source == nil then return end
+    local targets = { { x = sq:getX(), y = sq:getY(), z = sq:getZ() } }
+    local opts = { sink = pump, source = source }
+    if list ~= nil then opts.items = list elseif item ~= nil then opts.item = item end
+    local res = BridgeTask.start("fillWater", targets, nil, opts)
+    log("fuel pump fill: " .. tostring(res))
+end
+
+function BridgeMenu.onFuelPumpMenu(playerNum, context, worldobjects, test)
+    if test or Bridge == nil or Bridge.store == nil then return end
+    if playerNum ~= nil and playerNum ~= 0 then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return end
+    if BridgeTask.kinds == nil or BridgeTask.kinds.fillWater == nil then return end
+    if BridgeWash == nil or type(BridgeWash.isFuelSource) ~= "function" then return end
+    if not present() then return end
+    if not BridgeMenu.inTalkRange() then return end
+    local pump = nil
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        if o ~= nil and BridgeWash.isFuelSource(o) then
+            pump = o
+            pcall(function() sq = o:getSquare() end)
+            break
+        end
+    end
+    if pump == nil or sq == nil then return end
+    if not fuelReachable(sq) then return end
+    local units = BridgeWash.fuelUnits(pump)
+    local powered = BridgeWash.fuelPower(sq)
+    local list = {}
+    pcall(function() list = BridgeWash.fillables(Bridge.body, Fluid.Petrol) end)
+    local rin = fuelSubmenu(context, pump)
+    if rin == nil then return end
+    local label = getText("ContextMenu_TakeGasFromPump")
+    local dupe = nil
+    pcall(function() dupe = rin:getOptionFromName(label) end)
+    if dupe ~= nil then return end
+    local opt = rin:addOption(label, pump, nil)
+    if not powered then
+        opt.notAvailable = true
+        tip(opt, getText("ContextMenu_FuelPumpNoPower"))
+        return
+    elseif units <= 0 then
+        opt.notAvailable = true
+        tip(opt, getText("ContextMenu_FuelPumpEmpty"))
+        return
+    elseif #list == 0 then
+        opt.notAvailable = true
+        tip(opt, getText("ContextMenu_FuelPumpNoContainer"))
+        return
+    elseif BridgeTask.active then
+        opt.notAvailable = true
+        return
+    end
+    local containerMenu = BridgeMenu.submenu(rin)
+    rin:addSubMenu(opt, containerMenu)
+    containerMenu:addOption(getText("ContextMenu_FillAll"), pump, BridgeMenu.onFillFuelPump, list, nil)
+    local groups = {}
+    pcall(function() groups = BridgeWash.groupByName(list) end)
+    for _, g in ipairs(groups) do
+        local first = g[1]
+        local nm = ""
+        pcall(function() nm = tostring(first:getName() or "") end)
+        if #g > 1 then
+            local typeOpt = containerMenu:addOption(nm .. " (" .. #g .. ")", nil, nil)
+            pcall(function() typeOpt.itemForTexture = first end)
+            local typeMenu = BridgeMenu.submenu(containerMenu)
+            containerMenu:addSubMenu(typeOpt, typeMenu)
+            typeMenu:addOption(getText("ContextMenu_FillOne"), pump, BridgeMenu.onFillFuelPump, nil, first)
+            typeMenu:addOption(getText("ContextMenu_FillAll"), pump, BridgeMenu.onFillFuelPump, g, nil)
+        else
+            local oneOpt = containerMenu:addOption(nm, pump, BridgeMenu.onFillFuelPump, nil, first)
+            pcall(function() oneOpt.itemForTexture = first end)
+            pcall(function()
+                local fc = first:getFluidContainer()
+                if fc == nil then return end
+                local t = ISWorldObjectContextMenu.addToolTip()
+                t.maxLineWidth = 512
+                t.description = getText("ContextMenu_FuelCapacity") .. " "
+                    .. fillNum(fc:getFreeCapacity()) .. " / " .. fillNum(fc:getCapacity())
+                oneOpt.toolTip = t
+            end)
+        end
+    end
+end
+
+function BridgeMenu.onRefuelGenerator(gen, can)
+    if BridgeTask == nil or gen == nil or can == nil then return end
+    local sq = nil
+    pcall(function() sq = gen:getSquare() end)
+    if sq == nil then return end
+    local targets = { { x = sq:getX(), y = sq:getY(), z = sq:getZ() } }
+    local res = BridgeTask.start("refuelGenerator", targets, nil, { generator = gen, item = can })
+    log("generator refuel: " .. tostring(res))
+end
+
+function BridgeMenu.onGeneratorMenu(playerNum, context, worldobjects, test)
+    if test or Bridge == nil or Bridge.store == nil then return end
+    if playerNum ~= nil and playerNum ~= 0 then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return end
+    if BridgeTask.kinds == nil or BridgeTask.kinds.refuelGenerator == nil then return end
+    if not present() then return end
+    if not BridgeMenu.inTalkRange() then return end
+    local gen = nil
+    local sq = nil
+    for _, o in ipairs(worldobjects or {}) do
+        if o ~= nil and instanceof(o, "IsoGenerator") then
+            gen = o
+            pcall(function() sq = o:getSquare() end)
+            break
+        end
+    end
+    if gen == nil or sq == nil then return end
+    if not fuelReachable(sq) then return end
+    local pct = 100
+    pcall(function() pct = tonumber(gen:getFuelPercentage()) or 100 end)
+    if pct >= 100 then return end
+    local can = nil
+    pcall(function()
+        for _, it in ipairs(BridgeInventoryScan.items(Bridge.body, { excludeWorn = true })) do
+            local fc = nil
+            pcall(function() fc = it:getFluidContainer() end)
+            if fc ~= nil and fc:contains(Fluid.Petrol) == true and fc:getAmount() > 0 then can = it break end
+        end
+    end)
+    if can == nil then return end
+    local rin = fuelSubmenu(context, gen)
+    if rin == nil then return end
+    local label = getText("ContextMenu_GeneratorAddFuel")
+    local dupe = nil
+    pcall(function() dupe = rin:getOptionFromName(label) end)
+    if dupe ~= nil then return end
+    local opt = rin:addOption(label, gen, BridgeMenu.onRefuelGenerator, can)
+    if BridgeTask.active then opt.notAvailable = true end
+end
+
+function BridgeMenu.onSiphonVehicle(vehicle, list)
+    if BridgeTask == nil or vehicle == nil then return end
+    local sq = nil
+    pcall(function() sq = vehicle:getSquare() end)
+    if sq == nil then return end
+    local source = nil
+    pcall(function() source = BridgeWash.vehicleFuelSource(vehicle) end)
+    if source == nil then return end
+    local targets = { { x = sq:getX(), y = sq:getY(), z = sq:getZ() } }
+    local res = BridgeTask.start("fillWater", targets, nil, { sink = vehicle, source = source, items = list })
+    log("vehicle siphon: " .. tostring(res))
+end
+
+function BridgeMenu.siphonVehicleSlice(playerObj)
+    if BridgeMenu.pryWheelOff == true then return end
+    if playerObj == nil or playerObj:getVehicle() ~= nil then return end
+    if Bridge == nil or Bridge.store == nil or not present() then return end
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return end
+    if BridgeWash == nil or type(BridgeWash.vehicleFuelSource) ~= "function" then return end
+    local vehicle = nil
+    pcall(function()
+        if ISVehicleMenu ~= nil and type(ISVehicleMenu.getVehicleToInteractWith) == "function" then
+            vehicle = ISVehicleMenu.getVehicleToInteractWith(playerObj)
+        end
+    end)
+    if vehicle == nil then
+        pcall(function() vehicle = IsoObjectPicker.Instance:PickVehicle(getMouseXScaled(), getMouseYScaled()) end)
+    end
+    if vehicle == nil then return end
+    local part = nil
+    pcall(function() part = vehicle:getPartById("GasTank") end)
+    if part == nil then return end
+    local fuel = 0
+    pcall(function() fuel = tonumber(part:getContainerContentAmount()) or 0 end)
+    if fuel <= 0 then return end
+    if BridgeCar ~= nil and type(BridgeCar.moving) == "function" and BridgeCar.moving(vehicle) then return end
+    local hose = nil
+    pcall(function() hose = Bridge.body:getInventory():getFirstTagRecurse(ItemTag.SIPHON_GAS) end)
+    if hose == nil then return end
+    local list = {}
+    pcall(function() list = BridgeWash.fillables(Bridge.body, Fluid.Petrol) end)
+    if #list == 0 then return end
+    local menu = getPlayerRadialMenu(playerObj:getPlayerNum())
+    if menu == nil or menu:isEmpty() == true then return end
+    local icon = nil
+    pcall(function() icon = list[1]:getTex() end)
+    if icon == nil then
+        pcall(function() icon = getTexture("media/textures/RadialMenu/WorkDoorSubmenu.png") end)
+    end
+    if icon == nil then return end
+    local label = getText("ContextMenu_VehicleSiphonGas")
+    if BridgeTask.active then
+        menu:addSlice(label, icon, nil)
+        return
+    end
+    menu:addSlice(label, icon, BridgeMenu.onSiphonVehicle, vehicle, list)
+end
+
 function BridgeMenu.onHutchMenu(playerNum, context, worldobjects, test)
     if test or Bridge == nil or Bridge.store == nil then return end
     if playerNum ~= nil and playerNum ~= 0 then return end
@@ -4151,6 +4407,8 @@ Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onPryMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onOpeningsMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onWashSinkMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onTroughMenu)
+Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onFuelPumpMenu)
+Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onGeneratorMenu)
 Events.OnFillWorldObjectContextMenu.Add(BridgeMenu.onHutchMenu)
 Events.OnFillWorldObjectContextMenu.Add(onCarDoorMenu)
 if Events.OnClickedAnimalForContext ~= nil then
@@ -4176,6 +4434,7 @@ function BridgeMenu.installPryWheel()
             warn("pry wheel slice disabled for this session: " .. tostring(err))
         end
         pcall(BridgeMenu.smashVehicleSlice, playerObj)
+        pcall(BridgeMenu.siphonVehicleSlice, playerObj)
     end
     return true
 end

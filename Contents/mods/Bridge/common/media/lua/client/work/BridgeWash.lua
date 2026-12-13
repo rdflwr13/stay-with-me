@@ -534,36 +534,180 @@ function BridgeWash.findWater(body)
 end
 
 
-function BridgeWash.isFillable(item)
+function BridgeWash.isFillable(item, fluid)
     if item == nil then return false end
+    fluid = fluid or Fluid.Water
     local ok = false
     pcall(function()
         local fc = item:getFluidContainer()
         if fc == nil then return end
         if item:canStoreWater() ~= true then return end
         if fc:getFreeCapacity() <= 0 then return end
+        if fc:canAddFluid(fluid) ~= true then return end
         if fc:getAmount() > 0 then
-            local water = false
-            pcall(function()
-                water = fc:contains(Fluid.Water) == true
-                    or (Fluid.TaintedWater ~= nil and fc:contains(Fluid.TaintedWater) == true)
-            end)
-            if not water then return end
+            if fluid == Fluid.Water then
+                local water = false
+                pcall(function()
+                    water = fc:contains(Fluid.Water) == true
+                        or (Fluid.TaintedWater ~= nil and fc:contains(Fluid.TaintedWater) == true)
+                end)
+                if not water then return end
+            else
+                if fc:contains(fluid) ~= true then return end
+            end
         end
         ok = true
     end)
     return ok
 end
 
-function BridgeWash.fillables(body)
+function BridgeWash.fillables(body, fluid)
     local out = {}
     if body == nil then return out end
     pcall(function()
         for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
-            if BridgeWash.isFillable(it) then out[#out + 1] = it end
+            if BridgeWash.isFillable(it, fluid) then out[#out + 1] = it end
         end
     end)
     return out
+end
+
+function BridgeWash.fuelUnits(obj)
+    if obj == nil then return 0 end
+    local n = nil
+    pcall(function() n = tonumber(obj:getPipedFuelAmount()) end)
+    return n or 0
+end
+
+function BridgeWash.isFuelSource(obj)
+    if obj == nil then return false end
+    local has = false
+    pcall(function() has = obj:hasProperty("fuelAmount") == true end)
+    if has then return true end
+    return BridgeWash.fuelUnits(obj) > 0
+end
+
+function BridgeWash.fuelPower(sq)
+    if sq == nil then return false end
+    if type(sq.hasGridPower) ~= "function" then return true end
+    local grid = false
+    pcall(function() grid = sq:hasGridPower() == true end)
+    if grid then return true end
+    local exterior = false
+    pcall(function()
+        exterior = SandboxOptions ~= nil and SandboxOptions.instance ~= nil
+            and SandboxOptions.instance.allowExteriorGenerator ~= nil
+            and SandboxOptions.instance.allowExteriorGenerator:getValue() == true
+    end)
+    if not exterior then return false end
+    local electricity = false
+    pcall(function() electricity = sq:haveElectricity() == true end)
+    return electricity
+end
+
+function BridgeWash.waterSource(sink)
+    if sink == nil then return nil end
+    local sq = nil
+    pcall(function() sq = sink:getSquare() end)
+    local tainted = false
+    pcall(function() tainted = sink:isTaintedWater() == true end)
+    return {
+        fluid = function() return (tainted and Fluid.TaintedWater ~= nil) and Fluid.TaintedWater or Fluid.Water end,
+        amount = function() return BridgeWash.waterUnits(sink) end,
+        tainted = function() return tainted end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return BridgeWash.fillSoundFor(sink, item) end,
+        wetSquare = function(s) return BridgeWash.waterSquare(s) end,
+        drain = function(amount)
+            pcall(function() sink:useFluid(amount) end)
+            pcall(function() sink:transmitModData() end)
+        end,
+        mp = {
+            command = "water",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
+end
+
+function BridgeWash.fuelSource(pump)
+    if pump == nil then return nil end
+    local sq = nil
+    pcall(function() sq = pump:getSquare() end)
+    return {
+        fluid = function() return Fluid.Petrol end,
+        amount = function() return BridgeWash.fuelUnits(pump) end,
+        powered = function() return BridgeWash.fuelPower(sq) end,
+        tainted = function() return false end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return "CanisterAddFuelFromGasPump" end,
+        wetSquare = function(s) return false end,
+        drain = function(amount)
+            pcall(function()
+                local left = BridgeWash.fuelUnits(pump) - amount
+                if left < 0 then left = 0 end
+                pump:setPipedFuelAmount(left)
+            end)
+        end,
+        mp = {
+            command = "fuel",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { kind = "pump", x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
+end
+
+function BridgeWash.vehicleFuelSource(vehicle)
+    if vehicle == nil then return nil end
+    local part = nil
+    pcall(function() part = vehicle:getPartById("GasTank") end)
+    if part == nil then return nil end
+    local sq = nil
+    pcall(function() sq = vehicle:getSquare() end)
+    return {
+        fluid = function() return Fluid.Petrol end,
+        amount = function()
+            local n = 0
+            pcall(function() n = tonumber(part:getContainerContentAmount()) or 0 end)
+            return n
+        end,
+        tainted = function() return false end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return "CanisterAddFuelSiphon" end,
+        wetSquare = function(s) return false end,
+        drain = function(amount)
+            pcall(function()
+                local left = (tonumber(part:getContainerContentAmount()) or 0) - amount
+                if left < 0 then left = 0 end
+                part:setContainerContentAmount(left)
+                vehicle:transmitPartModData(part)
+            end)
+        end,
+        mp = {
+            command = "fuel",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { kind = "vehicle", vehicle = vehicle:getId(), part = "GasTank",
+                    x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
 end
 
 function BridgeWash.groupByName(list)

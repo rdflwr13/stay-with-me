@@ -9,8 +9,8 @@ LLMConfig.PROVIDERS = {
 }
 
 LLMConfig.QUIET_MODES = {
-    { id = "quiet", label = "Quiet" },
-    { id = "standard", label = "Standard lines" },
+    { id = "quiet", label = "Muted" },
+    { id = "standard", label = "Normal" },
 }
 
 LLMConfig.defaults = {
@@ -46,10 +46,10 @@ LLMConfig.defaults = {
 LLMConfig.AWARENESS_MODES = {
     { id = "off", label = "Off", sections = { identity = true, time = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
     { id = "location", label = "Location", sections = { identity = true, time = true, place = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_gear", label = "Location + Gear", sections = { identity = true, time = true, place = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_buildings_gear", label = "Location + Buildings + Gear", sections = { identity = true, time = true, place = true, buildings = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_buildings_objects_gear", label = "Location + Buildings + Objects + Gear", sections = { identity = true, time = true, place = true, buildings = true, objects = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "everything", label = "Location + Buildings + Objects + Gear + Containers", sections = { identity = true, time = true, place = true, buildings = true, objects = true, containers = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_gear", label = "+ Gear", sections = { identity = true, time = true, place = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_gear", label = "+ Buildings", sections = { identity = true, time = true, place = true, buildings = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_objects_gear", label = "+ Objects", sections = { identity = true, time = true, place = true, buildings = true, objects = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "everything", label = "Everything", sections = { identity = true, time = true, place = true, buildings = true, objects = true, containers = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
 }
 
 function LLMConfig.awarenessMode()
