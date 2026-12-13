@@ -174,6 +174,10 @@ function LLMAgent.tick()
                 if type(LLMTest) == "table" and type(LLMTest.onResult) == "function" then
                     LLMTest.onResult(id, ok, text)
                 end
+            elseif string.sub(id, 1, 7) == "models-" then
+                if type(LLMModels) == "table" and type(LLMModels.onResult) == "function" then
+                    LLMModels.onResult(id, ok, text)
+                end
             else
                 LLMAgent.onResult(id, ok, text)
             end

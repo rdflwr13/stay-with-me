@@ -29,6 +29,7 @@ import se.krka.kahlua.integration.annotations.LuaMethod;
  *   cancel(id)
  *   available() -> boolean
  *   test() -> id (prefixed "test-")
+ *   models() -> id (prefixed "models-")
  */
 @Exposer.LuaClass(name = "LLM")
 public final class LLM {
@@ -125,6 +126,18 @@ public final class LLM {
             @Override
             public void run() {
                 put(id, call("You are a connection test.", "Reply with the single word OK.", 8, 0.0));
+            }
+        });
+        return id;
+    }
+
+    @LuaMethod
+    public static String models() {
+        String id = "models-" + UUID.randomUUID().toString();
+        POOL.submit(new Runnable() {
+            @Override
+            public void run() {
+                put(id, listModels());
             }
         });
         return id;
@@ -257,6 +270,115 @@ public final class LLM {
             String msg = e.getMessage();
             return "0|" + e.getClass().getSimpleName() + (msg == null ? "" : ": " + msg);
         }
+    }
+
+    private static String listModels() {
+        if (host == null || host.isEmpty()) {
+            return "0|no host configured";
+        }
+        try {
+            String url = host;
+            while (url.endsWith("/")) {
+                url = url.substring(0, url.length() - 1);
+            }
+            if (!url.endsWith("/models")) {
+                url = url + "/models";
+            }
+
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(timeoutSec * 1000);
+            c.setReadTimeout(timeoutSec * 1000);
+            c.setRequestProperty("Accept", "application/json");
+            if (apiKey != null && !apiKey.isEmpty()) {
+                c.setRequestProperty("Authorization", "Bearer " + apiKey);
+            }
+
+            int code = c.getResponseCode();
+            InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+            String resp = readAll(is);
+            if (code < 200 || code >= 300) {
+                return "0|HTTP " + code + ": " + shortErr(resp);
+            }
+            String ids = extractModelIds(resp);
+            if (ids == null || ids.isEmpty()) {
+                return "0|no models in reply";
+            }
+            return "1|" + ids;
+        } catch (Exception e) {
+            String msg = e.getMessage();
+            return "0|" + e.getClass().getSimpleName() + (msg == null ? "" : ": " + msg);
+        }
+    }
+
+    private static String extractModelIds(String json) {
+        if (json == null) {
+            return null;
+        }
+        String ids = extractStringValues(json, "id");
+        if (ids == null || ids.isEmpty()) {
+            ids = extractStringValues(json, "name");
+        }
+        return ids;
+    }
+
+    private static String extractStringValues(String json, String key) {
+        StringBuilder out = new StringBuilder(512);
+        String needle = "\"" + key + "\"";
+        int i = 0;
+        int count = 0;
+        while (count < 500) {
+            int at = json.indexOf(needle, i);
+            if (at < 0) {
+                break;
+            }
+            int colon = json.indexOf(':', at);
+            if (colon < 0) {
+                break;
+            }
+            int q = colon + 1;
+            while (q < json.length() && Character.isWhitespace(json.charAt(q))) {
+                q++;
+            }
+            if (q >= json.length() || json.charAt(q) != '"') {
+                i = colon + 1;
+                continue;
+            }
+            int end = q + 1;
+            StringBuilder sb = new StringBuilder(64);
+            while (end < json.length()) {
+                char ch = json.charAt(end);
+                if (ch == '"') {
+                    break;
+                }
+                if (ch == '\\' && end + 1 < json.length()) {
+                    char next = json.charAt(end + 1);
+                    end += 2;
+                    if (next == 'n') {
+                        sb.append('\n');
+                    } else if (next == 'r') {
+                        sb.append('\r');
+                    } else if (next == 't') {
+                        sb.append('\t');
+                    } else {
+                        sb.append(next);
+                    }
+                    continue;
+                }
+                sb.append(ch);
+                end++;
+            }
+            String value = sb.toString().trim();
+            if (!value.isEmpty()) {
+                if (out.length() > 0) {
+                    out.append('\n');
+                }
+                out.append(value);
+                count++;
+            }
+            i = end + 1;
+        }
+        return out.toString();
     }
 
     private static String unhex(String hex) {

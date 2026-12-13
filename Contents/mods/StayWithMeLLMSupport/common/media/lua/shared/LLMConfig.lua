@@ -2,10 +2,24 @@ LLMConfig = LLMConfig or {}
 LLMConfig.MOD_ID = "StayWithMeLLMSupport"
 
 LLMConfig.PROVIDERS = {
-    { label = "OpenRouter", host = "https://openrouter.ai/api/v1" },
-    { label = "OpenAI", host = "https://api.openai.com/v1" },
-    { label = "Local (LM Studio)", host = "http://localhost:1234/v1" },
-    { label = "Custom", host = "" },
+    { label = "OpenRouter", host = "https://openrouter.ai/api/v1", modelHint = "vendor/model, e.g. openai/gpt-4o" },
+    { label = "OpenAI", host = "https://api.openai.com/v1", modelHint = "gpt-4o-mini" },
+    { label = "Local (LM Studio)", host = "http://localhost:1234/v1", modelHint = "local model name" },
+    { label = "Custom", host = "", modelHint = "model id as your endpoint names it" },
+    { label = "DeepSeek", host = "https://api.deepseek.com", modelHint = "deepseek-flash or deepseek-v4-pro" },
+    { label = "OpenCode", host = "https://opencode.ai/inference/openai/v1", modelHint = "deepseek-v4.1-flash" },
+    { label = "OpenCode Go", host = "https://opencode.ai/inference/go/openai/v1", modelHint = "deepseek-v4.1-flash" },
+    { label = "CommandCode", host = "https://api.commandcode.ai/provider/v1", modelHint = "deepseek/deepseek-v4-flash" },
+    { label = "Groq", host = "https://api.groq.com/openai/v1", modelHint = "llama-3.3-70b-versatile" },
+    { label = "Google Gemini", host = "https://generativelanguage.googleapis.com/v1beta/openai", modelHint = "gemini-3.8-flash" },
+    { label = "xAI (Grok)", host = "https://api.x.ai/v1", modelHint = "grok-4.7" },
+    { label = "Mistral", host = "https://api.mistral.ai/v1", modelHint = "mistral-large-latest" },
+    { label = "Together AI", host = "https://api.together.ai/v1", modelHint = "provider/model, e.g. MiniMaxAI/MiniMax-M3.1-Flash" },
+    { label = "Fireworks AI", host = "https://api.fireworks.ai/inference/v1", modelHint = "accounts/fireworks/models/..." },
+    { label = "Perplexity", host = "https://api.perplexity.ai", modelHint = "sonar or sonar-pro" },
+    { label = "Cerebras", host = "https://api.cerebras.ai/v1", modelHint = "llama3.3-70b" },
+    { label = "Ollama (local)", host = "http://localhost:11434/v1", modelHint = "llama3.2" },
+    { label = "llama.cpp (local)", host = "http://localhost:8080/v1", modelHint = "local model name" },
 }
 
 LLMConfig.QUIET_MODES = {

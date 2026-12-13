@@ -39,14 +39,35 @@ local function report(msg, good, popup)
     end
 end
 
+function LLMTest.setStatus(optionId, msg)
+    local opts = nil
+    pcall(function() opts = PZAPI.ModOptions:getOptions(LLMConfig.MOD_ID) end)
+    if opts == nil then return false end
+    local opt = nil
+    pcall(function() opt = opts:getOption(optionId) end)
+    if opt == nil then return false end
+    pcall(function() opt:setValue(msg) end)
+    if opt.element == nil then return false end
+    local visible = false
+    pcall(function() visible = opt.element:isReallyVisible() end)
+    return visible
+end
+
 function LLMTest.connection()
     local api = LLMConfig.class()
     if api == nil or type(api.test) ~= "function" then
-        report("Connection test unavailable: LLM class not loaded", false, true)
+        local visible = LLMTest.setStatus("testStatus", "Connection test unavailable: LLM class not loaded")
+        report("Connection test unavailable: LLM class not loaded", false, not visible)
         return
     end
     LLMAgent.configure()
+    LLMTest.setStatus("testStatus", "Testing...")
     LLMTest.pending = api.test()
+    if LLMTest.pending == nil then
+        local visible = LLMTest.setStatus("testStatus", "Connection test failed: no request id")
+        report("Connection test failed: no request id", false, not visible)
+        return
+    end
     report("Connection test requested", true, false)
 end
 
@@ -55,36 +76,66 @@ function LLMTest.onResult(id, ok, text)
     LLMTest.pending = nil
     local msg
     local good = ok == "1"
-    if good then
-        msg = "Connection OK: " .. tostring(text)
+    local raw = tostring(text)
+    if not good and raw == "empty reply" then
+        good = true
+        msg = "Connection OK: provider returned no text"
+    elseif good then
+        msg = "Connection OK: " .. raw
     else
-        msg = "Connection failed: " .. tostring(text)
+        msg = "Connection failed: " .. raw
     end
-    report(msg, good, true)
+    local visible = LLMTest.setStatus("testStatus", msg)
+    report(msg, good, not visible)
 end
 
 function LLMTest.bridge()
+    LLMTest.setStatus("bridgeStatus", "Testing...")
     LLMTest.bridgeNum = LLMBridge.append("say LLM bridge test")
     pcall(function() LLMTest.bridgeAt = getTimestampMs() end)
     if LLMTest.bridgeNum == nil then
-        report("Bridge test failed: could not write in.txt", false, true)
+        local visible = LLMTest.setStatus("bridgeStatus", "Bridge test failed: could not write in.txt")
+        report("Bridge test failed: could not write in.txt", false, not visible)
     else
         report("Bridge test command " .. tostring(LLMTest.bridgeNum) .. " sent", true, false)
     end
 end
 
-function LLMTest.tick()
+function LLMTest.pollBridge()
     if LLMTest.bridgeNum == nil then return end
     local now = 0
     pcall(function() now = getTimestampMs() end)
     if now - LLMTest.bridgeAt < 1000 then return end
     local found = LLMBridge.readResult(LLMTest.bridgeNum)
     if found == nil then return end
-    report("Bridge test result: " .. tostring(found), true, true)
+    local msg = "Bridge test result: " .. tostring(found)
+    local visible = LLMTest.setStatus("bridgeStatus", msg)
+    report(msg, true, not visible)
     LLMTest.bridgeNum = nil
 end
 
-Events.OnTick.Add(LLMTest.tick)
+Events.OnTick.Add(LLMTest.pollBridge)
+Events.OnTickEvenPaused.Add(LLMTest.pollBridge)
+
+local function pollTestConnection()
+    if LLMTest.pending == nil and (LLMModels == nil or LLMModels.pending == nil) then return end
+    local api = LLMConfig.class()
+    if api == nil or type(api.poll) ~= "function" then return end
+    local r = api.poll()
+    if r == nil then return end
+    local id, ok, text = string.match(r, "^([^|]*)|([^|]*)|(.*)$")
+    if id == nil then return end
+    if string.sub(id, 1, 5) == "test-" then
+        LLMTest.onResult(id, ok, text)
+    elseif string.sub(id, 1, 7) == "models-" then
+        if type(LLMModels) == "table" and type(LLMModels.onResult) == "function" then
+            LLMModels.onResult(id, ok, text)
+        end
+    else
+        LLMAgent.onResult(id, ok, text)
+    end
+end
+Events.OnTickEvenPaused.Add(pollTestConnection)
 
 function LLMTest.resetPrompt()
     local def = LLMConfig.defaults.systemPrompt

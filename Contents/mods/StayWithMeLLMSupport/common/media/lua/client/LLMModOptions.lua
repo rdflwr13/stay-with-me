@@ -80,22 +80,81 @@ options:addSeparator()
 options:addTitle("AI provider")
 
 local combo = options:addComboBox("provider", "Provider preset",
-    "Sets the default API host. Pick Custom to type your own endpoint below.")
+    "Selecting a provider fills the API base URL below. Pick Custom to type your own endpoint.")
 for i, p in ipairs(LLMConfig.PROVIDERS) do
     combo:addItem(p.label, i == LLMConfig.defaults.provider)
 end
 
-options:addTextEntry("host", "API base URL (optional)",
+local hostOption = options:addTextEntry("host", "API base URL (optional)",
     LLMConfig.defaults.host,
-    "OpenAI-compatible base URL, for example https://openrouter.ai/api/v1. Leave blank to use the provider default.")
+    "Filled from the provider preset. Edit to override. Leave blank to use the provider default.")
 
-options:addTextEntry("model", "Model ID",
+local modelOption = options:addTextEntry("model", "Model ID",
     LLMConfig.defaults.model,
     "Model id as the provider names it, for example google/gemini-3.8-flash or a local model name.")
+
+local getModels = options:addButton("getModels", "Get models",
+    "Fetches the provider's model list and opens a picker. You can still type a model id.",
+    function() LLMModels.fetch() end)
+local modelsStatus = options:addTextEntry("modelsStatus", "Model list status", "",
+    "Shows the last model list result.")
+modelsStatus:setEnabled(false)
+
+local function applyProviderPreset(selected, force)
+    local row = LLMConfig.PROVIDERS[selected]
+    if row == nil then return end
+    if force or hostOption.value == nil or hostOption.value == "" then
+        hostOption:setValue(row.host or "")
+    end
+    if modelOption ~= nil then
+        modelOption.tooltip = row.modelHint or modelOption.tooltip
+        if modelOption.element ~= nil then
+            modelOption.element.tooltip = getText(modelOption.tooltip)
+        end
+    end
+    LLMConfig.refresh()
+end
+
+combo.onChange = function(selected)
+    applyProviderPreset(selected, true)
+end
 
 local keyOption = options:addTextEntry("apiKey", "API key (stored locally)",
     LLMConfig.defaults.apiKey,
     "Sent only to the configured host. Never logged. Leave blank for a local server that needs no key.")
+
+local testConnection = options:addButton("testConnection", "Test Connection",
+    "Sends one small request to the provider and reports the result in the Test status line.",
+    function() LLMTest.connection() end)
+local testStatus = options:addTextEntry("testStatus", "Test status", "",
+    "Shows the last connection test result.")
+testStatus:setEnabled(false)
+
+local hostFilledFor = nil
+Events.OnTickEvenPaused.Add(function()
+    if hostOption == nil or hostOption.element == nil then return end
+    if hostFilledFor == hostOption.element then return end
+    hostFilledFor = hostOption.element
+    if hostOption.value == nil or hostOption.value == "" then
+        applyProviderPreset(combo:getValue(), false)
+    end
+end)
+
+local lastProvider = nil
+local lastProviderFor = nil
+Events.OnTickEvenPaused.Add(function()
+    if combo == nil or combo.element == nil then return end
+    local selected = combo.element.selected
+    if selected == nil then return end
+    if lastProviderFor ~= combo.element then
+        lastProviderFor = combo.element
+        lastProvider = selected
+        return
+    end
+    if lastProvider == selected then return end
+    lastProvider = selected
+    applyProviderPreset(selected, true)
+end)
 
 options:addSeparator()
 options:addTitle("Reply behavior")
@@ -126,12 +185,22 @@ options:addButton("editPrompt", "Edit system prompt...",
 options:addSeparator()
 options:addTitle("Diagnostics")
 
-options:addButton("testConnection", "Test AI provider",
-    "Sends one small request to the provider and reports the result in chat and the console.",
-    function() LLMTest.connection() end)
-options:addButton("testBridge", "Test in-game link",
-    "Writes one say command to the bridge and reports the game's reply.",
+local testBridge = options:addButton("testBridge", "Test in-game link",
+    "Writes one say command to the bridge and reports the game's reply in the Link status line.",
     function() LLMTest.bridge() end)
+local bridgeStatus = options:addTextEntry("bridgeStatus", "Link status", "",
+    "Shows the last in-game link test result.")
+bridgeStatus:setEnabled(false)
+
+local statusResetFor = nil
+Events.OnTickEvenPaused.Add(function()
+    if testStatus == nil or testStatus.element == nil then return end
+    if statusResetFor == testStatus.element then return end
+    statusResetFor = testStatus.element
+    testStatus:setValue("Not tested")
+    if bridgeStatus ~= nil then bridgeStatus:setValue("Not tested") end
+    if modelsStatus ~= nil then modelsStatus:setValue("Not fetched") end
+end)
 
 options.apply = function(self)
     if promptOption ~= nil then
