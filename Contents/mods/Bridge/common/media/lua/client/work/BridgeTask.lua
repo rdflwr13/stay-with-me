@@ -2496,12 +2496,18 @@ K.CLEAN_EVENT = {
 local function ensureInMain(body, item)
     if body == nil or item == nil then return end
     local inv = body:getInventory()
+    local src = nil
     local top = false
-    pcall(function() top = item:getContainer() == inv end)
-    if top then return end
     pcall(function()
-        item:getContainer():Remove(item)
+        src = item:getContainer()
+        top = src == inv
+    end)
+    if top then return end
+    if src == nil then return end
+    pcall(function()
+        src:Remove(item)
         inv:AddItem(item)
+        if item:getContainer() ~= inv then src:AddItem(item) end
     end)
 end
 
@@ -2548,8 +2554,9 @@ local function holdFillItem(body, item)
             BridgeWeapon.putAway(body)
         end
     end)
-    ensureInMain(body, item)
-    local held = fillPropFor(item) or item
+    local prop = fillPropFor(item)
+    if prop == nil then ensureInMain(body, item) end
+    local held = prop or item
     pcall(function()
         body:setPrimaryHandItem(held)
         body:setSecondaryHandItem(nil)
@@ -4067,14 +4074,30 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 
     local availScope = nil
     if kind == "washSink" then availScope = opts ~= nil and opts.scope or "self" end
-    if def.available ~= nil and not def.available(Bridge.body, availScope, opts) then
+    local availOk, availWhy = true, nil
+    if def.available ~= nil then
+        availOk, availWhy = def.available(Bridge.body, availScope, opts)
+    end
+    if not availOk then
     if kind == "gift" then
         BridgeTask.gift = { item = nil }
         local t = targets[1]
         if type(t) == "table" and t.item ~= nil then BridgeTask.gift.item = t.item end
     end
     if kind == "fillWater" then
-            if BridgeTask.chore ~= true then Bridge.speak("JobFillNothing") end
+            if BridgeTask.chore ~= true then
+                local gas = false
+                if opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
+                    local fl = nil
+                    pcall(function() fl = opts.source.fluid() end)
+                    gas = fl == Fluid.Petrol
+                end
+                local key = gas and "JobFuelNothing" or "JobFillNothing"
+                if availWhy == "noroom" then key = "JobLootFull"
+                elseif availWhy == "dry" then key = gas and "JobFuelDry" or "JobFillDry"
+                elseif availWhy == "unpowered" then key = gas and "JobFuelNothing" or "JobFillNothing" end
+                Bridge.speak(key)
+            end
             return "unavailable"
         end
         if kind == "emptyFluid" then
@@ -4209,7 +4232,13 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     BridgeTask.jobSeq = (BridgeTask.jobSeq or 0) + 1
     BridgeTask.jobId = BridgeTask.jobSeq
-    local startText = tostring(kind)
+    local startKind = kind
+    if kind == "fillWater" and opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
+        local fl = nil
+        pcall(function() fl = opts.source.fluid() end)
+        if fl == Fluid.Petrol then startKind = "fillPetrol" end
+    end
+    local startText = tostring(startKind)
     local firstTarget = type(targets) == "table" and targets[1] or nil
     local targetLabel = Bridge.targetLabel(firstTarget)
     if type(targetLabel) == "string" and targetLabel ~= "" then
@@ -4453,6 +4482,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         BridgeTask.fillTicks = nil
         BridgeTask.fillAmount = nil
         BridgeTask.fillTainted = false
+        BridgeTask.fillNoRoom = nil
         BridgeTask.fillSoundAt = nil
         BridgeTask.fillSoundHandle = nil
         BridgeTask.fillPourType = nil
@@ -4955,6 +4985,13 @@ function BridgeTask.finish()
     BridgeTask.clearNeedCut = nil
     local finishKind = BridgeTask.kind
     local finishId = BridgeTask.jobId
+    local finishLabel = tostring(finishKind)
+    if finishKind == "fillWater" and BridgeTask.fillSource ~= nil
+            and type(BridgeTask.fillSource.fluid) == "function" then
+        local fl = nil
+        pcall(function() fl = BridgeTask.fillSource.fluid() end)
+        if fl == Fluid.Petrol then finishLabel = "fillPetrol" end
+    end
     local doneN = BridgeTask.doneCount or 0
     local failN = BridgeTask.failCount or 0
     local outcome = "none"
@@ -4967,7 +5004,7 @@ function BridgeTask.finish()
     elseif BridgeTask.blockedReason ~= nil then
         outcome = "blocked"
     end
-    local endText = tostring(finishKind) .. " " .. outcome
+    local endText = finishLabel .. " " .. outcome
     if doneN > 0 then endText = endText .. " done " .. tostring(doneN) end
     if failN > 0 then endText = endText .. " fail " .. tostring(failN) end
     if finishKind ~= "lootArea" then

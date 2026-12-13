@@ -3711,14 +3711,32 @@ end
 local function addFillActions(menu, sink)
     local busy = BridgeTask ~= nil and BridgeTask.active
     local list = {}
+    local candidates = 0
     pcall(function()
-        if BridgeWash ~= nil and BridgeWash.fillables ~= nil then list = BridgeWash.fillables(Bridge.body) end
+        if BridgeWash ~= nil and BridgeWash.fillables ~= nil then list, candidates = BridgeWash.fillables(Bridge.body) end
     end)
+    local water = 0
+    pcall(function() water = BridgeWash ~= nil and BridgeWash.waterUnits ~= nil and BridgeWash.waterUnits(sink) or 0 end)
+    local room = false
+    for _, it in ipairs(list) do
+        local dest = nil
+        local left = math.huge
+        pcall(function() dest = it:getContainer() end)
+        if dest ~= nil and type(BridgeTask.remainingCapacity) == "function" then
+            pcall(function() left = BridgeTask.remainingCapacity(dest, Bridge.body) end)
+        end
+        if type(left) ~= "number" or left > 0 then room = true break end
+    end
     local fillOpt = menu:addOption(tr("FillHer"), nil, nil)
     log("fill menu containers=" .. tostring(#list) .. (busy and " (busy)" or ""))
-    if busy or #list == 0 then
+    if busy or #list == 0 or water <= 0 or not room then
         fillOpt.notAvailable = true
-        if #list == 0 and not busy then tip(fillOpt, tr("Say_JobFillNothing")) end
+        if not busy then
+            if water <= 0 then tip(fillOpt, tr("Say_JobFillDry"))
+            elseif #list == 0 then
+                tip(fillOpt, tr((candidates or 0) > 0 and "Say_JobLootFull" or "Say_JobFillNothing"))
+            elseif not room then tip(fillOpt, tr("Say_JobLootFull")) end
+        end
         return
     end
     local containerMenu = BridgeMenu.submenu(menu)

@@ -534,7 +534,7 @@ function BridgeWash.findWater(body)
 end
 
 
-function BridgeWash.isFillable(item, fluid)
+function BridgeWash.fillCompatible(item, fluid)
     if item == nil then return false end
     fluid = fluid or Fluid.Water
     local ok = false
@@ -542,7 +542,6 @@ function BridgeWash.isFillable(item, fluid)
         local fc = item:getFluidContainer()
         if fc == nil then return end
         if item:canStoreWater() ~= true then return end
-        if fc:getFreeCapacity() <= 0 then return end
         if fc:canAddFluid(fluid) ~= true then return end
         if fc:getAmount() > 0 then
             if fluid == Fluid.Water then
@@ -561,15 +560,26 @@ function BridgeWash.isFillable(item, fluid)
     return ok
 end
 
+function BridgeWash.isFillable(item, fluid)
+    if not BridgeWash.fillCompatible(item, fluid) then return false end
+    local room = false
+    pcall(function() room = item:getFluidContainer():getFreeCapacity() > 0 end)
+    return room
+end
+
 function BridgeWash.fillables(body, fluid)
     local out = {}
-    if body == nil then return out end
+    local candidates = 0
+    if body == nil then return out, candidates end
     pcall(function()
         for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
-            if BridgeWash.isFillable(it, fluid) then out[#out + 1] = it end
+            if BridgeWash.fillCompatible(it, fluid) then
+                candidates = candidates + 1
+                if BridgeWash.isFillable(it, fluid) then out[#out + 1] = it end
+            end
         end
     end)
-    return out
+    return out, candidates
 end
 
 function BridgeWash.fuelUnits(obj)

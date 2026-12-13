@@ -216,6 +216,7 @@ local JOB_LABEL = {
     lootArea = "looting the area",
     deposit = "storing items",
     fillWater = "filling water",
+    fillPetrol = "filling petrol",
     emptyFluid = "emptying fluid",
     pryDoor = "prying a door",
     shower = "showering",

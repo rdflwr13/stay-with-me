@@ -15,6 +15,27 @@ local function fillSay(pool, fallbackKey)
     Bridge.speak(fallbackKey)
 end
 
+local FUEL_POOL = {
+    JobFill = "JobFuel",
+    JobFillDone = "JobFuelDone",
+    JobFillDry = "JobFuelDry",
+    JobFillNothing = "JobFuelNothing",
+}
+
+local function fillPool(base, fluid)
+    if fluid == Fluid.Petrol then return FUEL_POOL[base] or base end
+    return base
+end
+
+local function fillSayFor(source, base)
+    local fluid = nil
+    if source ~= nil and type(source.fluid) == "function" then
+        pcall(function() fluid = source.fluid() end)
+    end
+    local pool = fillPool(base, fluid)
+    fillSay(pool, pool)
+end
+
 local function fillTicksFor(amount)
     local ticks = math.floor((amount or 0) * (BridgeTask.FILL_UNIT_TICKS or 100) + (BridgeTask.FILL_BASE_TICKS or 30))
     local minTicks = BridgeTask.FILL_MIN_TICKS or 60
@@ -151,7 +172,7 @@ function BridgeTask.fillRun(body, st, opts)
         st.fillIndex = 0
         U.log("fill containers=" .. tostring(#keep) .. " of " .. tostring(#list))
         if #keep == 0 then
-            if not quiet then fillSay("JobFillNothing", "JobFillNothing") end
+            if not quiet then fillSayFor(source, "JobFillNothing") end
             if single then return "empty" end
             return BridgeTask.finish()
         end
@@ -164,7 +185,7 @@ function BridgeTask.fillRun(body, st, opts)
         local avail = 0
         pcall(function() avail = source.amount() end)
         if avail <= 0 then
-            if not quiet then fillSay("JobFillDry", "JobFillDry") end
+            if not quiet then fillSayFor(source, "JobFillDry") end
             if single then return "dry" end
             return BridgeTask.finish()
         end
@@ -173,7 +194,7 @@ function BridgeTask.fillRun(body, st, opts)
         st.fillTainted = tainted
         st.fillPhase = "going"
         st.fillSince = Bridge.time
-        if not quiet then fillSay(tainted and "JobFillTainted" or "JobFill", "JobFill") end
+        if not quiet then fillSayFor(source, tainted and "JobFillTainted" or "JobFill") end
         BridgeTask.info = "fill going containers=" .. tostring(#keep)
         return true
     end
@@ -249,7 +270,7 @@ function BridgeTask.fillRun(body, st, opts)
     st.fillIndex = st.fillIndex or 0
     if st.fillIndex >= #list then
         fillSoundStop(body, st)
-        if not quiet then fillSay("JobFillDone", "JobFillDone") end
+        if not quiet then fillSayFor(source, st.fillNoRoom == true and "JobLootFull" or "JobFillDone") end
         if single then return "filled" end
         return BridgeTask.finish()
     end
@@ -262,12 +283,18 @@ function BridgeTask.fillRun(body, st, opts)
             st.fillIndex = st.fillIndex + 1
             return true
         end
+        local dest = nil
+        pcall(function() dest = it:getContainer() end)
+        local roomKg = nil
+        if dest ~= nil and type(BridgeTask.remainingCapacity) == "function" then
+            pcall(function() roomKg = BridgeTask.remainingCapacity(dest, body) end)
+        end
         holdFillItem(body, it)
         local avail = 0
         pcall(function() avail = source.amount() end)
         if avail <= 0 then
             fillSoundStop(body, st)
-            if not quiet then fillSay("JobFillDry", "JobFillDry") end
+            if not quiet then fillSayFor(source, "JobFillDry") end
             if single then return "dry" end
             return BridgeTask.finish()
         end
@@ -279,8 +306,11 @@ function BridgeTask.fillRun(body, st, opts)
         if avail < amount then amount = avail end
         local cap = tonumber(opts.want)
         if cap ~= nil and cap > 0 and amount > cap then amount = cap end
+        if type(roomKg) == "number" and roomKg < amount then amount = roomKg end
         if type(amount) ~= "number" or amount <= 0 then
-            U.log(string.format("fill skip %s free=%s avail=%s", tostring(it:getName()), tostring(free), tostring(avail)))
+            U.log(string.format("fill skip %s free=%s avail=%s room=%s", tostring(it:getName()), tostring(free), tostring(avail), tostring(roomKg)))
+            if single then return "empty" end
+            st.fillNoRoom = true
             st.fillIndex = st.fillIndex + 1
             return true
         end
@@ -308,13 +338,13 @@ function BridgeTask.fillRun(body, st, opts)
             return "filled"
         end
         if st.fillIndex >= #list then
-            if not quiet then fillSay("JobFillDone", "JobFillDone") end
+            if not quiet then fillSayFor(source, st.fillNoRoom == true and "JobLootFull" or "JobFillDone") end
             return BridgeTask.finish()
         end
         local avail = 0
         pcall(function() avail = source.amount() end)
         if avail <= 0 then
-            if not quiet then fillSay("JobFillDry", "JobFillDry") end
+            if not quiet then fillSayFor(source, "JobFillDry") end
             return BridgeTask.finish()
         end
         return true
@@ -324,19 +354,45 @@ function BridgeTask.fillRun(body, st, opts)
 end
 
 function BridgeTask.kinds.fillWater.available(body, scope, opts)
-    local ok = false
+    local ok, why = false, nil
     pcall(function()
+        if BridgeWash == nil or BridgeWash.fillables == nil then return end
+        local source = opts ~= nil and opts.source or nil
+        if source == nil and opts ~= nil and opts.sink ~= nil and type(BridgeWash.waterSource) == "function" then
+            source = BridgeWash.waterSource(opts.sink)
+        end
+        if source == nil then return end
         local fluid = nil
-        if opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
-            fluid = opts.source.fluid()
+        if type(source.fluid) == "function" then fluid = source.fluid() end
+        if type(source.powered) == "function" and source.powered() ~= true then why = "unpowered" return end
+        local amount = 0
+        if type(source.amount) == "function" then pcall(function() amount = source.amount() end) end
+        if type(amount) ~= "number" or amount <= 0 then why = "dry" return end
+        local items = nil
+        if opts ~= nil then
+            if opts.items ~= nil then items = opts.items
+            elseif opts.item ~= nil then items = { opts.item } end
         end
-        local powered = true
-        if opts ~= nil and opts.source ~= nil and type(opts.source.powered) == "function" then
-            powered = opts.source.powered() == true
+        if items == nil then items = BridgeWash.fillables(body, fluid) end
+        local anyRoom, anyCand = false, false
+        for _, it in ipairs(items) do
+            if BridgeWash.fillCompatible(it, fluid) then
+                anyCand = true
+                if BridgeWash.isFillable(it, fluid) then
+                    local dest = nil
+                    local room = math.huge
+                    pcall(function() dest = it:getContainer() end)
+                    if dest ~= nil and type(BridgeTask.remainingCapacity) == "function" then
+                        pcall(function() room = BridgeTask.remainingCapacity(dest, body) end)
+                    end
+                    if type(room) ~= "number" or room > 0 then anyRoom = true end
+                end
+            end
         end
-        ok = powered and BridgeWash ~= nil and BridgeWash.fillables ~= nil and #BridgeWash.fillables(body, fluid) > 0
+        ok = anyRoom
+        if not ok and anyCand then why = "noroom" end
     end)
-    return ok
+    return ok, why
 end
 
 function BridgeTask.kinds.fillWater.missing(body)
@@ -360,6 +416,7 @@ function BridgeTask.kinds.fillWater.leave(body)
     BridgeTask.fillTicks = nil
     BridgeTask.fillAmount = nil
     BridgeTask.fillTainted = false
+    BridgeTask.fillNoRoom = nil
     BridgeTask.fillAnim = nil
     BridgeTask.fillSoundAt = nil
     BridgeTask.fillSoundHandle = nil
