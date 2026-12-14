@@ -27,23 +27,14 @@ CFG.SPAWN_SPEAK_GRACE = 5 * 60
 Bridge = Bridge or {}
 
 function Bridge.sharedReader(name)
-    if type(SWMSharedFile) == "table" and type(SWMSharedFile.reader) == "function" then
-        return SWMSharedFile.reader(name)
-    end
     return getModStorage():reader(name)
 end
 
 function Bridge.sharedWriter(name)
-    if type(SWMSharedFile) == "table" and type(SWMSharedFile.writer) == "function" then
-        return SWMSharedFile.writer(name)
-    end
     return getModStorage():writer(name)
 end
 
 function Bridge.sharedAppender(name)
-    if type(SWMSharedFile) == "table" and type(SWMSharedFile.appender) == "function" then
-        return SWMSharedFile.appender(name)
-    end
     return getModStorage():appender(name)
 end
 

@@ -2137,7 +2137,7 @@ local function endFightLine(facts)
         end)
         if tired >= (tonumber(threshold) or 0.5) then return "EvAfterFightTired" end
     end
-    if BridgeCallout.fightGun and (heavy or long) then return "EvAfterFightGun" end
+    if BridgeCallout.fightGun then return "EvAfterFightGun" end
     if heavy then return "EvAfterFightHard" end
     if long then return "EvAfterFightLong" end
     return nil

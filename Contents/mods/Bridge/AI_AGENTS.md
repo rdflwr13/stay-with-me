@@ -33,7 +33,7 @@ When the bridge turns on, the mod skips every command already in `in.txt` and re
 
 ## Bridge files
 
-All in `Lua/bridge/`.
+All in `mod_storage/bridge/`.
 
 | File | Who writes | What it is |
 |---|---|---|

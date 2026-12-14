@@ -8,15 +8,15 @@ local CHAT_FILE = "bridge/chat.txt"
 local RESULTS_FILE = "bridge/results.txt"
 
 local function sharedReader(name)
-    if type(SWMSharedFile) == "table" and type(SWMSharedFile.reader) == "function" then
-        return SWMSharedFile.reader(name)
+    if type(Bridge) == "table" and type(Bridge.sharedReader) == "function" then
+        return Bridge.sharedReader(name)
     end
     return nil
 end
 
 local function sharedAppender(name)
-    if type(SWMSharedFile) == "table" and type(SWMSharedFile.appender) == "function" then
-        return SWMSharedFile.appender(name)
+    if type(Bridge) == "table" and type(Bridge.sharedAppender) == "function" then
+        return Bridge.sharedAppender(name)
     end
     return nil
 end
