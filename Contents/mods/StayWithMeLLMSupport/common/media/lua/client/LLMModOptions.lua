@@ -10,6 +10,14 @@ options:addTickBox("enabled", "Enable AI chat",
     LLMConfig.defaults.enabled,
     "When on, the mod reads your chat and lets the model answer as her. Quiet mode controls whether her automatic lines are silenced. When off, she talks on her own again.")
 
+options:addTickBox("chatRestore", "Restore chat on load",
+    LLMConfig.defaults.chatRestore,
+    "Replay the last messages between you and her into the chat window when a save loads.")
+
+options:addSlider("chatRestoreMessages", "Messages restored", 2, 50, 2,
+    LLMConfig.defaults.chatRestoreMessages,
+    "How many recent messages to replay. 50 is the chat window's line cap.")
+
 local quietCombo = options:addComboBox("quietMode", "Her automatic lines",
     "Muted stops her automatic lines. Normal lets her scripted lines speak while the model answers your chat.")
 for i, m in ipairs(LLMConfig.QUIET_MODES) do

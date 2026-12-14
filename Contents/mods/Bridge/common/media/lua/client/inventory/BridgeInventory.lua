@@ -5073,6 +5073,11 @@ if ISInventoryTransferAction ~= nil and not ISInventoryTransferAction.bridgeWrap
 
     function BridgeTransferAction:isValid()
         if self.item == nil or self.srcContainer == nil or self.destContainer == nil then return false end
+        local thData = nil
+        pcall(function() thData = self.item:getModData() end)
+        if type(thData) == "table" and thData.TH_PhantomItem == true then
+            return false
+        end
 
         if self.sent then return true end
         if self.relayId ~= nil and not self.started then

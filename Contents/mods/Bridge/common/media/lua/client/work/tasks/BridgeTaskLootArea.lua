@@ -137,6 +137,11 @@ end
 
 function BridgeTask.lootFilter(item, kind)
     if item == nil or BridgeData == nil then return false end
+    local thData = nil
+    pcall(function() thData = item:getModData() end)
+    if type(thData) == "table" and thData.TH_PhantomItem == true then
+        return true
+    end
     local isMap = false
     pcall(function() isMap = item:IsMap() == true end)
     if isMap then

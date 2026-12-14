@@ -29,6 +29,8 @@ LLMConfig.QUIET_MODES = {
 
 LLMConfig.defaults = {
     enabled = false,
+    chatRestore = true,
+    chatRestoreMessages = 20,
     provider = 1,
     host = "",
     model = "",
