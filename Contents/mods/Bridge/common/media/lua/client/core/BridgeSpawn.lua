@@ -199,7 +199,7 @@ function Bridge.spawnZombie(px, py, pz)
                 body:setTarget(nil)
                 body:clearAggroList()
                 body:setInvulnerable(true)
-                body:setGodMod(true, true)
+                body:setGodMod(true)
             end)
         end
         spawnDiag(Bridge.body, "humanized")

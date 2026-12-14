@@ -462,7 +462,7 @@ function Bridge.run(line)
     if cmd == "scenario" then
         local name = parts[3]
         if name == nil then return "scenario <name>" end
-        local reader = getFileReader("bridge/scenario-" .. name .. ".txt", false)
+        local reader = getModStorage():reader("bridge/scenario-" .. name .. ".txt")
         if reader == nil then return "scenario: no bridge/scenario-" .. name .. ".txt" end
         local n, firstErr = 0, nil
         while true do
@@ -1222,7 +1222,7 @@ local function noFireTick()
 end
 
 local function eachCommand(handler)
-    local reader = getFileReader(CFG.IN_FILE, false)
+    local reader = Bridge.sharedReader(CFG.IN_FILE)
     if reader == nil then return end
     while true do
         local line = reader:readLine()
@@ -1606,7 +1606,7 @@ function Bridge.writeState(full)
     Bridge.lastWriteTick = Bridge.tick
     pcall(function()
         local lines = full and Bridge.diagLines() or Bridge.diagCore()
-        local writer = getFileWriter(CFG.OUT_FILE, true, false)
+        local writer = Bridge.sharedWriter(CFG.OUT_FILE)
         for i = 1, #lines do writer:write(lines[i] .. "\r\n") end
         writer:close()
     end)

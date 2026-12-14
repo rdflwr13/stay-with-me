@@ -180,7 +180,7 @@ function BridgeMenu.newHintOn()
         BridgeMenu.newHintSeen = false
         local seen = false
         pcall(function()
-            local reader = getFileReader(hintFile(key), false)
+            local reader = getModStorage():reader(hintFile(key))
             if reader == nil then return end
             local line = reader:readLine()
             if line ~= nil then seen = true end
@@ -198,7 +198,7 @@ function BridgeMenu.dismissNewHint()
     local key = BridgeMenu.newHintKey or hintWorldKey()
     if key == nil then return end
     local ok = pcall(function()
-        local writer = getFileWriter(hintFile(key), true, false)
+        local writer = getModStorage():writer(hintFile(key))
         writer:write("seen\n")
         writer:close()
     end)

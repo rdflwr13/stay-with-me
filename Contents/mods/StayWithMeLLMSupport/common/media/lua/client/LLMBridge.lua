@@ -7,9 +7,23 @@ local OUT_FILE = "bridge/out.txt"
 local CHAT_FILE = "bridge/chat.txt"
 local RESULTS_FILE = "bridge/results.txt"
 
+local function sharedReader(name)
+    if type(SWMSharedFile) == "table" and type(SWMSharedFile.reader) == "function" then
+        return SWMSharedFile.reader(name)
+    end
+    return nil
+end
+
+local function sharedAppender(name)
+    if type(SWMSharedFile) == "table" and type(SWMSharedFile.appender) == "function" then
+        return SWMSharedFile.appender(name)
+    end
+    return nil
+end
+
 function LLMBridge.maxInNumber()
     local max = 0
-    local r = getFileReader(IN_FILE, false)
+    local r = sharedReader(IN_FILE)
     if r == nil then return 0 end
     while true do
         local line = r:readLine()
@@ -23,7 +37,7 @@ end
 
 local function ackFromOut()
     local ack = 0
-    local r = getFileReader(OUT_FILE, false)
+    local r = sharedReader(OUT_FILE)
     if r == nil then return 0 end
     while true do
         local line = r:readLine()
@@ -45,7 +59,7 @@ function LLMBridge.append(cmd)
         end
     end
     LLMBridge.nextNum = LLMBridge.nextNum + 1
-    local w = getFileWriter(IN_FILE, true, true)
+    local w = sharedAppender(IN_FILE)
     if w == nil then return nil end
     w:write(tostring(LLMBridge.nextNum) .. " " .. cmd .. "\r\n")
     w:close()
@@ -73,7 +87,7 @@ end
 function LLMBridge.readChat(lastSeq)
     local out = {}
     local max = lastSeq or 0
-    local r = getFileReader(CHAT_FILE, false)
+    local r = sharedReader(CHAT_FILE)
     if r == nil then return out, max end
     while true do
         local line = r:readLine()
@@ -100,7 +114,7 @@ end
 
 function LLMBridge.readOut()
     local t = {}
-    local r = getFileReader(OUT_FILE, false)
+    local r = sharedReader(OUT_FILE)
     if r == nil then return t end
     while true do
         local line = r:readLine()
@@ -114,7 +128,7 @@ end
 
 function LLMBridge.readResult(num)
     if num == nil then return nil end
-    local r = getFileReader(RESULTS_FILE, false)
+    local r = sharedReader(RESULTS_FILE)
     if r == nil then return nil end
     local found = nil
     while true do

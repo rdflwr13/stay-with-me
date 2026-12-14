@@ -188,9 +188,7 @@ function LLMStore.seedSettings()
     if LLMStore.dir == nil then return false end
     local path = LLMStore.path("settings.txt")
     if path == nil then return false end
-    local r = getFileReader(path, false)
-    if r ~= nil then
-        r:close()
+    if getModStorage():exists(path) then
         return false
     end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" then return false end
@@ -206,7 +204,7 @@ function LLMStore.readLines(file)
     local out = {}
     local path = LLMStore.path(file)
     if path == nil then return out end
-    local r = getFileReader(path, false)
+    local r = getModStorage():reader(path)
     if r == nil then return out end
     while true do
         local line = r:readLine()
@@ -220,7 +218,7 @@ end
 function LLMStore.writeLines(file, lines)
     local path = LLMStore.path(file)
     if path == nil then return false end
-    local w = getFileWriter(path, true, false)
+    local w = getModStorage():writer(path)
     if w == nil then return false end
     for i = 1, #lines do
         w:write(lines[i] .. "\r\n")
@@ -232,7 +230,7 @@ end
 function LLMStore.appendLine(file, line)
     local path = LLMStore.path(file)
     if path == nil then return false end
-    local w = getFileWriter(path, true, true)
+    local w = getModStorage():appender(path)
     if w == nil then return false end
     w:write(line .. "\r\n")
     w:close()
@@ -613,7 +611,7 @@ function LLMStore.writeLastPrompt(messages, meta)
         out[#out + 1] = tostring(m.text or "")
     end
 
-    local w = getFileWriter(path, true, false)
+    local w = getModStorage():writer(path)
     if w == nil then return false end
     for i = 1, #out do w:write(out[i] .. "\r\n") end
     w:close()

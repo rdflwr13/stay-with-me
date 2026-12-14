@@ -99,7 +99,7 @@ function BridgeAgent.result(num, res)
     if w ~= nil and w.num == nil and string.sub(tostring(res), 1, 8) == "waitfor " then w.num = num end
     pcall(function()
         local text = string.gsub(tostring(res), "[\r\n]+", " ")
-        local w = getFileWriter(BridgeAgent.RESULTS_FILE, true, true)
+        local w = Bridge.sharedAppender(BridgeAgent.RESULTS_FILE)
         w:write(tostring(num) .. " " .. text .. "\r\n")
         w:close()
     end)
@@ -409,7 +409,7 @@ function BridgeAgent.syncChat()
     BridgeAgent.chatSynced = true
     local last = 0
     pcall(function()
-        local r = getFileReader(BridgeChat.file, false)
+        local r = Bridge.sharedReader(BridgeChat.file)
         if r == nil then return end
         while true do
             local l = r:readLine()

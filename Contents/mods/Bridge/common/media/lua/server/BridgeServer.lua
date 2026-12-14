@@ -341,7 +341,7 @@ local function companionFlags(body)
     pcall(function() body:setNoTeeth(true) end)
     pcall(function() body:setUseless(true) end)
     pcall(function() body:setInvulnerable(true) end)
-    pcall(function() body:setGodMod(true, true) end)
+    pcall(function() body:setGodMod(true) end)
     markHuman(body)
     pcall(function() if BridgeCompanion ~= nil then BridgeCompanion.mark(body) end end)
     pcall(BridgeVoice.ensure, body)
@@ -355,7 +355,7 @@ local function releaseBody(body)
     tripwire("releaseBody", body, "release", "BridgeServer.releaseBody")
     unmarkHuman(body)
     pcall(function() body:setInvulnerable(false) end)
-    pcall(function() body:setGodMod(false, true) end)
+    pcall(function() body:setGodMod(false) end)
     pcall(function() body:setUseless(false) end)
     pcall(function() body:setNoTeeth(false) end)
     pcall(function() body:setTarget(nil) end)
@@ -1118,7 +1118,9 @@ end
 
 local function journalWrite(lines, append)
     local ok, err = pcall(function()
-        local w = getFileWriter(journalFile(), true, append == true)
+        local storage = getModStorage()
+        local w
+        if append == true then w = storage:appender(journalFile()) else w = storage:writer(journalFile()) end
         w:write(table.concat(lines, "\n") .. "\n")
         w:close()
     end)
@@ -1137,7 +1139,7 @@ end
 local function journalRead()
     local lines = {}
     pcall(function()
-        local r = getFileReader(journalFile(), false)
+        local r = getModStorage():reader(journalFile())
         if r == nil then return end
         while true do
             local line = r:readLine()
@@ -2118,7 +2120,7 @@ local function onZombieCreate(z)
         BridgeServer.touched[z] = nil
         unmarkHuman(z)
         pcall(function() z:setUseless(false) end)
-        pcall(function() z:setGodMod(false, true) end)
+        pcall(function() z:setGodMod(false) end)
         pcall(function() z:setInvulnerable(false) end)
         pcall(function() z:setNoTeeth(false) end)
     end
@@ -2522,7 +2524,7 @@ BridgeServer.GUEST = GUEST
 local function guestWanted()
     local want = nil
     pcall(function()
-        local r = getFileReader("bridge/test_guest.txt", false)
+        local r = getModStorage():reader("bridge/test_guest.txt")
         if r == nil then return end
         for _ = 1, 5 do
             local line = r:readLine()
@@ -2841,7 +2843,7 @@ local function onTick()
     if BridgeServer.newSecond and sec % 10 == 0 then
         local on = false
         pcall(function()
-            local reader = getFileReader("bridge/verbose.txt", false)
+            local reader = getModStorage():reader("bridge/verbose.txt")
             if reader ~= nil then
                 on = true
                 reader:close()
@@ -2853,7 +2855,7 @@ local function onTick()
         end
         local failOn = true
         pcall(function()
-            local reader = getFileReader("bridge/failures-off.txt", false)
+            local reader = getModStorage():reader("bridge/failures-off.txt")
             if reader ~= nil then
                 failOn = false
                 reader:close()

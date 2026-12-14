@@ -1304,7 +1304,7 @@ local function applyLook(z, visuals, rec, who)
     if now ~= hide then Bridge.hideBody(z, hide) end
     pcall(z.setShootable, z, false)
     pcall(z.setInvulnerable, z, true)
-    pcall(function() if not z:isGodMod() then z:setGodMod(true, true) end end)
+    pcall(function() if not z:isGodMod() then z:setGodMod(true) end end)
     pcall(function() if z:getHealth() < healthBuffer() then z:setHealth(healthBuffer()) end end)
 
 

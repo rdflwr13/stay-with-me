@@ -228,7 +228,7 @@ end
 function BridgeReport.recentEvents(maxLines)
     local out = {}
     pcall(function()
-        local reader = getFileReader(BridgeReport.EVENTS_FILE, false)
+        local reader = getModStorage():reader(BridgeReport.EVENTS_FILE)
         if reader == nil then return end
         local all = {}
         while true do
@@ -510,7 +510,7 @@ function BridgeReport.generate()
     local path = "bridge/bugreport_" .. stamp .. ".txt"
     local wrote, copied = false, false
     pcall(function()
-        local writer = getFileWriter(path, true, false)
+        local writer = getModStorage():writer(path)
         writer:write(text)
         writer:close()
         wrote = true

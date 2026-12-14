@@ -26,6 +26,27 @@ CFG.SPAWN_SPEAK_GRACE = 5 * 60
 
 Bridge = Bridge or {}
 
+function Bridge.sharedReader(name)
+    if type(SWMSharedFile) == "table" and type(SWMSharedFile.reader) == "function" then
+        return SWMSharedFile.reader(name)
+    end
+    return getModStorage():reader(name)
+end
+
+function Bridge.sharedWriter(name)
+    if type(SWMSharedFile) == "table" and type(SWMSharedFile.writer) == "function" then
+        return SWMSharedFile.writer(name)
+    end
+    return getModStorage():writer(name)
+end
+
+function Bridge.sharedAppender(name)
+    if type(SWMSharedFile) == "table" and type(SWMSharedFile.appender) == "function" then
+        return SWMSharedFile.appender(name)
+    end
+    return getModStorage():appender(name)
+end
+
 local BridgeKeep = Bridge
 Bridge.CFG = CFG
 
@@ -902,7 +923,7 @@ end
 function Bridge.hideBody(z, hide)
     if z == nil then return end
     Bridge.invalidateBodyCaches(z)
-    pcall(function() z:setInvisible(hide == true, true) end)
+    pcall(function() z:setInvisible(hide == true) end)
 
 
 
@@ -994,7 +1015,7 @@ local function humanize(body)
 
     pcall(function() body:setShootable(false) end)
     pcall(function() body:setInvulnerable(true) end)
-    pcall(function() body:setGodMod(true, true) end)
+    pcall(function() body:setGodMod(true) end)
     pcall(function() body:setHealth(healthBuffer()) end)
 
 
@@ -1045,7 +1066,7 @@ function Bridge.unhumanize(z, pooled)
     pcall(function() z:setUseless(false) end)
     pcall(function() z:setShootable(true) end)
     pcall(function() z:setInvulnerable(false) end)
-    pcall(function() z:setGodMod(false, true) end)
+    pcall(function() z:setGodMod(false) end)
     Bridge.hideBody(z, false)
 
 
@@ -1117,7 +1138,7 @@ function Bridge.releaseForeign(z)
     pcall(function() BridgeWeapon.release(z) end)
     pcall(function() z:setShootable(true) end)
     pcall(function() z:setInvulnerable(false) end)
-    pcall(function() z:setGodMod(false, true) end)
+    pcall(function() z:setGodMod(false) end)
     Bridge.hideBody(z, false)
     pcall(function() z:setReanimatedForGrappleOnly(false) end)
     pcall(function() if BridgeFastForward ~= nil and BridgeFastForward.flagged == z then BridgeFastForward.flagged = nil end end)
@@ -1824,7 +1845,7 @@ function Bridge.flushBridgeEvents(force)
     if not force and now - (Bridge.eventFlushAt or -99999) < CFG.EVENT_FLUSH_EVERY then return end
     Bridge.eventFlushAt = now
     pcall(function()
-        local w = getFileWriter(CFG.EVENTS_FILE, true, true)
+        local w = getModStorage():appender(CFG.EVENTS_FILE)
         for i = 1, #buf do w:write(buf[i]) end
         w:close()
     end)
@@ -4038,7 +4059,7 @@ function Bridge.onTick()
         Bridge.verboseCheckTick = Bridge.time
         local on = false
         pcall(function()
-            local reader = getFileReader(CFG.VERBOSE_FILE, false)
+            local reader = getModStorage():reader(CFG.VERBOSE_FILE)
             if reader ~= nil then
                 on = true
                 reader:close()
@@ -4056,7 +4077,7 @@ function Bridge.onTick()
         Bridge.bridgeCheckTick = Bridge.time
         local on = false
         pcall(function()
-            local reader = getFileReader(CFG.IN_FILE, false)
+            local reader = Bridge.sharedReader(CFG.IN_FILE)
             if reader ~= nil then
                 on = true
                 reader:close()

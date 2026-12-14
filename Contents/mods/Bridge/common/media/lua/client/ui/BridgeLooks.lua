@@ -254,8 +254,8 @@ function BridgeLooks.parse(line)
 end
 
 local function readLines()
-    if type(getFileReader) ~= "function" then return nil end
-    local reader = getFileReader(BridgeLooks.FILE, false)
+    if type(getModStorage) ~= "function" then return nil end
+    local reader = getModStorage():reader(BridgeLooks.FILE)
     if reader == nil then return nil end
     if type(reader.readLine) ~= "function" then
         if type(reader.close) == "function" then reader:close() end
@@ -385,14 +385,14 @@ end
 local function store(list)
     if BridgeLooks._readonly then return false end
     if type(list) ~= "table" or #list < 1 then return false end
-    if type(getFileWriter) ~= "function" then return false end
+    if type(getModStorage) ~= "function" then return false end
     local lines = { "VERSION=1" }
     for i = 1, #list do
         local line = encode(list[i])
         if line == nil then return false end
         lines[#lines + 1] = line
     end
-    local writer = getFileWriter(BridgeLooks.FILE, true, false)
+    local writer = getModStorage():writer(BridgeLooks.FILE)
     if writer == nil or type(writer.write) ~= "function" then return false end
     writer:write(table.concat(lines, "\n") .. "\n")
     if type(writer.close) == "function" then writer:close() end

@@ -129,7 +129,7 @@ end
 function BridgeChat.bridgeOn()
     local on = false
     pcall(function()
-        local reader = getFileReader("bridge/in.txt", false)
+        local reader = Bridge.sharedReader("bridge/in.txt")
         if reader ~= nil then
             on = true
             reader:close()
@@ -150,7 +150,7 @@ function BridgeChat.onAddMessage(message, tabID)
     if tostring(author) == BridgeChat.companionName() then return end
     BridgeChat.seq = BridgeChat.seq + 1
     pcall(function()
-        local writer = getFileWriter(BridgeChat.file, true, true)
+        local writer = Bridge.sharedAppender(BridgeChat.file)
         writer:write(string.format("%d %s %s\r\n", BridgeChat.seq, BridgeChat.toHex(tostring(author)), BridgeChat.toHex(tostring(text))))
         writer:close()
     end)
@@ -181,7 +181,7 @@ function BridgeChat.onCommandEntered()
 
     BridgeChat.seq = BridgeChat.seq + 1
     local ok, err = pcall(function()
-        local writer = getFileWriter(BridgeChat.file, true, true)
+        local writer = Bridge.sharedAppender(BridgeChat.file)
         writer:write(string.format("%d %s %s\r\n", BridgeChat.seq, BridgeChat.toHex(name), BridgeChat.toHex(text)))
         writer:close()
     end)

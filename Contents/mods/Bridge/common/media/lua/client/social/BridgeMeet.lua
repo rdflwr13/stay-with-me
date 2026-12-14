@@ -362,7 +362,7 @@ local function reply(seq, text)
     local path = Bridge ~= nil and Bridge.outFile or nil
     if path ~= nil then
         pcall(function()
-            local writer = getFileWriter(path, true, true)
+            local writer = Bridge.sharedAppender(path)
             if writer ~= nil then
                 writer:write("meet " .. tostring(seq) .. ": " .. tostring(text) .. "\r\n")
                 writer:close()

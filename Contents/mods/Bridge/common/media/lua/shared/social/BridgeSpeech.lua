@@ -144,7 +144,7 @@ function BridgeSpeech.loadUserOverrides(path)
     BridgeSpeech.userOverrides = nil
     if type(path) ~= "string" or path == "" then return false end
     local reader = nil
-    pcall(function() reader = getFileReader(path, false) end)
+    pcall(function() reader = getModStorage():reader(path) end)
     if reader == nil then
         log("user override none path=" .. tostring(path))
         return false

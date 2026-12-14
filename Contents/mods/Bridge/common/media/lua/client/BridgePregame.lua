@@ -244,9 +244,9 @@ local function hideCreation()
 end
 
 local function removeDraftFile()
-    if type(getFileWriter) ~= "function" then return end
+    if type(getModStorage) ~= "function" then return end
     local writer = nil
-    pcall(function() writer = getFileWriter(BridgePregame.FILE, true, false) end)
+    pcall(function() writer = getModStorage():writer(BridgePregame.FILE) end)
     if writer == nil then return end
     pcall(function() writer:write("") end)
     pcall(function() writer:close() end)
@@ -263,9 +263,9 @@ local function lookFrom(text)
 end
 
 function BridgePregame.readDraft()
-    if type(getFileReader) ~= "function" then return nil, "missing" end
+    if type(getModStorage) ~= "function" then return nil, "missing" end
     local reader = nil
-    pcall(function() reader = getFileReader(BridgePregame.FILE, false) end)
+    pcall(function() reader = getModStorage():reader(BridgePregame.FILE) end)
     if reader == nil or type(reader.readLine) ~= "function" then
         pcall(function() if reader ~= nil then reader:close() end end)
         return nil, "missing"
@@ -350,7 +350,7 @@ end
 
 function BridgePregame.writeDraft(draft)
     if type(draft) ~= "table" then return false end
-    if type(getFileWriter) ~= "function" then return false end
+    if type(getModStorage) ~= "function" then return false end
     local femaleLook, maleLook = "", ""
     if draft.femaleLook ~= nil and BridgeLooks ~= nil and type(BridgeLooks.encodeLook) == "function" then
         pcall(function() femaleLook = BridgeLooks.encodeLook(draft.femaleLook) or "" end)
@@ -395,7 +395,7 @@ function BridgePregame.writeDraft(draft)
         "MEET_DISTANCE=" .. esc(cleanMeetDistance(draft.meetDistance)),
     }
     local writer = nil
-    pcall(function() writer = getFileWriter(BridgePregame.FILE, true, false) end)
+    pcall(function() writer = getModStorage():writer(BridgePregame.FILE) end)
     if writer == nil or type(writer.write) ~= "function" then return false end
     local ok = pcall(function() writer:write(table.concat(lines, "\n") .. "\n") end)
     pcall(function() writer:close() end)
