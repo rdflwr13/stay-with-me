@@ -180,14 +180,44 @@ function LLMConfig.class()
     return nil
 end
 
-function LLMConfig.host()
-    local h = LLMConfig.get("host")
-    if type(h) == "string" then
-        h = string.gsub(h, "^%s+", "")
-        h = string.gsub(h, "%s+$", "")
-        if h ~= "" then return h end
+function LLMConfig.live(id)
+    local opts = nil
+    pcall(function() opts = PZAPI.ModOptions:getOptions(LLMConfig.MOD_ID) end)
+    if opts ~= nil and type(opts.getOption) == "function" then
+        local opt = nil
+        pcall(function() opt = opts:getOption(id) end)
+        if opt ~= nil and opt.element ~= nil then
+            local el = opt.element
+            if id == "provider" then
+                local selected = el.selected
+                if selected ~= nil then return selected end
+            elseif id == "timeout" then
+                if type(el.getCurrentValue) == "function" then
+                    local ok, v = pcall(function() return el:getCurrentValue() end)
+                    if ok and v ~= nil then return v end
+                end
+            else
+                if type(el.getInternalText) == "function" then
+                    local ok, v = pcall(function() return el:getInternalText() end)
+                    if ok and v ~= nil then return v end
+                end
+            end
+        end
     end
-    local p = tonumber(LLMConfig.get("provider")) or 1
+    return LLMConfig.get(id)
+end
+
+function LLMConfig.hostFrom(host, provider)
+    if type(host) == "string" then
+        host = string.gsub(host, "^%s+", "")
+        host = string.gsub(host, "%s+$", "")
+        if host ~= "" then return host end
+    end
+    local p = tonumber(provider) or 1
     local row = LLMConfig.PROVIDERS[p] or LLMConfig.PROVIDERS[1]
     return row.host
+end
+
+function LLMConfig.host()
+    return LLMConfig.hostFrom(LLMConfig.get("host"), LLMConfig.get("provider"))
 end

@@ -29,12 +29,19 @@ end
 
 LLMAgent.systemPrompt = systemPrompt
 
-function LLMAgent.configure()
+function LLMAgent.configure(live)
     local api = LLMConfig.class()
     if api == nil or type(api.configure) ~= "function" then return false end
-    api.configure(tonumber(LLMConfig.get("provider")) or 1, LLMConfig.host(),
-        tostring(LLMConfig.get("model") or ""), tostring(LLMConfig.get("apiKey") or ""),
-        tonumber(LLMConfig.get("timeout")) or 30)
+    local function read(id)
+        if live then return LLMConfig.live(id) end
+        return LLMConfig.get(id)
+    end
+    local provider = tonumber(read("provider")) or 1
+    local host = LLMConfig.hostFrom(read("host"), provider)
+    local model = tostring(read("model") or "")
+    local apiKey = tostring(read("apiKey") or "")
+    local timeout = tonumber(read("timeout")) or 30
+    api.configure(provider, host, model, apiKey, timeout)
     return true
 end
 

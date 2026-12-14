@@ -60,7 +60,7 @@ function LLMTest.connection()
         report(getText("IGUI_StayWithMeLLM_TestUnavailable"), false, not visible)
         return
     end
-    LLMAgent.configure()
+    LLMAgent.configure(true)
     LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
     LLMTest.pending = api.test()
     if LLMTest.pending == nil then

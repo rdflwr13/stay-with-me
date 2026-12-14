@@ -13,7 +13,7 @@ function LLMModels.fetch()
         status(getText("IGUI_StayWithMeLLM_ModelsUnavailable"))
         return
     end
-    LLMAgent.configure()
+    LLMAgent.configure(true)
     status(getText("IGUI_StayWithMeLLM_ModelsFetching"))
     LLMModels.pending = api.models()
     if LLMModels.pending == nil then
