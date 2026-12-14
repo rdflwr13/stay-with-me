@@ -82,15 +82,15 @@ function LLMPromptWindow.Panel:createChildren()
     self.box = box
 
     local by = self.height - btnH - pad
-    local save = ISButton:new(self.width - pad - btnW, by, btnW, btnH, "Save", self, LLMPromptWindow.Panel.onSave)
+    local save = ISButton:new(self.width - pad - btnW, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnSave"), self, LLMPromptWindow.Panel.onSave)
     save:initialise()
     self:addChild(save)
 
-    local cancel = ISButton:new(self.width - pad - btnW * 2 - 8, by, btnW, btnH, "Cancel", self, LLMPromptWindow.Panel.onCancel)
+    local cancel = ISButton:new(self.width - pad - btnW * 2 - 8, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnCancel"), self, LLMPromptWindow.Panel.onCancel)
     cancel:initialise()
     self:addChild(cancel)
 
-    local reset = ISButton:new(pad, by, btnW, btnH, "Reset default", self, LLMPromptWindow.Panel.onReset)
+    local reset = ISButton:new(pad, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnResetDefault"), self, LLMPromptWindow.Panel.onReset)
     reset:initialise()
     self:addChild(reset)
 end
@@ -115,8 +115,8 @@ end
 
 function LLMPromptWindow.Panel:prerender()
     ISPanel.prerender(self)
-    self:drawText("System prompt", 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
-    self:drawText("Mouse wheel or the scrollbar to move. Save applies immediately.", 130, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
+    self:drawText(getText("IGUI_StayWithMeLLM_PromptTitle"), 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    self:drawText(getText("IGUI_StayWithMeLLM_PromptHint"), 130, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
 end
 
 function LLMPromptWindow.Panel:new(x, y, w, h)

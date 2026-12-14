@@ -10,14 +10,14 @@ end
 function LLMModels.fetch()
     local api = LLMConfig.class()
     if api == nil or type(api.models) ~= "function" then
-        status("Model list unavailable: LLM class not loaded")
+        status(getText("IGUI_StayWithMeLLM_ModelsUnavailable"))
         return
     end
     LLMAgent.configure()
-    status("Fetching models...")
+    status(getText("IGUI_StayWithMeLLM_ModelsFetching"))
     LLMModels.pending = api.models()
     if LLMModels.pending == nil then
-        status("Model list failed: no request id")
+        status(getText("IGUI_StayWithMeLLM_ModelsNoRequest"))
     end
 end
 
@@ -25,7 +25,7 @@ function LLMModels.onResult(id, ok, text)
     if id ~= LLMModels.pending then return end
     LLMModels.pending = nil
     if ok ~= "1" then
-        status("Model list failed: " .. tostring(text))
+        status(getText("IGUI_StayWithMeLLM_ModelsFailed", tostring(text)))
         return
     end
     local list = {}
@@ -35,11 +35,11 @@ function LLMModels.onResult(id, ok, text)
         if modelId ~= "" then table.insert(list, modelId) end
     end
     if #list == 0 then
-        status("Model list failed: no models in reply")
+        status(getText("IGUI_StayWithMeLLM_ModelsEmpty"))
         return
     end
     table.sort(list)
-    status(tostring(#list) .. " models")
+    status(getText("IGUI_StayWithMeLLM_ModelsCount", #list))
     LLMModelWindow.open(list)
 end
 

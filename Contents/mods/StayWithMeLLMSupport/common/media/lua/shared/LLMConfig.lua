@@ -2,29 +2,29 @@ LLMConfig = LLMConfig or {}
 LLMConfig.MOD_ID = "StayWithMeLLMSupport"
 
 LLMConfig.PROVIDERS = {
-    { label = "OpenRouter", host = "https://openrouter.ai/api/v1", modelHint = "vendor/model, e.g. openai/gpt-4o" },
-    { label = "OpenAI", host = "https://api.openai.com/v1", modelHint = "gpt-4o-mini" },
-    { label = "Local (LM Studio)", host = "http://localhost:1234/v1", modelHint = "local model name" },
-    { label = "Custom", host = "", modelHint = "model id as your endpoint names it" },
-    { label = "DeepSeek", host = "https://api.deepseek.com", modelHint = "deepseek-flash or deepseek-v4-pro" },
-    { label = "OpenCode", host = "https://opencode.ai/inference/openai/v1", modelHint = "deepseek-v4.1-flash" },
-    { label = "OpenCode Go", host = "https://opencode.ai/inference/go/openai/v1", modelHint = "deepseek-v4.1-flash" },
-    { label = "CommandCode", host = "https://api.commandcode.ai/provider/v1", modelHint = "deepseek/deepseek-v4-flash" },
-    { label = "Groq", host = "https://api.groq.com/openai/v1", modelHint = "llama-3.3-70b-versatile" },
-    { label = "Google Gemini", host = "https://generativelanguage.googleapis.com/v1beta/openai", modelHint = "gemini-3.8-flash" },
-    { label = "xAI (Grok)", host = "https://api.x.ai/v1", modelHint = "grok-4.7" },
-    { label = "Mistral", host = "https://api.mistral.ai/v1", modelHint = "mistral-large-latest" },
-    { label = "Together AI", host = "https://api.together.ai/v1", modelHint = "provider/model, e.g. MiniMaxAI/MiniMax-M3.1-Flash" },
-    { label = "Fireworks AI", host = "https://api.fireworks.ai/inference/v1", modelHint = "accounts/fireworks/models/..." },
-    { label = "Perplexity", host = "https://api.perplexity.ai", modelHint = "sonar or sonar-pro" },
-    { label = "Cerebras", host = "https://api.cerebras.ai/v1", modelHint = "llama3.3-70b" },
-    { label = "Ollama (local)", host = "http://localhost:11434/v1", modelHint = "llama3.2" },
-    { label = "llama.cpp (local)", host = "http://localhost:8080/v1", modelHint = "local model name" },
+    { label = "IGUI_StayWithMeLLM_ProviderOpenRouter", host = "https://openrouter.ai/api/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenRouter" },
+    { label = "IGUI_StayWithMeLLM_ProviderOpenAI", host = "https://api.openai.com/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenAI" },
+    { label = "IGUI_StayWithMeLLM_ProviderLocalLMStudio", host = "http://localhost:1234/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintLocalLMStudio" },
+    { label = "IGUI_StayWithMeLLM_ProviderCustom", host = "", modelHint = "IGUI_StayWithMeLLM_ModelHintCustom" },
+    { label = "IGUI_StayWithMeLLM_ProviderDeepSeek", host = "https://api.deepseek.com", modelHint = "IGUI_StayWithMeLLM_ModelHintDeepSeek" },
+    { label = "IGUI_StayWithMeLLM_ProviderOpenCode", host = "https://opencode.ai/inference/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenCode" },
+    { label = "IGUI_StayWithMeLLM_ProviderOpenCodeGo", host = "https://opencode.ai/inference/go/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenCodeGo" },
+    { label = "IGUI_StayWithMeLLM_ProviderCommandCode", host = "https://api.commandcode.ai/provider/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintCommandCode" },
+    { label = "IGUI_StayWithMeLLM_ProviderGroq", host = "https://api.groq.com/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintGroq" },
+    { label = "IGUI_StayWithMeLLM_ProviderGoogleGemini", host = "https://generativelanguage.googleapis.com/v1beta/openai", modelHint = "IGUI_StayWithMeLLM_ModelHintGoogleGemini" },
+    { label = "IGUI_StayWithMeLLM_ProviderXAI", host = "https://api.x.ai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintXAI" },
+    { label = "IGUI_StayWithMeLLM_ProviderMistral", host = "https://api.mistral.ai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintMistral" },
+    { label = "IGUI_StayWithMeLLM_ProviderTogether", host = "https://api.together.ai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintTogether" },
+    { label = "IGUI_StayWithMeLLM_ProviderFireworks", host = "https://api.fireworks.ai/inference/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintFireworks" },
+    { label = "IGUI_StayWithMeLLM_ProviderPerplexity", host = "https://api.perplexity.ai", modelHint = "IGUI_StayWithMeLLM_ModelHintPerplexity" },
+    { label = "IGUI_StayWithMeLLM_ProviderCerebras", host = "https://api.cerebras.ai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintCerebras" },
+    { label = "IGUI_StayWithMeLLM_ProviderOllama", host = "http://localhost:11434/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOllama" },
+    { label = "IGUI_StayWithMeLLM_ProviderLlamaCpp", host = "http://localhost:8080/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintLlamaCpp" },
 }
 
 LLMConfig.QUIET_MODES = {
-    { id = "quiet", label = "Muted" },
-    { id = "standard", label = "Normal" },
+    { id = "quiet", label = "IGUI_StayWithMeLLM_QuietMuted" },
+    { id = "standard", label = "IGUI_StayWithMeLLM_QuietNormal" },
 }
 
 LLMConfig.defaults = {
@@ -60,12 +60,12 @@ LLMConfig.defaults = {
 }
 
 LLMConfig.AWARENESS_MODES = {
-    { id = "off", label = "Off", sections = { identity = true, time = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location", label = "Location", sections = { identity = true, time = true, place = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_gear", label = "+ Gear", sections = { identity = true, time = true, place = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_buildings_gear", label = "+ Buildings", sections = { identity = true, time = true, place = true, buildings = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "location_buildings_objects_gear", label = "+ Objects", sections = { identity = true, time = true, place = true, buildings = true, objects = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
-    { id = "everything", label = "Everything", sections = { identity = true, time = true, place = true, buildings = true, objects = true, containers = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "off", label = "IGUI_StayWithMeLLM_AwarenessOff", sections = { identity = true, time = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location", label = "IGUI_StayWithMeLLM_AwarenessLocation", sections = { identity = true, time = true, place = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_gear", label = "IGUI_StayWithMeLLM_AwarenessGear", sections = { identity = true, time = true, place = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_gear", label = "IGUI_StayWithMeLLM_AwarenessBuildings", sections = { identity = true, time = true, place = true, buildings = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "location_buildings_objects_gear", label = "IGUI_StayWithMeLLM_AwarenessObjects", sections = { identity = true, time = true, place = true, buildings = true, objects = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
+    { id = "everything", label = "IGUI_StayWithMeLLM_AwarenessEverything", sections = { identity = true, time = true, place = true, buildings = true, objects = true, containers = true, gear = true, player = true, self = true, threat = true }, radius = 8, maxObjects = 20, maxContainers = 6, maxContainerItems = 8, maxBuildings = 8 },
 }
 
 function LLMConfig.awarenessMode()

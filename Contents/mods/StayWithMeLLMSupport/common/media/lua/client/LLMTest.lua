@@ -56,19 +56,19 @@ end
 function LLMTest.connection()
     local api = LLMConfig.class()
     if api == nil or type(api.test) ~= "function" then
-        local visible = LLMTest.setStatus("testStatus", "Connection test unavailable: LLM class not loaded")
-        report("Connection test unavailable: LLM class not loaded", false, not visible)
+        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestUnavailable"))
+        report(getText("IGUI_StayWithMeLLM_TestUnavailable"), false, not visible)
         return
     end
     LLMAgent.configure()
-    LLMTest.setStatus("testStatus", "Testing...")
+    LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
     LLMTest.pending = api.test()
     if LLMTest.pending == nil then
-        local visible = LLMTest.setStatus("testStatus", "Connection test failed: no request id")
-        report("Connection test failed: no request id", false, not visible)
+        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestNoRequest"))
+        report(getText("IGUI_StayWithMeLLM_TestNoRequest"), false, not visible)
         return
     end
-    report("Connection test requested", true, false)
+    report(getText("IGUI_StayWithMeLLM_TestRequested"), true, false)
 end
 
 function LLMTest.onResult(id, ok, text)
@@ -79,25 +79,25 @@ function LLMTest.onResult(id, ok, text)
     local raw = tostring(text)
     if not good and raw == "empty reply" then
         good = true
-        msg = "Connection OK: provider returned no text"
+        msg = getText("IGUI_StayWithMeLLM_TestOkEmpty")
     elseif good then
-        msg = "Connection OK: " .. raw
+        msg = getText("IGUI_StayWithMeLLM_TestOk", raw)
     else
-        msg = "Connection failed: " .. raw
+        msg = getText("IGUI_StayWithMeLLM_TestFailed", raw)
     end
     local visible = LLMTest.setStatus("testStatus", msg)
     report(msg, good, not visible)
 end
 
 function LLMTest.bridge()
-    LLMTest.setStatus("bridgeStatus", "Testing...")
+    LLMTest.setStatus("bridgeStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
     LLMTest.bridgeNum = LLMBridge.append("say LLM bridge test")
     pcall(function() LLMTest.bridgeAt = getTimestampMs() end)
     if LLMTest.bridgeNum == nil then
-        local visible = LLMTest.setStatus("bridgeStatus", "Bridge test failed: could not write in.txt")
-        report("Bridge test failed: could not write in.txt", false, not visible)
+        local visible = LLMTest.setStatus("bridgeStatus", getText("IGUI_StayWithMeLLM_BridgeNoWrite"))
+        report(getText("IGUI_StayWithMeLLM_BridgeNoWrite"), false, not visible)
     else
-        report("Bridge test command " .. tostring(LLMTest.bridgeNum) .. " sent", true, false)
+        report(getText("IGUI_StayWithMeLLM_BridgeSent", tostring(LLMTest.bridgeNum)), true, false)
     end
 end
 
@@ -108,7 +108,7 @@ function LLMTest.pollBridge()
     if now - LLMTest.bridgeAt < 1000 then return end
     local found = LLMBridge.readResult(LLMTest.bridgeNum)
     if found == nil then return end
-    local msg = "Bridge test result: " .. tostring(found)
+    local msg = getText("IGUI_StayWithMeLLM_BridgeResult", tostring(found))
     local visible = LLMTest.setStatus("bridgeStatus", msg)
     report(msg, true, not visible)
     LLMTest.bridgeNum = nil
@@ -140,7 +140,7 @@ Events.OnTickEvenPaused.Add(pollTestConnection)
 function LLMTest.resetPrompt()
     local def = LLMConfig.defaults.systemPrompt
     if type(def) ~= "string" or def == "" then
-        report("Reset failed: no default prompt", false, true)
+        report(getText("IGUI_StayWithMeLLM_ResetNoDefault"), false, true)
         return
     end
     local decoded = string.gsub(def, "\\n", "\n")
@@ -161,18 +161,18 @@ function LLMTest.resetPrompt()
         local opts = nil
         pcall(function() opts = PZAPI.ModOptions:getOptions(LLMConfig.MOD_ID) end)
         if opts == nil then
-            report("Reset failed: options not loaded", false, true)
+            report(getText("IGUI_StayWithMeLLM_ResetOptionsMissing"), false, true)
             return
         end
         local opt = nil
         pcall(function() opt = opts:getOption("systemPrompt") end)
         if opt == nil then
-            report("Reset failed: prompt option missing", false, true)
+            report(getText("IGUI_StayWithMeLLM_ResetPromptMissing"), false, true)
             return
         end
         pcall(function() opt:setValue(def) end)
         pcall(function() PZAPI.ModOptions:save() end)
     end
     LLMConfig.refresh()
-    report("System prompt reset to default.", true, true)
+    report(getText("IGUI_StayWithMeLLM_ResetDone"), true, true)
 end

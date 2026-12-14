@@ -33,11 +33,11 @@ function LLMModelWindow.Panel:createChildren()
     self.list = list
 
     local by = self.height - btnH - pad
-    local use = ISButton:new(self.width - pad - btnW, by, btnW, btnH, "Use selected", self, LLMModelWindow.Panel.onUse)
+    local use = ISButton:new(self.width - pad - btnW, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnUseSelected"), self, LLMModelWindow.Panel.onUse)
     use:initialise()
     self:addChild(use)
 
-    local cancel = ISButton:new(self.width - pad - btnW * 2 - 8, by, btnW, btnH, "Cancel", self, LLMModelWindow.Panel.onCancel)
+    local cancel = ISButton:new(self.width - pad - btnW * 2 - 8, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnCancel"), self, LLMModelWindow.Panel.onCancel)
     cancel:initialise()
     self:addChild(cancel)
 end
@@ -56,10 +56,10 @@ end
 
 function LLMModelWindow.Panel:prerender()
     ISPanel.prerender(self)
-    self:drawText("Model list", 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    self:drawText(getText("IGUI_StayWithMeLLM_ModelTitle"), 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
     local count = 0
     if self.models ~= nil then count = #self.models end
-    self:drawText(tostring(count) .. " models. Double-click a row, or select and click Use selected.", 90, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
+    self:drawText(getText("IGUI_StayWithMeLLM_ModelHint", count), 90, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
 end
 
 function LLMModelWindow.Panel:new(x, y, w, h)
