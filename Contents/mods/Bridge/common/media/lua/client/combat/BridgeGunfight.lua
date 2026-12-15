@@ -2152,7 +2152,7 @@ local function playShot(body, gun)
         pcall(addSound, nil, math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()),
             math.floor(radius), math.floor(gun.soundVolume or 10))
     end)
-    flash(body)
+    if gun.flash ~= false then flash(body) end
 end
 
 
@@ -2180,11 +2180,22 @@ local function smokeFx(body, tx, ty)
 end
 
 
+local function isBowGun(gun)
+    if type(gun) ~= "table" then return false end
+    local compat = rawget(_G, "BridgeRadArcheryCompat")
+    if compat ~= nil and type(compat.isBowDesc) == "function" then
+        local ok, yes = pcall(compat.isBowDesc, gun)
+        if ok then return yes == true end
+    end
+    return gun.sound == "BowRelease"
+end
+
 local function shotFx(body, gun, kind, target)
-    plant(body, "NA_Fire" .. kind)
+    local bow = isBowGun(gun)
+    plant(body, bow and "NA_FireBow" or ("NA_Fire" .. kind))
     pcall(function() body:setVariable(FIRE.VAR, false) end)
     BridgeGunfight.fireUntil = (Bridge.time or 0) + FIRE.TICKS
-    retainBump(body, "NA_Aim" .. kind)
+    retainBump(body, bow and "NA_AimBow" or ("NA_Aim" .. kind))
     markStandHold(body)
     playShot(body, gun)
     local fx = rawget(_G, "BridgeShotFx")
@@ -2193,7 +2204,7 @@ local function shotFx(body, gun, kind, target)
     end
     local tx, ty = nil, nil
     if target ~= nil then pcall(function() tx, ty = target:getX(), target:getY() end) end
-    smokeFx(body, tx, ty)
+    if gun.smoke ~= false then smokeFx(body, tx, ty) end
 end
 
 
@@ -3207,7 +3218,12 @@ local function clearReloadSpeed(body)
     pcall(function() body:setVariable(RELOAD.VAR, 1) end)
 end
 
-U.bumpName = function(action, family)
+U.bumpName = function(action, family, bow)
+    if bow then
+        if action == "unload" then return "NA_UnloadBow" end
+        if action == "load" then return "NA_LoadBow" end
+        return "NA_AimBow"
+    end
     if family == "handgun" then
         if action == "unload" then return "NA_UnloadHandgun" end
         if action == "load" then return "NA_LoadHandgun" end
@@ -3265,7 +3281,7 @@ local function setReloadStage(body, stage, ticks, desc, family)
     BridgeGunfight.reloadStageTicks = base
     BridgeGunfight.reloadUntil = now + (base / mult)
     U.vlog(string.format("reload stage %s base=%d x=%.2f at=%.1f", tostring(stage), base, mult, now))
-    local name = U.bumpName(stage, family or BridgeGunfight.reloadFamily)
+    local name = U.bumpName(stage, family or BridgeGunfight.reloadFamily, isBowGun(desc or BridgeGunfight.gun))
     if not BridgeGunfight.reloadFleeMoving and not BridgeGunfight.standoffMoving then
         plant(body, name)
     end
@@ -3343,7 +3359,8 @@ local function finishReload(body)
     BridgeGunfight.nextShotAt = BridgeGunfight.aimUntil
     BridgeGunfight.state = "aim"
     if not BridgeGunfight.reloadFleeMoving and not BridgeGunfight.standoffMoving then
-        plant(body, "NA_Aim" .. ((BridgeGunfight.gun and BridgeGunfight.gun.kind) or "Handgun"))
+        plant(body, isBowGun(BridgeGunfight.gun) and "NA_AimBow"
+            or ("NA_Aim" .. ((BridgeGunfight.gun and BridgeGunfight.gun.kind) or "Handgun")))
     end
     if Bridge ~= nil and Bridge.verbose and BridgeGunfight.target ~= nil then
         local mv, st, pa = false, false, false
@@ -4520,7 +4537,8 @@ local function reloadTick(body)
         if not done then
             if not reloadMoving() then
                 maintenancePlant(body, U.bumpName(BridgeGunfight.reloadStage,
-                    BridgeGunfight.ejectFamily or BridgeGunfight.reloadFamily))
+                    BridgeGunfight.ejectFamily or BridgeGunfight.reloadFamily,
+                    isBowGun(BridgeGunfight.ejectDesc or BridgeGunfight.gun)))
             end
             return true
         end
@@ -4591,7 +4609,8 @@ local function reloadTick(body)
     end
     if not done then
         if not reloadMoving() then
-            maintenancePlant(body, U.bumpName(BridgeGunfight.reloadStage, BridgeGunfight.reloadFamily))
+            maintenancePlant(body, U.bumpName(BridgeGunfight.reloadStage, BridgeGunfight.reloadFamily,
+                isBowGun(BridgeGunfight.gun)))
         end
         return true
     end
@@ -6363,7 +6382,11 @@ BridgeGunfight.lastShotTarget = nil
 
     if BridgeGunfight.fireUntil == nil then
         local kind = BridgeGunfight.gun.kind or "Handgun"
-        plant(body, (retreat and "NA_Backstep" or "NA_Aim") .. kind)
+        if isBowGun(BridgeGunfight.gun) then
+            plant(body, retreat and "NA_BackstepBow" or "NA_AimBow")
+        else
+            plant(body, (retreat and "NA_Backstep" or "NA_Aim") .. kind)
+        end
     end
 
     local readyAt = BridgeGunfight.aimUntil or 0
@@ -6816,14 +6839,15 @@ function BridgeGunfight.onFx(args)
     end
     local body = U.bodyById(args.id)
     if body == nil then return end
-    smokeFx(body, args.ax, args.ay)
+    local bowFx = args.sound == "BowRelease"
+    if not bowFx then smokeFx(body, args.ax, args.ay) end
     local kind = args.kind
     if (kind ~= "Rifle" and kind ~= "Handgun") then
         kind = BridgeGunfight.gun and BridgeGunfight.gun.kind or "Handgun"
     end
-    pcall(function() body:setBumpType("NA_Fire" .. kind) end)
+    pcall(function() body:setBumpType(bowFx and "NA_FireBow" or ("NA_Fire" .. kind)) end)
     BridgeGunfight.fireUntil = (Bridge.time or 0) + FIRE.TICKS
-    retainBump(body, "NA_Aim" .. kind)
+    retainBump(body, bowFx and "NA_AimBow" or ("NA_Aim" .. kind))
     markStandHold(body)
     if type(args.sound) == "string" and args.sound ~= "" then
         local played = false
@@ -6834,7 +6858,7 @@ function BridgeGunfight.onFx(args)
             end)
         end
     end
-    flash(body)
+    if not bowFx then flash(body) end
 end
 
 

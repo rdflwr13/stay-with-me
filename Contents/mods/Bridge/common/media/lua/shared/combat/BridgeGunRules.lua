@@ -2899,21 +2899,41 @@ end
 function BridgeGunRules.removeOneLooseRound(body, desc, items, owner)
     if body == nil or type(desc) ~= "table" then return nil end
     local types = BridgeGunRules.ammoTypesFor(desc, owner)
+    local list = items
+    if type(list) ~= "table" then
+        local ok, scanned = pcall(function() return BridgeInventoryScan.items(body) end)
+        if ok and type(scanned) == "table" then list = scanned else list = {} end
+    end
     for _, key in ipairs(types) do
-        local removed = nil
-        pcall(function() removed = body:getInventory():RemoveOneOf(key, true) end)
-        if removed ~= nil then BridgeGunRules.bumpItems() return removed end
-        for _, bagItem in ipairs(wornItems(body)) do
-            if removed ~= nil then break end
-            if bagItem:IsInventoryContainer() then
-                local bag = nil
-                pcall(function() bag = bagItem:getInventory() end)
-                if bag ~= nil then
-                    pcall(function() removed = bag:RemoveOneOf(key, true) end)
-                end
+        local found = nil
+        for _, item in ipairs(list) do
+            local full = nil
+            pcall(function() full = item:getFullType() end)
+            if full == key and BridgeGunRules.itemCount(item) > 0 then
+                found = item
+                break
             end
         end
-        if removed ~= nil then BridgeGunRules.bumpItems() return removed end
+        if found ~= nil then
+            local id = nil
+            pcall(function() id = found:getID() end)
+            local removed = nil
+            if id ~= nil then
+                pcall(function() removed = BridgeGunRules.removeItemById(body, id) end)
+            end
+            if removed == nil then
+                pcall(function()
+                    local container = found:getContainer()
+                    if container ~= nil then
+                        removed = container:RemoveOneOf(key, false)
+                    end
+                end)
+            end
+            if removed ~= nil then
+                BridgeGunRules.bumpItems()
+                return removed
+            end
+        end
     end
     return nil
 end

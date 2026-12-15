@@ -753,10 +753,13 @@ end
 
 
 function Bridge.weaponVar(z)
-    local v, rifle = "", ""
+    local v, rifle, bow = "", "", "none"
     pcall(function()
         local item = z:getPrimaryHandItem()
         if item ~= nil and instanceof(item, "HandWeapon") then
+            if RadArchery ~= nil and RadArchery.Bows ~= nil and RadArchery.Bows[item:getType()] ~= nil then
+                bow = "bow"
+            end
             if item:isTwoHandWeapon() or item:isRequiresEquippedBothHands() then
                 v = "2h"
                 if item:isRanged() == true then rifle = "1" end
@@ -768,6 +771,7 @@ function Bridge.weaponVar(z)
     pcall(function()
         if z:getVariableString("NotAloneWeapon") ~= v then z:setVariable("NotAloneWeapon", v) end
         if z:getVariableString("NotAloneRifle") ~= rifle then z:setVariable("NotAloneRifle", rifle) end
+        if z:getVariableString("RadArcheryRangedType") ~= bow then z:setVariable("RadArcheryRangedType", bow) end
     end)
 end
 
