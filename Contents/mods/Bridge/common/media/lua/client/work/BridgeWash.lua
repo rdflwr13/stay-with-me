@@ -32,7 +32,7 @@ local function warn(text) print("[BridgeWash] " .. tostring(text)) end
 BridgeWash.DEBUG = false
 
 local function dbg(text)
-    if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+    if BridgeWash.DEBUG then
         print("[BridgeWash] " .. tostring(text))
     end
 end
@@ -109,41 +109,6 @@ local function handList(body)
     return out
 end
 
-local function carriedList(body, skip)
-    local seen = {}
-    local out = {}
-    local function walk(inv, depth)
-        if inv == nil or depth > 3 then return end
-        local items = inv:getItems()
-        local list = {}
-        for i = 0, items:size() - 1 do list[#list + 1] = items:get(i) end
-        for _, it in ipairs(list) do
-            if it ~= nil and not skip[it] and not seen[it] then
-                seen[it] = true
-                out[#out + 1] = it
-            end
-            local bag = false
-            pcall(function() bag = it:IsInventoryContainer() end)
-            if bag then pcall(function() walk(it:getInventory(), depth + 1) end) end
-        end
-    end
-    pcall(function() walk(body:getInventory(), 0) end)
-    return out
-end
-
-local carriedBody, carriedSeq, carriedGen, carriedAllCache = nil, nil, nil, nil
-local function carriedAll(body)
-    local seq = Bridge ~= nil and tonumber(Bridge.itemsChangedSeq) or 0
-    local gen = BridgeInventory ~= nil and tonumber(BridgeInventory.wornBagGen) or 0
-    if body ~= nil and carriedBody == body and carriedSeq == seq and carriedGen == gen
-            and carriedAllCache ~= nil then
-        return carriedAllCache
-    end
-    local list = carriedList(body, {})
-    carriedBody, carriedSeq, carriedGen, carriedAllCache = body, seq, gen, list
-    return list
-end
-
 local function gearList(body, scope)
     local worn = wornList(body)
     local hands = handList(body)
@@ -151,7 +116,7 @@ local function gearList(body, scope)
         local skip = {}
         for _, it in ipairs(worn) do skip[it] = true end
         for _, it in ipairs(hands) do skip[it] = true end
-        return carriedList(body, skip)
+        return BridgeInventoryScan.items(body, { skip = skip })
     end
     local out = {}
     for _, it in ipairs(worn) do out[#out + 1] = it end
@@ -160,7 +125,7 @@ local function gearList(body, scope)
         local skip = {}
         for _, it in ipairs(worn) do skip[it] = true end
         for _, it in ipairs(hands) do skip[it] = true end
-        for _, it in ipairs(carriedList(body, skip)) do out[#out + 1] = it end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { skip = skip })) do out[#out + 1] = it end
     end
     return out
 end
@@ -357,7 +322,11 @@ end
 
 function BridgeWash.waterSquare(square)
     local wet = false
-    pcall(function() wet = square ~= nil and square:getWater() ~= nil end)
+    pcall(function()
+        if square == nil then return end
+        local w = square:getWater()
+        wet = w ~= nil and w:isValid() == true
+    end)
     return wet
 end
 
@@ -404,9 +373,6 @@ end
 
 function BridgeWash.waterRank(o)
     if o == nil then return 4 end
-    if type(o.getFluidContainer) ~= "function" then return 4 end
-    local fc = BridgeWash.safeCall(o, "getFluidContainer")
-    if fc == nil then return 1 end
     local text = ""
     local function add(s)
         if type(s) == "string" and s ~= "" then text = text .. " " .. string.lower(s) end
@@ -426,6 +392,9 @@ function BridgeWash.waterRank(o)
             or o.bridgeTap == true then
         return 3
     end
+    if type(o.getFluidContainer) ~= "function" then return 4 end
+    local fc = BridgeWash.safeCall(o, "getFluidContainer")
+    if fc == nil then return 1 end
     return 4
 end
 
@@ -474,16 +443,16 @@ function BridgeWash.waterList(body, centre, radius, rect, noProxy)
         local r = radius or RADIUS
         local scanZ = bz
         if rect ~= nil and rect.z ~= nil then scanZ = math.floor(rect.z) end
+        local cx, cy = bx, by
+        if rect == nil and centre ~= nil then
+            cx = math.floor(tonumber(centre.x) or bx)
+            cy = math.floor(tonumber(centre.y) or by)
+        end
         local xs, ys = {}, {}
         if rect ~= nil then
             for x = rect.x1, rect.x2 do xs[#xs + 1] = x end
             for y = rect.y1, rect.y2 do ys[#ys + 1] = y end
         else
-            local cx, cy = bx, by
-            if centre ~= nil then
-                cx = math.floor(tonumber(centre.x) or bx)
-                cy = math.floor(tonumber(centre.y) or by)
-            end
             for d = -r, r do
                 xs[#xs + 1] = cx + d
                 ys[#ys + 1] = cy + d
@@ -508,19 +477,34 @@ function BridgeWash.waterList(body, centre, radius, rect, noProxy)
                             added = true
                         end
                         if wet and not trough then
-                            local d = (x - bx) ^ 2 + (y - by) ^ 2
+                            local d
+                            if rect ~= nil then
+                                d = (x - bx) ^ 2 + (y - by) ^ 2
+                            else
+                                d = (x - cx) ^ 2 + (y - cy) ^ 2
+                            end
                             local house = nil
                             pcall(function() house = sq:getBuilding() end)
                             if house ~= home then d = d + OTHER_HOUSE end
-                            list[#list + 1] = { o = o, d = d, rank = BridgeWash.waterRank(o) }
+                            local rank = BridgeWash.waterRank(o)
+                            list[#list + 1] = { o = o, d = d, rank = rank }
                             added = true
-                            if not ranked and (BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true)) then
-                                dbg("waterList " .. BridgeWash.objInfo(o))
+                            if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+                                dbg(string.format("waterEntry d2=%.1f rank=%s obj=%s", d, tostring(rank), BridgeWash.objInfo(o)))
                             end
                         end
                     end
                     if ranked and not added and BridgeWash.waterSquare(sq) then
-                        proxies[#proxies + 1] = { o = BridgeWash.waterProxy(sq), d = (x - bx) ^ 2 + (y - by) ^ 2, rank = 1 }
+                        local pd
+                        if rect ~= nil then
+                            pd = (x - bx) ^ 2 + (y - by) ^ 2
+                        else
+                            pd = (x - cx) ^ 2 + (y - cy) ^ 2
+                        end
+                        proxies[#proxies + 1] = { o = BridgeWash.waterProxy(sq), d = pd, rank = 1 }
+                        if BridgeWash.DEBUG or (Bridge ~= nil and Bridge.verbose == true) then
+                            dbg(string.format("waterProxy d2=%.1f x=%d y=%d z=%d", pd, x, y, scanZ))
+                        end
                     end
                 end
             end
@@ -550,38 +534,190 @@ function BridgeWash.findWater(body)
 end
 
 
-function BridgeWash.isFillable(item)
+function BridgeWash.fillCompatible(item, fluid)
     if item == nil then return false end
+    fluid = fluid or Fluid.Water
     local ok = false
     pcall(function()
         local fc = item:getFluidContainer()
         if fc == nil then return end
         if item:canStoreWater() ~= true then return end
-        if fc:getFreeCapacity() <= 0 then return end
+        if fc:canAddFluid(fluid) ~= true then return end
         if fc:getAmount() > 0 then
-            local water = false
-            pcall(function()
-                water = fc:contains(Fluid.Water) == true
-                    or (Fluid.TaintedWater ~= nil and fc:contains(Fluid.TaintedWater) == true)
-            end)
-            if not water then return end
+            if fluid == Fluid.Water then
+                local water = false
+                pcall(function()
+                    water = fc:contains(Fluid.Water) == true
+                        or (Fluid.TaintedWater ~= nil and fc:contains(Fluid.TaintedWater) == true)
+                end)
+                if not water then return end
+            else
+                if fc:contains(fluid) ~= true then return end
+            end
         end
         ok = true
     end)
     return ok
 end
 
-function BridgeWash.fillables(body)
+function BridgeWash.isFillable(item, fluid)
+    if not BridgeWash.fillCompatible(item, fluid) then return false end
+    local room = false
+    pcall(function() room = item:getFluidContainer():getFreeCapacity() > 0 end)
+    return room
+end
+
+function BridgeWash.fillables(body, fluid)
     local out = {}
-    if body == nil then return out end
-    local skip = {}
-    for _, it in ipairs(wornList(body)) do skip[it] = true end
+    local candidates = 0
+    if body == nil then return out, candidates end
     pcall(function()
-        for _, it in ipairs(carriedAll(body)) do
-            if not skip[it] and BridgeWash.isFillable(it) then out[#out + 1] = it end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
+            if BridgeWash.fillCompatible(it, fluid) then
+                candidates = candidates + 1
+                if BridgeWash.isFillable(it, fluid) then out[#out + 1] = it end
+            end
         end
     end)
-    return out
+    return out, candidates
+end
+
+function BridgeWash.fuelUnits(obj)
+    if obj == nil then return 0 end
+    local n = nil
+    pcall(function() n = tonumber(obj:getPipedFuelAmount()) end)
+    return n or 0
+end
+
+function BridgeWash.isFuelSource(obj)
+    if obj == nil then return false end
+    local has = false
+    pcall(function() has = obj:hasProperty("fuelAmount") == true end)
+    if has then return true end
+    return BridgeWash.fuelUnits(obj) > 0
+end
+
+function BridgeWash.fuelPower(sq)
+    if sq == nil then return false end
+    if type(sq.hasGridPower) ~= "function" then return true end
+    local grid = false
+    pcall(function() grid = sq:hasGridPower() == true end)
+    if grid then return true end
+    local exterior = false
+    pcall(function()
+        exterior = SandboxOptions ~= nil and SandboxOptions.instance ~= nil
+            and SandboxOptions.instance.allowExteriorGenerator ~= nil
+            and SandboxOptions.instance.allowExteriorGenerator:getValue() == true
+    end)
+    if not exterior then return false end
+    local electricity = false
+    pcall(function() electricity = sq:haveElectricity() == true end)
+    return electricity
+end
+
+function BridgeWash.waterSource(sink)
+    if sink == nil then return nil end
+    local sq = nil
+    pcall(function() sq = sink:getSquare() end)
+    local tainted = false
+    pcall(function() tainted = sink:isTaintedWater() == true end)
+    return {
+        fluid = function() return (tainted and Fluid.TaintedWater ~= nil) and Fluid.TaintedWater or Fluid.Water end,
+        amount = function() return BridgeWash.waterUnits(sink) end,
+        tainted = function() return tainted end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return BridgeWash.fillSoundFor(sink, item) end,
+        wetSquare = function(s) return BridgeWash.waterSquare(s) end,
+        drain = function(amount)
+            pcall(function() sink:useFluid(amount) end)
+            pcall(function() sink:transmitModData() end)
+        end,
+        mp = {
+            command = "water",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
+end
+
+function BridgeWash.fuelSource(pump)
+    if pump == nil then return nil end
+    local sq = nil
+    pcall(function() sq = pump:getSquare() end)
+    return {
+        fluid = function() return Fluid.Petrol end,
+        amount = function() return BridgeWash.fuelUnits(pump) end,
+        powered = function() return BridgeWash.fuelPower(sq) end,
+        tainted = function() return false end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return "CanisterAddFuelFromGasPump" end,
+        wetSquare = function(s) return false end,
+        drain = function(amount)
+            pcall(function()
+                local left = BridgeWash.fuelUnits(pump) - amount
+                if left < 0 then left = 0 end
+                pump:setPipedFuelAmount(left)
+            end)
+        end,
+        mp = {
+            command = "fuel",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { kind = "pump", x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
+end
+
+function BridgeWash.vehicleFuelSource(vehicle)
+    if vehicle == nil then return nil end
+    local part = nil
+    pcall(function() part = vehicle:getPartById("GasTank") end)
+    if part == nil then return nil end
+    local sq = nil
+    pcall(function() sq = vehicle:getSquare() end)
+    return {
+        fluid = function() return Fluid.Petrol end,
+        amount = function()
+            local n = 0
+            pcall(function() n = tonumber(part:getContainerContentAmount()) or 0 end)
+            return n
+        end,
+        tainted = function() return false end,
+        square = function() return sq end,
+        target = function()
+            if sq == nil then return nil end
+            return { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+        end,
+        sound = function(item) return "CanisterAddFuelSiphon" end,
+        wetSquare = function(s) return false end,
+        drain = function(amount)
+            pcall(function()
+                local left = (tonumber(part:getContainerContentAmount()) or 0) - amount
+                if left < 0 then left = 0 end
+                part:setContainerContentAmount(left)
+                vehicle:transmitPartModData(part)
+            end)
+        end,
+        mp = {
+            command = "fuel",
+            args = function(amount)
+                if sq == nil then return nil end
+                return { kind = "vehicle", vehicle = vehicle:getId(), part = "GasTank",
+                    x = sq:getX(), y = sq:getY(), z = sq:getZ(), amount = amount }
+            end,
+        },
+    }
 end
 
 function BridgeWash.groupByName(list)
@@ -610,18 +746,14 @@ end
 function BridgeWash.emptyables(body)
     local out = {}
     if body == nil then return out end
-    local skip = {}
-    for _, it in ipairs(wornList(body)) do skip[it] = true end
     pcall(function()
-        for _, it in ipairs(carriedAll(body)) do
-            if not skip[it] then
-                local ok = false
-                pcall(function()
-                    local fc = it:getFluidContainer()
-                    ok = fc ~= nil and fc:getAmount() > 0
-                end)
-                if ok then out[#out + 1] = it end
-            end
+        for _, it in ipairs(BridgeInventoryScan.items(body, { excludeWorn = true })) do
+            local ok = false
+            pcall(function()
+                local fc = it:getFluidContainer()
+                ok = fc ~= nil and fc:getAmount() > 0
+            end)
+            if ok then out[#out + 1] = it end
         end
     end)
     return out

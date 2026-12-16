@@ -1,8 +1,3 @@
--- Bridge commands for AI agents: per-command replies, help, waiting on a condition,
--- screenshots, the companion profile, giving her items, and world events.
--- BridgeMain calls BridgeAgent.run from Bridge.run, BridgeAgent.result after each command,
--- and BridgeAgent.poll before reading in.txt.
-
 BridgeAgent = BridgeAgent or {}
 BridgeAgent.RESULTS_FILE = "bridge/results.txt"
 BridgeAgent.WATCH_EVERY = 120
@@ -104,7 +99,7 @@ function BridgeAgent.result(num, res)
     if w ~= nil and w.num == nil and string.sub(tostring(res), 1, 8) == "waitfor " then w.num = num end
     pcall(function()
         local text = string.gsub(tostring(res), "[\r\n]+", " ")
-        local w = getFileWriter(BridgeAgent.RESULTS_FILE, true, true)
+        local w = Bridge.sharedAppender(BridgeAgent.RESULTS_FILE)
         w:write(tostring(num) .. " " .. text .. "\r\n")
         w:close()
     end)
@@ -328,14 +323,23 @@ local function zombiesNear(p)
 end
 
 function BridgeAgent.watch()
-    if Bridge == nil or not Bridge.eventsOn then return end
+    if Bridge == nil or (not Bridge.eventsOn and Bridge.speechHook == nil) then return end
     local s = BridgeAgent.seen
     local p = owner()
     if p == nil then return end
 
     local dead = false
     pcall(function() dead = p:isDead() == true end)
-    if dead and not s.dead then event("world.player_dead", "") end
+    if dead and not s.dead then
+        event("world.player_dead", "")
+        local px, py = nil, nil
+        pcall(function() px, py = p:getX(), p:getY() end)
+        if px ~= nil and py ~= nil then
+            Bridge.noteEvent("player_dead", string.format("dead at %d,%d", math.floor(px), math.floor(py)))
+        else
+            Bridge.noteEvent("player_dead", "dead")
+        end
+    end
     s.dead = dead
     if dead then return end
 
@@ -344,19 +348,42 @@ function BridgeAgent.watch()
     if hp ~= nil then
         if s.hp ~= nil and hp <= s.hp - BridgeAgent.HURT_STEP then
             event("world.player_hurt", string.format("%.0f", hp))
+            Bridge.noteEvent("player_hurt", string.format("%.0f", hp))
             s.hp = hp
         elseif s.hp == nil or hp > s.hp then
             s.hp = hp
         end
     end
 
-    local car = false
-    pcall(function() car = p:getVehicle() ~= nil end)
-    if s.car ~= nil and car ~= s.car then event(car and "world.car_in" or "world.car_out", "") end
+    local veh = nil
+    pcall(function() veh = p:getVehicle() end)
+    local car = veh ~= nil
+    if s.car ~= nil and car ~= s.car then
+        event(car and "world.car_in" or "world.car_out", "")
+        if car then
+            local label = "vehicle"
+            local script = nil
+            if type(veh.getScript) == "function" then pcall(function() script = veh:getScript() end) end
+            if script ~= nil then
+                if type(script.getName) == "function" then pcall(function() label = script:getName() end) end
+                if type(label) ~= "string" or label == "" then
+                    if type(script.getFullName) == "function" then pcall(function() label = script:getFullName() end) end
+                end
+            end
+            local seat = nil
+            if type(veh.getSeat) == "function" then pcall(function() seat = veh:getSeat(p) end) end
+            s.carLabel = label
+            Bridge.noteEvent("car", "in " .. tostring(label) .. " seat " .. tostring(seat))
+        else
+            Bridge.noteEvent("car", "out " .. tostring(s.carLabel or "vehicle"))
+        end
+    end
     s.car = car
 
     local alive = (Bridge.alive ~= nil and Bridge.alive() == true) or Bridge.parked == true
-    if s.alive ~= nil and alive ~= s.alive then event(alive and "world.companion_here" or "world.companion_gone", "") end
+    if s.alive ~= nil and alive ~= s.alive then
+        event(alive and "world.companion_here" or "world.companion_gone", "")
+    end
     s.alive = alive
 
     local active = BridgeTask ~= nil and BridgeTask.active == true
@@ -382,7 +409,7 @@ function BridgeAgent.syncChat()
     BridgeAgent.chatSynced = true
     local last = 0
     pcall(function()
-        local r = getFileReader(BridgeChat.file, false)
+        local r = Bridge.sharedReader(BridgeChat.file)
         if r == nil then return end
         while true do
             local l = r:readLine()

@@ -4,6 +4,8 @@
     "Sandbox_StayWithMe_RelationshipGainMultiplier_tooltip": "Skaliert, wie schnell Freundschaft und Romantik aus allen Quellen wachsen. Wird nach den täglichen Obergrenzen und nur auf Gewinne angewendet, niemals auf Verluste. 1.0 = Standard.",
     "Sandbox_StayWithMe_DailyFriendCap": "Tägliche Freundschafts-Obergrenze",
     "Sandbox_StayWithMe_DailyFriendCap_tooltip": "Basis-Freundschaft, die pro Tag durch Reden, Taten und Geschenke vor Rang- und Entspannungsboni gewonnen wird. Standard 10.",
+    "Sandbox_StayWithMe_DailyFriendLossCap": "Daily Friendship Loss Cap",
+    "Sandbox_StayWithMe_DailyFriendLossCap_tooltip": "Maximum friendship lost per day from typed LLM chat. Default 5.",
     "Sandbox_StayWithMe_DailyRomanceCap": "Tägliche Romantik-Obergrenze",
     "Sandbox_StayWithMe_DailyRomanceCap_tooltip": "Basis-Romantik, die pro Tag vor Rang- und Entspannungsboni gewonnen wird. Gilt erst, wenn die Romantik freigeschaltet ist. Standard 6.",
     "Sandbox_StayWithMe_GiftAffectionMultiplier": "Geschenk-Zuneigungs-Multiplikator",

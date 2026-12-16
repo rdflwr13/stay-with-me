@@ -69,6 +69,23 @@ local function store(create)
     return st
 end
 
+local function viewpointDefaultOn()
+    if getActivatedMods == nil then return false end
+    local okMods, mods = pcall(getActivatedMods)
+    if not okMods or mods == nil then return false end
+    local okContains, on = pcall(function() return mods:contains("Viewpoint") == true end)
+    return okContains and on == true
+end
+
+local function currentStore()
+    local st = store(false)
+    if st == nil and viewpointDefaultOn() then
+        st = store(true)
+        if st ~= nil then st.on = true end
+    end
+    return st
+end
+
 local function pidOf(z)
     local id = nil
     pcall(function() id = z:getPersistentOutfitID() end)
@@ -96,7 +113,7 @@ function S.enabled()
     local now = (Bridge ~= nil and Bridge.time) or 0
     local c = S.enabledCache
     if c ~= nil and now - c.tick < S.ENABLED_CACHE_TICKS then return c.value end
-    local st = store(false)
+    local st = currentStore()
     local value = st ~= nil and st.on == true
     S.enabledCache = { tick = now, value = value }
     return value
@@ -104,8 +121,11 @@ end
 
 function S.toggle()
     if Bridge ~= nil and Bridge.mp then return false end
-    local st = store(true)
-    if st == nil then return false end
+    local st = currentStore()
+    if st == nil then
+        st = store(true)
+        if st == nil then return false end
+    end
     st.on = not st.on
     S.enabledCache = nil
     if st.on then

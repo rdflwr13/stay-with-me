@@ -260,24 +260,13 @@ end
 
 
 local function eachItem(body, red, fn)
-    local function walk(inv, depth)
-        if inv == nil or depth > 2 then return end
-        local items = inv:getItems()
-        for i = 0, items:size() - 1 do
-            local it = items:get(i)
-            if it ~= nil then
-                if fn(it) then return true end
-                local isBag = false
-                pcall(function() isBag = it:IsInventoryContainer() end)
-                if isBag then
-                    local sub = nil
-                    pcall(function() sub = it:getInventory() end)
-                    if walk(sub, depth + 1) then return true end
-                end
-            end
+    local function scanList(list)
+        for _, it in ipairs(list) do
+            if fn(it) then return true end
         end
         return false
     end
+
     local inv = nil
     if body ~= nil then
         inv = body:getInventory()
@@ -285,12 +274,15 @@ local function eachItem(body, red, fn)
             and BridgeParked.main ~= nil then
         inv = BridgeParked.main
     end
-    if inv ~= nil and walk(inv, 0) then return end
-
+    if inv ~= nil then
+        if scanList(BridgeInventoryScan.itemsFrom(inv, { maxDepth = 2 })) then return end
+    end
 
     local useRed = BridgeData.optionOf(Bridge.store, "redKit")
     if BridgeHeal.active and BridgeHeal.kitLock ~= nil then useRed = BridgeHeal.kitLock end
-    if red ~= nil and useRed then walk(red:getInventory(), 0) end
+    if red ~= nil and useRed then
+        scanList(BridgeInventoryScan.itemsFrom(red:getInventory(), { maxDepth = 2 }))
+    end
 end
 
 
@@ -1203,6 +1195,7 @@ local function finish(body, red)
         say("Heal_Done", tostring(BridgeHeal.done))
         pcall(function() BridgeSocial.deed("heal") end)
     end
+    Bridge.noteEvent("heal", tostring(BridgeHeal.done))
     BridgeHeal.stop("done")
     BridgeHeal.info = "done " .. tostring(BridgeHeal.done)
     log(BridgeHeal.info)

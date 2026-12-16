@@ -341,6 +341,11 @@ function BridgeAmbient.update(body)
         return
     end
 
+    if Bridge.quiet ~= nil and Bridge.quiet() then
+        BridgeAmbient.prev = nil
+        return
+    end
+
     local near = nearPlayer(red, body)
 
     heliTick(red, body, near)

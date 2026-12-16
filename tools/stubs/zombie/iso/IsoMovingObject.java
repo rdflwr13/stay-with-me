@@ -12,4 +12,8 @@ public class IsoMovingObject {
     public float getZ() {
         return 0f;
     }
+
+    public IsoGridSquare getCurrentSquare() {
+        return null;
+    }
 }

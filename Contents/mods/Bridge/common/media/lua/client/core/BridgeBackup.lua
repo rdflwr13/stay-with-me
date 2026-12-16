@@ -105,20 +105,11 @@ end
 
 function BridgeBackup.idsOf(body)
     local out = {}
+    if body == nil then return out end
     pcall(function()
-        local function walk(container)
-            local items = container:getItems()
-            for i = 0, items:size() - 1 do
-                local item = items:get(i)
-                if item ~= nil then
-                    out[#out + 1] = item:getID()
-                    local isBag = false
-                    pcall(function() isBag = item:IsInventoryContainer() end)
-                    if isBag then walk(item:getInventory()) end
-                end
-            end
+        for _, item in ipairs(BridgeInventoryScan.items(body)) do
+            out[#out + 1] = item:getID()
         end
-        walk(body:getInventory())
     end)
     return out
 end
@@ -427,7 +418,7 @@ function BridgeBackup.write(md, sig)
     if issued ~= "" then lines[#lines + 1] = issued end
     lines[#lines + 1] = "END " .. tostring(seq)
     local ok, err = pcall(function()
-        local writer = getFileWriter(fileName(key, BridgeBackup.slot), true, false)
+        local writer = getModStorage():writer(fileName(key, BridgeBackup.slot))
         writer:write(table.concat(lines, "\n") .. "\n")
         writer:close()
     end)
@@ -451,7 +442,7 @@ end
 local function readFile(key, slot)
     local lines = {}
     local ok = pcall(function()
-        local reader = getFileReader(fileName(key, slot), false)
+        local reader = getModStorage():reader(fileName(key, slot))
         if reader == nil then return end
         while true do
             local line = reader:readLine()

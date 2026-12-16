@@ -3,6 +3,18 @@ BridgeDoors = BridgeDoors or {}
 
 local function log(text) if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeDoors] " .. tostring(text)) end end
 
+local function ktoLatch(door)
+    if door == nil then return false end
+    if BridgeData == nil or type(BridgeData.ktoActive) ~= "function" then return false end
+    if not BridgeData.ktoActive() then return false end
+    if type(TR) ~= "table" or type(TR.state) ~= "function" or type(TR.execute) ~= "function" then
+        return false
+    end
+    local s = nil
+    pcall(function() s = TR.state(door) end)
+    return s ~= nil and s.installed == true and s.engaged == true and s.broken ~= true
+end
+
 BridgeDoors.CACHE_MS            = 15000
 BridgeDoors.REACH_CACHE_MS      = 60000
 BridgeDoors.ROOMLESS_CACHE_MS   = 3000
@@ -135,7 +147,8 @@ end
 function BridgeDoors.canOpen(door, fromSq)
     local yes = false
     pcall(function()
-        if door == nil or door:isDestroyed() or door:isBarricaded() or door:isObstructed() then return end
+        if door == nil or door:isDestroyed() or door:isObstructed() then return end
+        if door:isBarricaded() and not ktoLatch(door) then return end
         if instanceof(door, "IsoThumpable") then
             local locked = true
             pcall(function()
@@ -293,6 +306,22 @@ end
 
 function BridgeDoors.unlock(door)
     if door == nil then return false end
+    if door:isBarricaded() then
+        if not ktoLatch(door) then return false end
+        local player = BridgeData ~= nil and BridgeData.owner() or nil
+        if player == nil then return false end
+        local ok = false
+        pcall(function()
+            local ret = TR.execute(player, door, "unlock", nil, nil)
+            ok = ret == true
+        end)
+        if ok then
+            pcall(function()
+                if type(TR.refreshVisual) == "function" then TR.refreshVisual(door) end
+            end)
+        end
+        return ok
+    end
     local was = callObj(door, "isLocked") == true or callObj(door, "isLockedByKey") == true
     if not was then return true end
     local done = false
@@ -310,6 +339,32 @@ function BridgeDoors.unlock(door)
         log("key unlock " .. tostring(BridgeDoors.key(door)))
     end
     return done
+end
+
+function BridgeDoors.relatch(door)
+    if door == nil then return false end
+    if BridgeData == nil or type(BridgeData.ktoActive) ~= "function" then return false end
+    if not BridgeData.ktoActive() then return false end
+    if type(TR) ~= "table" or type(TR.state) ~= "function" or type(TR.execute) ~= "function" then
+        return false
+    end
+    local s = nil
+    pcall(function() s = TR.state(door) end)
+    if s == nil or s.installed ~= true or s.broken == true then return false end
+    if s.engaged == true then return true end
+    local player = BridgeData.owner()
+    if player == nil then return false end
+    local ok = false
+    pcall(function()
+        local ret = TR.execute(player, door, "lock", nil, nil)
+        ok = ret == true
+    end)
+    if ok then
+        pcall(function()
+            if type(TR.refreshVisual) == "function" then TR.refreshVisual(door) end
+        end)
+    end
+    return ok
 end
 
 local function customLockFlag(door)

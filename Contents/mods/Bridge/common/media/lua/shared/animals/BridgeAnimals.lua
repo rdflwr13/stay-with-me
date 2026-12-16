@@ -3,11 +3,16 @@ BridgeAnimals = BridgeAnimals or {}
 
 local function modActive(id)
     local on = false
-    pcall(function() on = getActivatedMods():contains(id) == true end)
+    pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return end
+        on = mods:contains(id) == true or mods:contains("\\" .. id) == true
+    end)
     return on
 end
 
 BridgeAnimals.wanted = modActive("VRaptor") or modActive("WolfPredator")
+    or modActive("BlindDog") or modActive("HuntingSkill")
 
 local function addAnimals(out, seen, list)
     if list == nil then return end
@@ -103,12 +108,35 @@ local function isWolf(a)
     return wolf
 end
 
+local BLIND_DOG_TYPES = { blinddogmale = true, blinddogfemale = true, blinddogpup = true }
+
+local function isBlindDog(a)
+    local typ = nil
+    pcall(function() typ = a:getAnimalType() end)
+    return typ ~= nil and BLIND_DOG_TYPES[typ] == true
+end
+
+local function isHuntingPredator(a)
+    if type(HuntingAnimals) ~= "table" or type(HuntingAnimals.speciesOfType) ~= "function" then return false end
+    if type(Hunting) ~= "table" or type(Hunting.species) ~= "function" then return false end
+    local typ = nil
+    pcall(function() typ = a:getAnimalType() end)
+    if typ == nil then return false end
+    local id, sp = nil, nil
+    pcall(function() id = HuntingAnimals.speciesOfType(typ) end)
+    if id == nil then return false end
+    pcall(function() sp = Hunting.species(id) end)
+    return sp ~= nil and sp.kind == "predator"
+end
+
 function BridgeAnimals.hostile(a)
     if a == nil then return false end
     if isDead(a) then return false end
     if companionAnimal(a) or leashed(a) then return false end
     if isPredatorDino(a) then return true end
     if isWolf(a) then return true end
+    if isBlindDog(a) then return true end
+    if isHuntingPredator(a) then return true end
     return false
 end
 

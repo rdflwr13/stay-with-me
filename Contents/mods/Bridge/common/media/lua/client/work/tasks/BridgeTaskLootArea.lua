@@ -137,6 +137,11 @@ end
 
 function BridgeTask.lootFilter(item, kind)
     if item == nil or BridgeData == nil then return false end
+    local thData = nil
+    pcall(function() thData = item:getModData() end)
+    if type(thData) == "table" and thData.TH_PhantomItem == true then
+        return true
+    end
     local isMap = false
     pcall(function() isMap = item:IsMap() == true end)
     if isMap then
@@ -421,7 +426,7 @@ function BridgeTask.lootSay(item, kind)
     end
     if pool == "ReceiveGun" or pool == "ReceiveAmmo" or pool == "ReceiveAmmoParts" then
         if BridgeGunTalk ~= nil and BridgeGunTalk.loot ~= nil then
-            pcall(function() BridgeGunTalk.loot(pool) end)
+            pcall(function() BridgeGunTalk.loot(pool, item, kind) end)
         end
         return
     end
@@ -484,7 +489,6 @@ function BridgeTask.kinds.lootArea.update(body)
     if BridgeTask.LOOTING_ENABLED ~= 1 then return BridgeTask.finish() end
     if BridgeMove ~= nil then
         BridgeMove.forcedWalk = "Walk"
-        BridgeMove.holdDoors = true
     end
     pcall(function()
         if BridgeMove ~= nil and BridgeMove.doorAct == nil and BridgeMove.window == nil and BridgeMove.cross == nil
@@ -594,6 +598,7 @@ function BridgeTask.kinds.lootArea.update(body)
                 BridgeTask.lootAct = nil
                 BridgeTask.lootSrc = nil
                 BridgeTask.lootTook = (BridgeTask.lootTook or 0) + 1
+                if Bridge ~= nil and type(Bridge.lootAdd) == "function" then Bridge.lootAdd("area", pend) end
                 if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() end
                 if not BridgeTask.lootSaid then
                     BridgeTask.lootSaid = true
@@ -676,7 +681,6 @@ function BridgeTask.kinds.lootArea.leave(body)
     BridgeTask.clearChop(body)
     if BridgeMove ~= nil and BridgeMove.releaseBump ~= nil then pcall(BridgeMove.releaseBump, body) end
     pcall(BridgeTask.lootAbortAct)
-    if BridgeMove ~= nil then BridgeMove.holdDoors = false end
     restoreForcedWalk()
     BridgeTask.lootList = nil
     BridgeTask.lootIdx = nil

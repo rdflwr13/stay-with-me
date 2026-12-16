@@ -723,7 +723,12 @@ function BridgeCallout.kill(z)
     if BridgeCallout.ENABLED == 0 then return false end
     if carQuiet() then dropCarLines() return false end
     if z == nil then return false end
-    if deadZ(z) then return say("EvKill") end
+    if deadZ(z) then
+        if BridgeCallout.recordOn then
+            BridgeCallout.fightKills = (BridgeCallout.fightKills or 0) + 1
+        end
+        return say("EvKill")
+    end
     BridgeCallout.pendingKill = z
     return false
 end
@@ -744,6 +749,19 @@ function BridgeCallout.forceMilestone(n)
             BridgeCallout.milestoneDue = { n = n, at = Bridge.time + math.max(1, math.ceil((tonumber(left) or 0) * 60)) }
             BridgeCallout.info = "milestone held"
             return false
+        end
+    end
+    Bridge.noteEvent("kills", tostring(n))
+    if n == 1 and Bridge.store ~= nil then
+        local firsts = BridgeData.firstsOf(Bridge.store)
+        if firsts.kill ~= true then
+            firsts.kill = true
+            Bridge.noteEvent("first_kill", "first kill")
+            if Bridge.mp then
+                pcall(function()
+                    sendClientCommand(BridgeData.owner(), "Bridge", "state", { firsts = BridgeData.cleanFirsts(Bridge.store.firsts) })
+                end)
+            end
         end
     end
     if Bridge.quiet() then
@@ -859,12 +877,23 @@ function BridgeCallout.climbTick(body, red)
     local cross = BridgeMove ~= nil and BridgeMove.cross or nil
     local tallGrab = cross ~= nil and cross.kind == "tall" and cross.phase == "grab"
     if tallGrab and not (BridgeCallout.tallGrabPrev == true) then
+        local cz = nil
+        if cross ~= nil then
+            pcall(function() cz = cross.z end)
+            if cz == nil and cross.to ~= nil and type(cross.to.getZ) == "function" then pcall(function() cz = cross.to:getZ() end) end
+        end
+        if cz ~= nil then
+            Bridge.noteEvent("climb_tall_start", "tall z" .. tostring(math.floor(cz)))
+        else
+            Bridge.noteEvent("climb_tall_start", "tall")
+        end
         BridgeCallout.climbTallStart()
     end
     BridgeCallout.tallGrabPrev = tallGrab
 
     if BridgeCallout.tallCrossPrev == true and cross == nil
         and BridgeMove ~= nil and BridgeMove.crossInfo == "done" then
+        Bridge.noteEvent("climb_tall_done", "tall")
         BridgeCallout.climbTallDone()
     end
     BridgeCallout.tallCrossPrev = (cross ~= nil and cross.kind == "tall")
@@ -903,7 +932,11 @@ function BridgeCallout.noShot()
     return say("EvNoShot")
 end
 
-function BridgeCallout.gunMultiKill()
+function BridgeCallout.gunMultiKill(n)
+    local count = tonumber(n) or 1
+    if BridgeCallout.recordOn then
+        BridgeCallout.fightKills = (BridgeCallout.fightKills or 0) + count
+    end
     return say("EvGunMultiKill")
 end
 
@@ -985,6 +1018,9 @@ end
 
 function BridgeCallout.gunKill(z)
     if z == nil or not deadZ(z) then return false end
+    if BridgeCallout.recordOn then
+        BridgeCallout.fightKills = (BridgeCallout.fightKills or 0) + 1
+    end
     if not gunThreat() then return false end
     return say("EvGunKill")
 end
@@ -1223,6 +1259,25 @@ function BridgeCallout.saveVisited()
 end
 
 
+local function placeTag(poi)
+    if poi == nil then return "" end
+    if poi.special == true then return " (building)" end
+    return " (area)"
+end
+
+
+local function placeAgain(poi)
+    local now = Bridge.time or 0
+    local changed = BridgeCallout.placeEventKey ~= poi.key
+    local gap = BridgeCallout.placeEventAt == nil or (now - BridgeCallout.placeEventAt) > 3600
+    if changed or gap then
+        BridgeCallout.placeEventKey = poi.key
+        BridgeCallout.placeEventAt = now
+        Bridge.noteEvent("place_again", tostring(poi.name) .. placeTag(poi))
+    end
+end
+
+
 local function placeFire(poi)
     local st = Bridge.store
     if st == nil then return end
@@ -1233,6 +1288,7 @@ local function placeFire(poi)
         v[poi.key] = { s = Bridge.time, n = poi.name }
         evictOldest(v)
         vlog(string.format("place %s %s seen (pool %s)", poi.key, poi.name, poi.pool))
+        Bridge.noteEvent("place", "first " .. tostring(poi.name) .. placeTag(poi))
         if v[poi.key] ~= nil and placeCanSpeak()
             and BridgeMoments.say(poi.pool, BridgeCallout.PLACE_GAP, true, "Place") then
             v[poi.key].t = true
@@ -1240,12 +1296,14 @@ local function placeFire(poi)
             vlog("place " .. poi.key .. " told")
         end
     elseif not e.t then
+        placeAgain(poi)
         if placeCanSpeak() and BridgeMoments.say(poi.pool, BridgeCallout.PLACE_GAP, true, "Place") then
             e.t = true
             BridgeCallout.placeLastAt = Bridge.time
             vlog("place " .. poi.key .. " told")
         end
     else
+        placeAgain(poi)
         if placeCanSpeak() and BridgeMoments.say(poi.pool .. "Again", BridgeCallout.PLACE_GAP, true, "Place") then
             BridgeCallout.placeLastAt = Bridge.time
             vlog("place " .. poi.key .. " again")
@@ -1334,6 +1392,16 @@ function BridgeCallout.markSay(marked)
     if red == nil or not homeCanSpeak(red) then return false end
     local event = marked and BridgeCallout.MARK_EVENT or BridgeCallout.UNMARK_EVENT
     local slot = marked and "StorageMark" or "StorageUnmark"
+    local verb = marked and "mark" or "unmark"
+    local wx, wy = nil, nil
+    if BridgeMap ~= nil and type(BridgeMap.where) == "function" then
+        pcall(function() wx, wy = BridgeMap.where() end)
+    end
+    if wx ~= nil and wy ~= nil then
+        Bridge.noteEvent("storage", string.format("%s at %d,%d", verb, math.floor(wx), math.floor(wy)))
+    else
+        Bridge.noteEvent("storage", verb)
+    end
     local said = false
     pcall(function()
         said = BridgeMoments.say(event, BridgeCallout.MARK_GAP, true, slot) == true
@@ -1371,6 +1439,7 @@ function BridgeCallout.homeReturnOnExit()
     local body = Bridge.body
     if not BridgeCallout.homeCanReturn(red, body) then return false end
     if not homeFire() then return false end
+    Bridge.noteEvent("home", "returned after " .. string.format("%.1fh", BridgeCallout.homeHours))
     BridgeCallout.homeFired = true
     BridgeCallout.homeHours = 0
     vlog("home return spoken on exit")
@@ -1423,6 +1492,7 @@ function BridgeCallout.homeTrack(body, red)
         end
         if not BridgeCallout.homeFired and homeWithPlayer(red, bx, by) and not carQuiet() then
             if homeCanSpeak(red) and homeFire() then
+                Bridge.noteEvent("home", "at home " .. string.format("%.1fh", BridgeCallout.homeHours))
                 BridgeCallout.homeFired = true
                 BridgeCallout.homeHours = 0
                 BridgeCallout.homeInfo = "returned"
@@ -1706,6 +1776,23 @@ local function cityAt(x, y)
     return best
 end
 
+function BridgeCallout.nearestCity(x, y)
+    x, y = tonumber(x), tonumber(y)
+    if x == nil or y == nil then return nil, nil end
+    local best, bestD2 = nil, nil
+    for i = 1, #BridgeCallout.CITY_BOXES do
+        local b = BridgeCallout.CITY_BOXES[i]
+        local dx = x - (b.minX + b.maxX) / 2
+        local dy = y - (b.minY + b.maxY) / 2
+        local d2 = dx * dx + dy * dy
+        if bestD2 == nil or d2 < bestD2 then best, bestD2 = b, d2 end
+    end
+    if best == nil then return nil, nil end
+    return best, math.sqrt(bestD2)
+end
+
+BridgeCallout.cityAt = cityAt
+
 
 local function citiesSignOf(v)
     local keys = {}
@@ -1819,6 +1906,9 @@ function BridgeCallout.cityTick(body)
         pool = "City_" .. box.id
     elseif BridgeCallout.cityAway ~= nil and BridgeCallout.cityAway >= BridgeCallout.CITY_MIN_AWAY then
         pool = "City_" .. box.id .. "Again"
+    end
+    if pool ~= nil then
+        Bridge.noteEvent(pool == "City_" .. box.id and "city" or "city_again", tostring(box.label))
     end
     e.seen = true
     e.lastAge = age
@@ -1958,6 +2048,10 @@ local function startFightRecord()
     BridgeCallout.fightGun = false
     BridgeCallout.fightHit = false
     BridgeCallout.fightWritten = false
+    BridgeCallout.fightKills = 0
+    BridgeCallout.fightTargetDist = nil
+    BridgeCallout.fightShots0 = BridgeGunfight ~= nil and BridgeGunfight.shots or 0
+    BridgeCallout.fightHits0 = BridgeGunfight ~= nil and BridgeGunfight.hits or 0
     BridgeCallout.redWindedSaid = false
     clearOneShots()
 end
@@ -1973,8 +2067,53 @@ local function writeLastFight()
         p = BridgeCallout.fightPeak,
         m = BridgeCallout.fightGun and "gun" or "melee",
         h = BridgeCallout.fightHit and 1 or 0,
+        k = BridgeCallout.fightKills or 0,
         a = tonumber(age) or 0,
     }
+    local line = rec.m .. " " .. math.floor(rec.d) .. "s"
+    local aimOnly = false
+    if rec.m == "gun" then
+        local shots = 0
+        local hits = 0
+        if BridgeGunfight ~= nil then
+            shots = math.max(0, (BridgeGunfight.shots or 0) - (BridgeCallout.fightShots0 or 0))
+            hits = math.max(0, (BridgeGunfight.hits or 0) - (BridgeCallout.fightHits0 or 0))
+        end
+        if BridgeCallout.fightTargetDist ~= nil then
+            line = line .. " targetDist " .. string.format("%.0f", BridgeCallout.fightTargetDist)
+        end
+        if (shots or 0) == 0 then
+            aimOnly = true
+            line = line .. " aimOnly"
+        else
+            line = line .. " shots " .. tostring(shots) .. " hitEvents " .. tostring(hits)
+        end
+    else
+        line = line .. " nearbyThreats " .. tostring(rec.p)
+    end
+    if not aimOnly then line = line .. " kills " .. tostring(rec.k) end
+    if rec.h == 1 then line = line .. " playerHit" end
+    local red = BridgeData.owner()
+    local sq = nil
+    if red ~= nil then pcall(function() sq = red:getCurrentSquare() end) end
+    local poi = nil
+    if sq ~= nil then pcall(function() poi = BridgeCallout.resolvePlace(sq) end) end
+    if poi ~= nil and poi.name ~= nil then
+        line = line .. " at " .. tostring(poi.name) .. placeTag(poi)
+    end
+    Bridge.noteEvent("fight_end", line)
+    if Bridge.store ~= nil then
+        local firsts = BridgeData.firstsOf(Bridge.store)
+        if firsts.fight ~= true then
+            firsts.fight = true
+            Bridge.noteEvent("first_fight", line)
+            if Bridge.mp then
+                pcall(function()
+                    sendClientCommand(BridgeData.owner(), "Bridge", "state", { firsts = BridgeData.cleanFirsts(Bridge.store.firsts) })
+                end)
+            end
+        end
+    end
     if Bridge.store ~= nil then Bridge.store.lastFight = rec end
     if Bridge.mp then
         pcall(function()
@@ -1998,7 +2137,7 @@ local function endFightLine(facts)
         end)
         if tired >= (tonumber(threshold) or 0.5) then return "EvAfterFightTired" end
     end
-    if BridgeCallout.fightGun and (heavy or long) then return "EvAfterFightGun" end
+    if BridgeCallout.fightGun then return "EvAfterFightGun" end
     if heavy then return "EvAfterFightHard" end
     if long then return "EvAfterFightLong" end
     return nil
@@ -2208,6 +2347,15 @@ function BridgeCallout.update(body)
         local gunNow = false
         pcall(function() gunNow = BridgeFight ~= nil and BridgeFight.state == "gun" end)
         if gunNow then BridgeCallout.fightGun = true end
+        if BridgeGunfight ~= nil and BridgeGunfight.target ~= nil then
+            local d = nil
+            pcall(function()
+                local dx = BridgeGunfight.target:getX() - body:getX()
+                local dy = BridgeGunfight.target:getY() - body:getY()
+                d = math.sqrt(dx * dx + dy * dy)
+            end)
+            if d ~= nil then BridgeCallout.fightTargetDist = d end
+        end
     end
     if not fighting then BridgeCallout.finisherTarget = nil end
     local engaged = fighting or (Bridge.time - BridgeCallout.fightingAt < BridgeCallout.COMBAT_GRACE * BridgeCallout.SEC)
@@ -2229,7 +2377,12 @@ function BridgeCallout.update(body)
     local pk = BridgeCallout.pendingKill
     if pk ~= nil then
         BridgeCallout.pendingKill = nil
-        if deadZ(pk) then say("EvKill") end
+        if deadZ(pk) then
+            if BridgeCallout.recordOn then
+                BridgeCallout.fightKills = (BridgeCallout.fightKills or 0) + 1
+            end
+            say("EvKill")
+        end
     end
 
     local health = nil
@@ -2265,6 +2418,15 @@ function BridgeCallout.update(body)
                     end
                     BridgeCallout.hordeAt = Bridge.time
                     BridgeCallout.hordeRaw, BridgeCallout.hordeSeen = raw, n
+                    if n >= BridgeHorde.TIERS[1] then
+                        local tier = BridgeHorde.tier(n)
+                        if tier ~= BridgeCallout.hordeTierPrev then
+                            BridgeCallout.hordeTierPrev = tier
+                            Bridge.noteEvent("horde", tostring(n))
+                        end
+                    else
+                        BridgeCallout.hordeTierPrev = nil
+                    end
                 end
             end
             local tiers = BridgeHorde.TIERS

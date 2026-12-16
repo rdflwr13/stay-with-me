@@ -13,6 +13,10 @@ public class IsoGameCharacter extends IsoMovingObject {
         return false;
     }
 
+    public Stats getStats() {
+        return null;
+    }
+
     public Vector2 getLookVector(Vector2 v) {
         return v;
     }

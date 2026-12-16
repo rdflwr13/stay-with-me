@@ -5,7 +5,7 @@ local applyEat = T.applyEat
 function BridgeTask.eatPick(body)
     if body == nil then return nil end
     local items = nil
-    pcall(function() items = BridgeGunRules.itemsOf(body) end)
+    pcall(function() items = BridgeInventoryScan.items(body) end)
     if type(items) ~= "table" then return nil end
     for i = 1, #items do
         local it = items[i]

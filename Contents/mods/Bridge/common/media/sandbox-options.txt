@@ -14,6 +14,13 @@ option StayWithMe.DailyFriendCap
     translation = StayWithMe_DailyFriendCap,
 }
 
+option StayWithMe.DailyFriendLossCap
+{
+    type = integer, min = 0, max = 50, default = 5,
+    page = StayWithMe,
+    translation = StayWithMe_DailyFriendLossCap,
+}
+
 option StayWithMe.DailyRomanceCap
 {
     type = integer, min = 0, max = 50, default = 6,

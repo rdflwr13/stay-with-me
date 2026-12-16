@@ -156,7 +156,7 @@ function BridgeLog.dump()
     local ring = BridgeLog.ring
     if #ring == 0 then return "logdump: empty" end
     local ok = pcall(function()
-        local w = getFileWriter("bridge/movement-trace.txt", true, true)
+        local w = getModStorage():appender("bridge/movement-trace.txt")
         for i = 1, #ring do w:write(ring[i] .. "\r\n") end
         w:close()
     end)

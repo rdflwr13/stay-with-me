@@ -118,7 +118,13 @@ local function hasRealZombieNear(x, y, z, range)
                 for i = 0, objs:size() - 1 do
                     local obj = objs:get(i)
                     if instanceof(obj, "IsoZombie") and not obj:isDead() and not BridgeCompatKnox.isOurBody(obj) then
-                        return true
+                        local phantom = false
+                        if BridgeZScan ~= nil and type(BridgeZScan.isTHPhantom) == "function" then
+                            pcall(function() phantom = BridgeZScan.isTHPhantom(obj) == true end)
+                        end
+                        if not phantom then
+                            return true
+                        end
                     end
                 end
             end

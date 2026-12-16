@@ -527,6 +527,19 @@ function BridgeSleep.flushQueue()
                     BridgeSleep.letting = false
                     if not ok then warn("queued sleep call failed: " .. tostring(err)) end
                     log("sleep let through")
+                    local bed = entry.args ~= nil and entry.args[2] or nil
+                    local label = nil
+                    if bed ~= nil then
+                        if type(bed.getName) == "function" then pcall(function() label = bed:getName() end) end
+                        if type(label) ~= "string" or label == "" then
+                            if type(bed.getObjectName) == "function" then pcall(function() label = bed:getObjectName() end) end
+                        end
+                    end
+                    if type(label) == "string" and label ~= "" then
+                        Bridge.noteEvent("sleep", "sleep " .. label)
+                    else
+                        Bridge.noteEvent("sleep", "sleep")
+                    end
                 end
             end
         end
@@ -1418,7 +1431,7 @@ local function talkSpeak(text, allowHidden)
     if not allowHidden then
         if Bridge.alive() ~= true or Bridge.hiddenSince ~= nil then return false end
     end
-    local ok = pcall(function() Bridge.say(text) end)
+        local ok = pcall(function() Bridge.speakText(text) end)
     if ok then Bridge.lastSpokeAt = Bridge.time end
     return ok
 end

@@ -82,6 +82,49 @@ function BridgeData.horseRidingEnabled()
 end
 
 
+BridgeData.KTO_ACTIVE = nil
+
+function BridgeData.ktoActive()
+    local cached = BridgeData.KTO_ACTIVE
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("KeepThemOut") or mods:contains("\\KeepThemOut")
+    end)
+    if not ok or active == nil then return false end
+    BridgeData.KTO_ACTIVE = active == true
+    return BridgeData.KTO_ACTIVE
+end
+
+
+BridgeData.DWVF_ACTIVE = nil
+
+function BridgeData.dwvfActive()
+    local cached = BridgeData.DWVF_ACTIVE
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("DeadWorksVehicleFramework") or mods:contains("\\DeadWorksVehicleFramework")
+    end)
+    if not ok or active == nil then return false end
+    if not active then
+        BridgeData.DWVF_ACTIVE = false
+        return false
+    end
+    local ready = false
+    pcall(function()
+        ready = DWVF ~= nil and type(DWVF.ready) == "function" and DWVF.ready() == true
+            and DWVCabin ~= nil
+    end)
+    if ready then BridgeData.DWVF_ACTIVE = true end
+    return ready
+end
+
+
 
 
 
@@ -466,6 +509,36 @@ BridgeData.KEEP_SIDES_ON = false
 
 
 BridgeData.KEEP_ON = true
+BridgeData.FOLLOW_CLOSE_MIN = 1.3
+BridgeData.FOLLOW_CLOSE_MAX = 2.3
+BridgeData.FOLLOW_FAR_MIN = 2.3
+BridgeData.FOLLOW_FAR_MAX = 5.0
+BridgeData.FOLLOW_DIST_STEP = 0.1
+BridgeData.DEFAULT_FOLLOW_CLOSE_DIST = 1.3
+BridgeData.DEFAULT_FOLLOW_FAR_DIST = 2.3
+
+function BridgeData.cleanFollowDist(value, min, max, fallback)
+    local n = tonumber(value)
+    if n == nil then return fallback end
+    if n < min then n = min end
+    if n > max then n = max end
+    local step = BridgeData.FOLLOW_DIST_STEP
+    local factor = math.floor(1 / step + 0.5)
+    n = math.floor(n * factor + 0.5) / factor
+    if n < min then n = min end
+    if n > max then n = max end
+    return n
+end
+
+function BridgeData.followCloseDistOf(rec)
+    return BridgeData.cleanFollowDist(rec ~= nil and rec.followCloseDist or nil,
+        BridgeData.FOLLOW_CLOSE_MIN, BridgeData.FOLLOW_CLOSE_MAX, BridgeData.DEFAULT_FOLLOW_CLOSE_DIST)
+end
+
+function BridgeData.followFarDistOf(rec)
+    return BridgeData.cleanFollowDist(rec ~= nil and rec.followFarDist or nil,
+        BridgeData.FOLLOW_FAR_MIN, BridgeData.FOLLOW_FAR_MAX, BridgeData.DEFAULT_FOLLOW_FAR_DIST)
+end
 
 function BridgeData.keepAllowed(side)
     if side == "behind" then return true end
@@ -526,7 +599,7 @@ BridgeData.DEFAULT_AMMO_RESERVE = "free"
 
 BridgeData.OPTIONS = { autoHeal = true, gifts = true, redKit = true, mood = true, sitWithRed = true, xpPopups = false,
     relPopups = false, romance = true, fatigueBar = false, torch = "auto", equipScale = 1, exerciseWithMe = false, homeResources = true,
-    homeAmmo = false, homeAllFloors = false, startUnarmed = false, followCloseDoors = false,
+    homeAmmo = false, homeAllFloors = false, startUnarmed = false,
     gunMelee = true, gunReloadIdle = true, gunMagCare = false, gunUse = "always",
     ammoReserve = "free", lootMenu = true,
     storeMatch = true, storeKeepTools = true, storeKeepMeds = true, storeKeepLight = true,
@@ -540,6 +613,35 @@ function BridgeData.optionOf(rec, key)
     if rec ~= nil and rec[key] ~= nil then return rec[key] == true end
     if key == "romance" then return not BridgeData.sameSex(rec) end
     return BridgeData.OPTIONS[key] == true
+end
+
+
+BridgeData.DOOR_MODES = { off = true, opened = true, all = true }
+BridgeData.DEFAULT_FOLLOW_DOOR_MODE = "opened"
+BridgeData.DEFAULT_WORK_DOOR_MODE = "all"
+
+function BridgeData.cleanDoorMode(value)
+    if type(value) == "string" then value = string.lower(value) end
+    if BridgeData.DOOR_MODES[value] then return value end
+    return nil
+end
+
+function BridgeData.followDoorModeOf(rec)
+    if rec ~= nil then
+        local mode = BridgeData.cleanDoorMode(rec.followDoorMode)
+        if mode ~= nil then return mode end
+        if rec.followCloseDoors == true then return "opened" end
+        if rec.followCloseDoors == false then return "off" end
+    end
+    return BridgeData.DEFAULT_FOLLOW_DOOR_MODE
+end
+
+function BridgeData.workDoorModeOf(rec)
+    if rec ~= nil then
+        local mode = BridgeData.cleanDoorMode(rec.workDoorMode)
+        if mode ~= nil then return mode end
+    end
+    return BridgeData.DEFAULT_WORK_DOOR_MODE
 end
 
 
@@ -2198,7 +2300,8 @@ BridgeData.REL_KEYS = { f = { -100, 100 }, r = { 0, 100 }, days = { 0, 100000 },
     seen = { 0, 100000000 }, askAt = { 0, 100000000 }, healAt = { 0, 100000000 },
     valuedAt = { 0, 100000000 },
     dressF = { 0, 100 }, dressR = { 0, 100 },
-    giftF = { 0, 100 }, giftR = { 0, 100 } }
+    giftF = { 0, 100 }, giftR = { 0, 100 },
+    llmNegF = { 0, 50 } }
 
 
 function BridgeData.relOf(rec)
@@ -2350,6 +2453,95 @@ function BridgeData.cleanLastFight(t)
     return out
 end
 
+
+BridgeData.DAY_MAX = 60
+BridgeData.DAY_JOB_MAX = 24
+BridgeData.DAY_COUNT_MAX = 1000000
+BridgeData.JOBS_MAX = 64
+
+function BridgeData.cleanDays(t)
+    if type(t) ~= "table" then return nil end
+    local out, n = {}, 0
+    for k, e in pairs(t) do
+        local day = tonumber(k)
+        if day ~= nil and day == day and day >= 0 and type(e) == "table" then
+            local rec = {}
+            for _, f in ipairs({ "kills", "loot", "deposit", "places", "home", "sleep", "care", "gifts" }) do
+                local v = tonumber(e[f])
+                if v == nil or v ~= v or v < 0 then v = 0 end
+                if v > BridgeData.DAY_COUNT_MAX then v = BridgeData.DAY_COUNT_MAX end
+                rec[f] = math.floor(v)
+            end
+            local jobs = {}
+            if type(e.jobs) == "table" then
+                local jn = 0
+                for kind, c in pairs(e.jobs) do
+                    if type(kind) == "string" and #kind > 0 and #kind <= 32 then
+                        local v = tonumber(c)
+                        if v ~= nil and v == v and v > 0 then
+                            jobs[kind] = math.min(BridgeData.DAY_COUNT_MAX, math.floor(v))
+                            jn = jn + 1
+                            if jn >= BridgeData.DAY_JOB_MAX then break end
+                        end
+                    end
+                end
+            end
+            rec.jobs = jobs
+            out[tostring(math.floor(day))] = rec
+            n = n + 1
+        end
+    end
+    while n > BridgeData.DAY_MAX do
+        local oldestKey, oldestDay = nil, nil
+        for k in pairs(out) do
+            local d = tonumber(k) or 0
+            if oldestDay == nil or d < oldestDay then oldestKey, oldestDay = k, d end
+        end
+        if oldestKey == nil then break end
+        out[oldestKey] = nil
+        n = n - 1
+    end
+    return out
+end
+
+function BridgeData.cleanJobs(t)
+    if type(t) ~= "table" then return nil end
+    local out, n = {}, 0
+    for k, v in pairs(t) do
+        if type(k) == "string" and #k > 0 and #k <= 32 and v == true then
+            out[k] = true
+            n = n + 1
+            if n >= BridgeData.JOBS_MAX then break end
+        end
+    end
+    return out
+end
+
+function BridgeData.cleanFirsts(t)
+    if type(t) ~= "table" then return nil end
+    local out = {}
+    if t.fight == true then out.fight = true end
+    if t.kill == true then out.kill = true end
+    return out
+end
+
+function BridgeData.daysOf(rec)
+    if type(rec) ~= "table" then return {} end
+    if type(rec.days) ~= "table" then rec.days = {} end
+    return rec.days
+end
+
+function BridgeData.jobsOf(rec)
+    if type(rec) ~= "table" then return {} end
+    if type(rec.jobs) ~= "table" then rec.jobs = {} end
+    return rec.jobs
+end
+
+function BridgeData.firstsOf(rec)
+    if type(rec) ~= "table" then return {} end
+    if type(rec.firsts) ~= "table" then rec.firsts = {} end
+    return rec.firsts
+end
 
 function BridgeData.relTier(rel)
     local f = rel and rel.f or 0

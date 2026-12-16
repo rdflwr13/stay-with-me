@@ -1,3 +1,11 @@
+if Events ~= nil and Events.OnDoTileBuilding2 == nil then
+    Events.OnDoTileBuilding2 = {
+        Add = function() end,
+        Remove = function() end,
+        RemoveAll = function() end,
+    }
+end
+
 local TAG = "[SWMViewpoint] "
 
 local function projection()

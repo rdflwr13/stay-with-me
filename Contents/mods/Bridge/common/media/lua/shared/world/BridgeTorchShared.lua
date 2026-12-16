@@ -326,48 +326,18 @@ end
 
 
 
-local function eachItem(body, fn)
-    if body == nil then return false end
-    local function walk(inv, depth)
-        if inv == nil or depth > 3 then return false end
-        local items = nil
-        pcall(function() items = inv:getItems() end)
-        if items == nil then return false end
-        for i = 0, items:size() - 1 do
-            local it = items:get(i)
-            if it ~= nil then
-                if fn(it) == true then return true end
-                local isBag = false
-                pcall(function() isBag = it:IsInventoryContainer() == true end)
-                if isBag then
-                    local sub = nil
-                    pcall(function() sub = it:getInventory() end)
-                    if walk(sub, depth + 1) then return true end
-                end
-            end
-        end
-        return false
-    end
-    local inv = nil
-    pcall(function() inv = body:getInventory() end)
-    return walk(inv, 0)
-end
-BridgeTorchShared.eachItem = eachItem
-
-
 function BridgeTorchShared.findBattery(body)
     if body == nil then return nil end
     local now = memoClock()
     local memo = now ~= nil and batteryMemo[body] or nil
     if memo ~= nil and now - memo.at < memoTtl() then return memo.item end
     local found = nil
-    eachItem(body, function(it)
+    for _, it in ipairs(BridgeInventoryScan.items(body)) do
         local t = nil
         local okType, typ = pcall(it.getType, it)
         if okType then t = typ end
-        if t == "Battery" then found = it return true end
-        return false
-    end)
+        if t == "Battery" then found = it break end
+    end
     if now ~= nil then batteryMemo[body] = { at = now, item = found } end
     return found
 end
@@ -433,7 +403,7 @@ function BridgeTorchShared.findTorch(body)
 
     local function bestOf(predicate, allowEmpty)
         local best, bestScore = nil, -1
-        eachItem(body, function(it)
+        for _, it in ipairs(BridgeInventoryScan.items(body)) do
             local ok, yes = pcall(predicate, it)
             if ok and yes then
                 local c = BridgeTorchShared.charge(it)
@@ -445,8 +415,7 @@ function BridgeTorchShared.findTorch(body)
                     if score > bestScore then best, bestScore = it, score end
                 end
             end
-            return false
-        end)
+        end
         return best
     end
 

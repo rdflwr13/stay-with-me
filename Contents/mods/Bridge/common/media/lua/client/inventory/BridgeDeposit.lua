@@ -1288,7 +1288,10 @@ function BridgeDeposit.start(destTargets, opts)
             if #why > 12 then shown[#shown + 1] = string.format("+%d more", #why - 12) end
             log("unavailable: nothing storable; " .. table.concat(shown, ", "))
         end
-        if Bridge ~= nil and not quiet then Bridge.speak("JobNoStore") end
+        if Bridge ~= nil and not quiet then
+            Bridge.speak("JobNoStore")
+            Bridge.noteEvent("deposit_fail", "no_store")
+        end
         return "unavailable"
     end
     local dests = nil
@@ -1304,7 +1307,13 @@ function BridgeDeposit.start(destTargets, opts)
     if waiting and #dests == 0 then
         log("unavailable: no destination (waiting)")
         if Bridge ~= nil and not quiet then
-            if cfg.home == true then Bridge.speak("JobNoMarked") else Bridge.speak("JobNoStorage") end
+            if cfg.home == true then
+                Bridge.speak("JobNoMarked")
+                Bridge.noteEvent("deposit_fail", "no_marked")
+            else
+                Bridge.speak("JobNoStorage")
+                Bridge.noteEvent("deposit_fail", "no_storage")
+            end
         end
         return "unavailable"
     end
@@ -1323,7 +1332,13 @@ function BridgeDeposit.start(destTargets, opts)
     if not fit then
         log(string.format("unavailable: no destination fits %d item(s) in %d container(s)", #items, #dests))
         if Bridge ~= nil and not quiet then
-            if cfg.home == true and #dests == 0 then Bridge.speak("JobNoMarked") else Bridge.speak("JobNoStorage") end
+            if cfg.home == true and #dests == 0 then
+                Bridge.speak("JobNoMarked")
+                Bridge.noteEvent("deposit_fail", "no_marked")
+            else
+                Bridge.speak("JobNoStorage")
+                Bridge.noteEvent("deposit_fail", "no_storage")
+            end
         end
         return "unavailable"
     end

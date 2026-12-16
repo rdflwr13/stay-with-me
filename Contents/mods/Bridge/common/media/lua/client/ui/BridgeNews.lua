@@ -260,7 +260,7 @@ end
 function BridgeNews.seen()
     local out = nil
     pcall(function()
-        local reader = getFileReader(BridgeNews.SEEN_FILE, false)
+        local reader = getModStorage():reader(BridgeNews.SEEN_FILE)
         if reader == nil then return end
         local line = reader:readLine()
         pcall(function() reader:close() end)
@@ -271,7 +271,7 @@ end
 
 function BridgeNews.writeSeen(marker)
     pcall(function()
-        local writer = getFileWriter(BridgeNews.SEEN_FILE, true, false)
+        local writer = getModStorage():writer(BridgeNews.SEEN_FILE)
         if writer == nil then return end
         writer:write(tostring(marker) .. "\n")
         writer:close()

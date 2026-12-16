@@ -585,6 +585,26 @@ function BridgeCar.doorPoint(car, i)
     return x, y, z
 end
 
+function BridgeCar.cabinDoorPoint(car)
+    local x, y = nil, nil
+    pcall(function()
+        local p = DWVF ~= nil and type(DWVF.profile) == "function" and DWVF.profile(car) or nil
+        local e = p ~= nil and p.entrance or nil
+        if e == nil then return end
+        local mx, mz = 0, 0
+        local model = car:getScript():getModel()
+        if model ~= nil then
+            local mo = model:getOffset()
+            if mo ~= nil then mx, mz = mo:x(), mo:z() end
+        end
+        local lx = (e.x or -1.5) + mx
+        local lz = ((e.z1 or 1) + (e.z2 or 2)) / 2 + mz
+        local w = car:getWorldPos(lx, 0, lz, Vector3f.new())
+        x, y = w:x(), w:y()
+    end)
+    return x, y
+end
+
 
 
 function BridgeCar.walkPoint(car, i)
@@ -836,6 +856,7 @@ function BridgeCar.closeDoor(why)
     BridgeCar.opened, BridgeCar.closeAt = nil, nil
     if o == nil then return end
     if isOpen(o.part) or Bridge.mp then setDoor(o.car, o.part, false) end
+    Bridge.noteEvent("car_door", "closed " .. tostring(why))
     log("door closed: " .. tostring(why))
 end
 
@@ -867,6 +888,17 @@ function BridgeCar.intent(red)
         local his = nil
         pcall(function() his = car:getSeat(red) end)
         return car, switchTo(red, his), true
+    end
+    if BridgeData.dwvfActive() then
+        local cabin = false
+        pcall(function() cabin = DWVCabin.inside(red) == true end)
+        if cabin then
+            local v = nil
+            pcall(function() v = DWVCabin.active(red) end)
+            local sup = false
+            if v ~= nil then pcall(function() sup = DWVCabin.supported(v) == true end) end
+            if sup then return v, 1, true end
+        end
     end
     local found, seat = nil, nil
     pcall(function()
@@ -958,11 +990,22 @@ function BridgeCar.holdsBody()
 end
 
 
+function BridgeCar.cabinInside(red)
+    if red == nil or BridgeCar.car == nil then return false end
+    if not BridgeData.dwvfActive() then return false end
+    local yes = false
+    pcall(function()
+        yes = DWVCabin.inside(red) == true and DWVCabin.active(red) == BridgeCar.car
+    end)
+    return yes
+end
+
 function BridgeCar.withRed(red)
     if (BridgeCar.state ~= "inside" and BridgeCar.state ~= "exiting") or red == nil then return false end
     local v = nil
     pcall(function() v = red:getVehicle() end)
-    return v ~= nil and v == BridgeCar.car
+    if v ~= nil and v == BridgeCar.car then return true end
+    return BridgeCar.cabinInside(red)
 end
 
 function BridgeCar.describe()
@@ -986,6 +1029,7 @@ function BridgeCar.stop(why)
     end
     BridgeCar.closeDoor("stop")
     BridgeCar.release()
+    Bridge.noteEvent("car_stop", tostring(BridgeCar.seat) .. " " .. tostring(why))
     BridgeCar.state, BridgeCar.phase = "idle", nil
     BridgeCar.car, BridgeCar.seat, BridgeCar.lap, BridgeCar.exit = nil, nil, false, nil
     BridgeCar.tried = {}
@@ -1061,6 +1105,7 @@ local function setInside(car, why)
     if BridgeParked ~= nil then pcall(BridgeParked.enter, car, why) end
     BridgeCar.reserve(true)
     BridgeCar.info = "inside: " .. tostring(why)
+    Bridge.noteEvent("car_enter", tostring(BridgeCar.seat) .. " " .. tostring(why))
     log(sformat("inside seat=%s%s: %s", tostring(BridgeCar.seat), BridgeCar.lap and " (lap)" or "", tostring(why)))
     if BridgeSeatPuppet ~= nil and type(BridgeSeatPuppet.show) == "function" then
         pcall(BridgeSeatPuppet.show, car)
@@ -1121,6 +1166,7 @@ local function leave(body, why)
     standUp(body)
     BridgeCar.closeDoor("left behind")
     BridgeCar.release()
+    Bridge.noteEvent("car_exit", tostring(BridgeCar.seat) .. " " .. tostring(why))
     BridgeCar.state, BridgeCar.phase = "idle", nil
     BridgeCar.car, BridgeCar.seat, BridgeCar.lap = nil, nil, false
     BridgeCar.tried = {}
@@ -1332,7 +1378,9 @@ local function goingFrame(body, red, car, inCar)
             end
             local p = doorOf(car, seat)
             if p ~= nil and locked(p) then
+                local wasLocked = BridgeCar.phase == "locked"
                 setPhase("locked")
+                if not wasLocked then Bridge.noteEvent("car_door", "locked seat " .. tostring(seat)) end
 
 
                 if not BridgeCar.lockTold then
@@ -1471,31 +1519,6 @@ local function exitSeat(car, red)
     return his or 0, true, his
 end
 
-local function beginExit(red, car, why)
-    if BridgeSeatPuppet ~= nil and type(BridgeSeatPuppet.hide) == "function" then
-        pcall(BridgeSeatPuppet.hide, "exit")
-    end
-    local seat, lap, his = exitSeat(car, red)
-    local x, y, z = BridgeCar.doorPoint(car, seat)
-    local fx, fy = BridgeCar.forward(car)
-    if x == nil then
-
-        BridgeCar.stop("no door point")
-        Bridge.parked = false
-        if BridgeData.wants(Bridge.store) then pcall(function() Bridge.spawnZombie() end) end
-        return
-    end
-    BridgeCar.state, BridgeCar.phase = "exiting", lap and "lap" or "spawn"
-    BridgeCar.seat, BridgeCar.lap = seat, lap
-    BridgeCar.exit = { car = car, seat = seat, lap = lap, his = his, x = x, y = y, z = z, fx = fx, fy = fy,
-                       since = Bridge.time, gt = BridgeCar.gt or 0, asked = false }
-    BridgeCar.info = "exiting: " .. tostring(why)
-    log(sformat("exit via seat %s%s: %s", tostring(seat), lap and " (lap, after him)" or "", tostring(why)))
-end
-
-
-
-
 local function besideHim(car, red, z)
     local cx, cy, x, y = nil, nil, nil, nil
     pcall(function() cx, cy, x, y = car:getX(), car:getY(), red:getX(), red:getY() end)
@@ -1512,6 +1535,41 @@ local function besideHim(car, red, z)
         if ok then return tx, ty end
     end
     return nil
+end
+
+local function beginExit(red, car, why)
+    if BridgeSeatPuppet ~= nil and type(BridgeSeatPuppet.hide) == "function" then
+        pcall(BridgeSeatPuppet.hide, "exit")
+    end
+    local seat, lap, his = exitSeat(car, red)
+    local x, y, z = BridgeCar.doorPoint(car, seat)
+    local fx, fy = BridgeCar.forward(car)
+    if x == nil then
+
+        BridgeCar.stop("no door point")
+        Bridge.parked = false
+        if BridgeData.wants(Bridge.store) then pcall(function() Bridge.spawnZombie() end) end
+        return
+    end
+    if BridgeData.dwvfActive() then
+        local cabin = false
+        pcall(function() cabin = DWVCabin.supported(car) == true end)
+        if cabin then
+            local bx, by = besideHim(car, red, z)
+            if bx ~= nil then
+                x, y = bx, by
+            else
+                local ex, ey = BridgeCar.cabinDoorPoint(car)
+                if ex ~= nil then x, y = ex, ey end
+            end
+        end
+    end
+    BridgeCar.state, BridgeCar.phase = "exiting", lap and "lap" or "spawn"
+    BridgeCar.seat, BridgeCar.lap = seat, lap
+    BridgeCar.exit = { car = car, seat = seat, lap = lap, his = his, x = x, y = y, z = z, fx = fx, fy = fy,
+                       since = Bridge.time, gt = BridgeCar.gt or 0, asked = false }
+    BridgeCar.info = "exiting: " .. tostring(why)
+    log(sformat("exit via seat %s%s: %s", tostring(seat), lap and " (lap, after him)" or "", tostring(why)))
 end
 
 
@@ -1622,7 +1680,11 @@ local function exitFrame(body, red)
                 end
             end
             if not ready then return true end
-            openDoor(e.car, e.seat)
+            local cabin = false
+            if BridgeData.dwvfActive() then
+                pcall(function() cabin = DWVCabin.supported(e.car) == true end)
+            end
+            if not cabin then openDoor(e.car, e.seat) end
             Bridge.hideBody(body, false)
             Bridge.hiddenSince = nil
             Bridge.greetOnReveal = nil
@@ -1668,7 +1730,7 @@ function BridgeCar.update(body)
     if BridgeCar.state == "inside" then
         local v = nil
         pcall(function() v = red:getVehicle() end)
-        if v ~= nil and v == BridgeCar.car then
+        if (v ~= nil and v == BridgeCar.car) or BridgeCar.cabinInside(red) then
 
 
             Bridge.hideBody(body, true)
@@ -1698,6 +1760,17 @@ function BridgeCar.update(body)
     if Bridge.leaveAt ~= nil or not BridgeData.wants(Bridge.store) then
         if BridgeCar.state ~= "idle" then BridgeCar.stop("she is leaving") end
         return false
+    end
+    if inCar and BridgeData.dwvfActive() then
+        local cabin = false
+        pcall(function() cabin = DWVCabin.inside(red) == true and DWVCabin.active(red) == car end)
+        if cabin then
+            BridgeCar.car, BridgeCar.his = car, his
+            BridgeCar.seat, BridgeCar.lap = 1, false
+            BridgeCar.tried = {}
+            goInside(body, "cabin")
+            return true
+        end
     end
     if BridgeCar.state ~= "going" or car ~= BridgeCar.car then start(body, red, car, his) end
 
@@ -1811,6 +1884,15 @@ function BridgeCar.tick(red)
     if BridgeCar.state == "inside" then
         local v = nil
         pcall(function() v = red:getVehicle() end)
+        if v == nil and BridgeCar.cabinInside(red) then
+            local changed = false
+            if BridgeCar.seat ~= 1 then
+                BridgeCar.seat, BridgeCar.lap = 1, false
+                changed = true
+            end
+            if changed or not BridgeCar.reserved then BridgeCar.reserve(true) end
+            return
+        end
         if v == nil then
 
 
@@ -1835,8 +1917,14 @@ function BridgeCar.tick(red)
         local _, his = BridgeCar.intent(red)
         reseat(BridgeCar.car, his)
         if redExiting(red) and not BridgeCar.moving(v) and not redSwitching(red) then
-            beginExit(red, v, "he gets out")
-            exitSpawn(red)
+            local cabin = false
+            if BridgeData.dwvfActive() then
+                pcall(function() cabin = DWVCabin.supported(v) == true end)
+            end
+            if not cabin then
+                beginExit(red, v, "he gets out")
+                exitSpawn(red)
+            end
         end
         return
     end

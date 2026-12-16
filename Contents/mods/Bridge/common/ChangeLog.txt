@@ -546,3 +546,61 @@ Compatibility:
 - [b42.20/B41] Gas mask breathing sound: Rin now audibly breathes when wearing a gas mask.
 
 [ ------ ]
+
+[ v0.7.5 ]
+
+Voice
+
+Changelog:
+
+New Features:
+
+LLM Integration:
+- Added a new optional Stay With Me - LLM Support ZombieBuddy plugin, which connects chat to any OpenAI-compatible LLM provider and lets the model speak as Rin in-game.
+- Includes 18 provider presets, a model picker, system prompt, long-term memory, awareness of her surroundings and recent events, reworded talk actions, quiet mode, chat restore, and the `memory` command.
+- Configure it via the Esc > Config menu (not Sandbox Settings) > Stay With Me LLM, then press T to chat with her in single-player.
+- Chats are stored per single-player/multi-player session.
+- Source code is included in the mod folder.
+
+Custom Lines Plugin:
+- Added a new optional Stay With Me - Custom Lines plugin: the mod supports replacing the companion's speech lines with your own text. See README.md inside the mod folder for how to implement your own speech lines.
+
+Sleep Scan Fix Plugin:
+- Added a new optional Stay With Me - Sleep Scan Fix ZombieBuddy plugin: this patch keeps the companion out of the player's zombie counters so sleep mods do not refuse sleep while she is nearby.
+- Only install if you are getting "not safe to sleep" errors and don't want to remove other sleep mods.
+
+General:
+- You can now set the NPCs' follow distance in the Settings tab of the main menu.
+- You can now change the companion's door-closing behavior for follow/work in the Settings tab of the main menu.
+- Rin can now fill gasoline containers.
+- Rin can now shoot through glass doors.
+- Fluid fill jobs now check if her inventory is full.
+- Home/corpse-pile/work-area drag selection now ignores fullscreen UIs that do not consume the mouse event, which can block them from being used.
+- Rin's car seat puppet is now active by default when Viewpoint is activated.
+- "Lay Together" now places the player at a validated bed-adjacent spot and refuses if you or Rin cannot safely reach both sides of the bed (i.e. don't put beds against walls or block the path).
+
+Bug Fixes:
+- Rin no longer consumes the plate, pan, etc. when eating food.
+- Companion harvest no longer aborts under the "Saw Logs to Ground" mod.
+- Task watchdog no longer cancels milking/sheering tasks after 600 ticks.
+- Fixed window smash IndexOutOfBoundsException error.
+- Fixed Rin not clearing her hands before washing herself or her inventory.
+- Fixed Rin being awarded gift points on item transfers instead of on gift transfers only.
+- Fixed excessive server Bridge Tripwire logging.
+- Fixed Rin not playing ammo/mag care animations while on follow.
+
+Optimizations:
+- Disabled Bridge.probe, which was left on inadvertently (it was meant to monitor the performance of different modules), resulting in a moderate reduction in CPU usage.
+- Created BridgeInventoryScan, a cached inventory system. Migrated 34 item scans into it.
+- Created BridgeAnimalScan and migrated 4 animal scans into it.
+- Split BridgeMain.lua into smaller modules.
+
+Compatibility:
+- Rad Archery & Fletcher: Archery Overhaul: Rin can now use bows/arrows.
+- True Hallucinations: Phantoms are excluded from Rin's inventory.
+- Keep Them Out - New Barricade System: Rin can now unlatch/latch doors she passes through.
+- Viewpoint - 3D RVs: Rin now sits in the passenger seat when getting inside the RV. Walking around inside the RV isn't supported at the moment, as it requires the mod author to add support or a ZombieBuddy plugin.
+- ZombiesTargetAnimals: Marked incompatible. The mod can't be shimmed.
+- Equip Items While Running: Wrapped the item transfer system to prevent the mod from blocking item transfers in multiplayer.
+
+[ ------ ]

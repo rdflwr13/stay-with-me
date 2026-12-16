@@ -260,6 +260,14 @@ local function bodyVar()
     return "NotAloneBody"
 end
 
+function S.isTHPhantom(z)
+    if z == nil then return false end
+    local data = nil
+    pcall(function() data = z:getModData() end)
+    if type(data) ~= "table" then return false end
+    return data.isPhantom == true or data.isHallucination == true or data.TH_Phantom == true
+end
+
 function S.isAlive(z)
     if z == nil then return false end
     local m = memoNow()
@@ -270,6 +278,11 @@ function S.isAlive(z)
         return v
     end
     S.stats.memoMisses = S.stats.memoMisses + 1
+    if S.isTHPhantom(z) then
+        t = field(m, "alive")
+        t[z] = false
+        return false
+    end
     v = false
     local ok, got = pcall(z.isAlive, z)
     if ok then v = got == true end

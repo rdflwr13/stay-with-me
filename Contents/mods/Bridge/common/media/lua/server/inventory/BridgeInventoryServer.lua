@@ -1,5 +1,14 @@
 if not isServer() then return end
 
+local function failLine(cmd, why, who, item, dest)
+    return string.format("ev=transfer.fail cmd=%s why=%s who=%s item=%s dest=%s",
+        tostring(cmd), tostring(why), tostring(who), tostring(item), tostring(dest))
+end
+
+local function failKey(cmd, why, who, item)
+    return tostring(cmd) .. "|" .. tostring(why) .. "|" .. tostring(who) .. "|" .. tostring(item)
+end
+
 local function register()
     if BridgeServer == nil or BridgeServer.Commands == nil then return end
 BridgeServer.Commands.outfit = function(player, args)
@@ -29,10 +38,12 @@ BridgeServer.Commands.gift = function(player, args)
     pcall(function() hours = getGameTime():getWorldAgeHours() end)
 
     if not BridgeServer.GIFTS[item] or (rec.bodyId == nil and not BridgeServer.inCarWith(player, rec)) or (rel.f or 0) < 35 then
+        BridgeServer.logFailOnce(failKey("gift", "not allowed", who, item), failLine("gift", "not allowed", who, item, nil))
         sendServerCommand(player, "Bridge", "gifted", { ok = false })
         return
     end
     if hours < (rel.giftAt or 0) then
+        BridgeServer.logFailOnce(failKey("gift", "cooldown", who, item), failLine("gift", "cooldown", who, item, nil))
         sendServerCommand(player, "Bridge", "gifted", { ok = false, wait = true, giftAt = rel.giftAt })
         return
     end
@@ -43,6 +54,7 @@ BridgeServer.Commands.gift = function(player, args)
         if given ~= nil then sendAddItemToContainer(inv, given) end
     end)
     if given == nil then
+        BridgeServer.logFailOnce(failKey("gift", "add failed", who, item), failLine("gift", "add failed", who, item, nil))
         sendServerCommand(player, "Bridge", "gifted", { ok = false })
         return
     end
@@ -61,7 +73,10 @@ BridgeServer.Commands.give = function(player, args)
     local ids = args.ids
     if type(ids) ~= "table" then ids = (args.id ~= nil) and { args.id } or {} end
     local function fail(why, id)
-        sendServerCommand(player, "Bridge", "giveFailed", { id = id or args.id, ids = ids, token = args.token, why = why })
+        local failId = id or args.id
+        BridgeServer.logFailOnce(failKey("give", why, player:getUsername(), failId),
+            failLine("give", why, player:getUsername(), failId, nil))
+        sendServerCommand(player, "Bridge", "giveFailed", { id = failId, ids = ids, token = args.token, why = why })
     end
     local rec = BridgeServer.record(player:getUsername())
     if rec.bodyId == nil and not rec.parked then return fail("no body") end
@@ -146,7 +161,7 @@ BridgeServer.Commands.fetchSupply = function(player, args)
     local rec = BridgeServer.record(who)
     local wantId = args.id
     local function fail(why)
-        BridgeServer.log("fetchSupply failed for " .. tostring(who) .. ": " .. tostring(why))
+        BridgeServer.logFailOnce(failKey("fetchSupply", why, who, wantId), failLine("fetchSupply", why, who, wantId, nil))
         sendServerCommand(player, "Bridge", "giveFailed",
             { id = wantId, ids = (wantId ~= nil) and { wantId } or {}, token = args.token, why = why })
     end
@@ -392,7 +407,7 @@ BridgeServer.Commands.fetchSeeds = function(player, args)
     local rec = BridgeServer.record(who)
     local kind = args.kind
     local function fail(why)
-        BridgeServer.log("fetchSeeds failed for " .. tostring(who) .. ": " .. tostring(why))
+        BridgeServer.logFailOnce(failKey("fetchSeeds", why, who, kind), failLine("fetchSeeds", why, who, kind, nil))
     end
     if BridgeGardening == nil or BridgeItems == nil then return fail("not loaded") end
     if rec.bodyId == nil then return fail("no body") end
@@ -506,8 +521,14 @@ BridgeServer.Commands.take = function(player, args)
                 why = why, iseq = rec.iseq, direct = direct == true, home = home == true })
         end
     end
-    if #recs == 0 or type(recs[1]) ~= "table" or type(recs[1].t) ~= "string" then return answer(false, nil, "no record") end
-    if rec.bodyId == nil and args.returnId == nil and not rec.parked then return answer(false, nil, "no body") end
+    if #recs == 0 or type(recs[1]) ~= "table" or type(recs[1].t) ~= "string" then
+        BridgeServer.logFailOnce(failKey("take", "no record", who, nil), failLine("take", "no record", who, nil, nil))
+        return answer(false, nil, "no record")
+    end
+    if rec.bodyId == nil and args.returnId == nil and not rec.parked then
+        BridgeServer.logFailOnce(failKey("take", "no body", who, nil), failLine("take", "no body", who, nil, nil))
+        return answer(false, nil, "no body")
+    end
     local list = BridgeItems.decode(rec.items or "")
     if args.deposit == true then
         local function refText()
@@ -516,8 +537,8 @@ BridgeServer.Commands.take = function(player, args)
             return string.format("%s@%s,%s,%s", tostring(r.kind), tostring(r.x), tostring(r.y), tostring(r.z))
         end
         local function fail(reason)
-            BridgeServer.log(string.format("deposit refused: %s n=%d dest=%s home=%s", tostring(reason), #recs, refText(),
-                tostring(args.home == true)))
+            BridgeServer.logFailOnce(failKey("take.deposit", reason, who, nil),
+                failLine("take.deposit", reason, who, nil, refText()))
             return answer(false, nil, reason)
         end
         if type(args.destRef) ~= "table" then return fail("no destination") end
@@ -620,7 +641,11 @@ BridgeServer.Commands.take = function(player, args)
     local out = list
     for i = 1, #recs do
         local idx = BridgeServer.matchRecord(out, recs[i], args.returnId == nil and flags or nil)
-        if idx == nil then return answer(false, nil, "not in body snapshot") end
+        if idx == nil then
+            BridgeServer.logFailOnce(failKey("take", "not in body snapshot", who, nil),
+                failLine("take", "not in body snapshot", who, nil, nil))
+            return answer(false, nil, "not in body snapshot")
+        end
         out = BridgeServer.removeSubtree(out, idx)
     end
 
@@ -628,7 +653,11 @@ BridgeServer.Commands.take = function(player, args)
     local floor = nil
     if type(args.drop) == "table" then
         local _, sq = BridgeServer.companionAtRelaxed(player, args.drop, 6)
-        if sq == nil then return answer(false, nil, "no floor square") end
+        if sq == nil then
+            BridgeServer.logFailOnce(failKey("take", "no floor square", who, nil),
+                failLine("take", "no floor square", who, nil, nil))
+            return answer(false, nil, "no floor square")
+        end
         floor = sq
     end
 
@@ -665,7 +694,7 @@ BridgeServer.Commands.take = function(player, args)
         pcall(function()
             for _, item in ipairs(made) do if inv:contains(item) then inv:Remove(item) end end
         end)
-        BridgeServer.log("take failed: " .. tostring(err))
+        BridgeServer.logFailOnce(failKey("take", tostring(err), who, nil), failLine("take", tostring(err), who, nil, nil))
         return answer(false, nil, tostring(err))
     end
     local usedDirect = false

@@ -17,6 +17,7 @@ BridgeSocial.lastCheck = 0
 BridgeSocial.sentAt = -9999
 BridgeSocial.info = "none"
 BridgeSocial.CAR_CHAT_CHANCE = 0.6
+Bridge.talkVoice = nil
 
 local COMBAT_KILL_STEP = 5
 local COMBAT_DAILY_CAP = 3
@@ -179,7 +180,7 @@ function BridgeSocial.line(pool)
     return text
 end
 
-local function say(pool, routine)
+local function say(pool, routine, talkId)
     local menu = BridgeSocial.menuSpeech == true
     if not menu and routine == true and Bridge ~= nil and type(Bridge.speechBusy) == "function" and Bridge.speechBusy() then
         return nil
@@ -190,6 +191,12 @@ local function say(pool, routine)
     end
     local text = BridgeSocial.line(pool)
     if text ~= nil then
+        if talkId ~= nil and type(Bridge.talkVoice) == "function" then
+            if type(Bridge.markSpeech) == "function" then Bridge.markSpeech() end
+            if BridgeMoments ~= nil and Bridge.time ~= nil then BridgeMoments.lastLine = Bridge.time end
+            pcall(Bridge.talkVoice, talkId, pool, text)
+            return text
+        end
         Bridge.speakText(text)
         if BridgeMoments ~= nil and Bridge.time ~= nil then BridgeMoments.lastLine = Bridge.time end
     end
@@ -292,6 +299,7 @@ local function rollDay(r)
     r.dressR = 0
     r.giftF = 0
     r.giftR = 0
+    r.llmNegF = 0
     BridgeSocial.save(true)
 end
 
@@ -342,6 +350,26 @@ local function gain(r, df, dr, relaxed)
 end
 
 
+function BridgeSocial.llmAward(df, dr)
+    local r = rel()
+    if r == nil then return false end
+    rollDay(r)
+    df = tonumber(df) or 0
+    dr = tonumber(dr) or 0
+    if df > 2 then df = 2 elseif df < -2 then df = -2 end
+    if dr > 2 then dr = 2 elseif dr < -2 then dr = -2 end
+    if df < 0 then
+        local cap = BridgeData.sandboxNumber("DailyFriendLossCap", 5, 0, 50)
+        local used = tonumber(r.llmNegF) or 0
+        local room = cap - used
+        if room <= 0 then df = 0 elseif -df > room then df = -room end
+        r.llmNegF = used + (-df)
+    end
+    gain(r, df, dr)
+    return true
+end
+
+
 function BridgeSocial.deed(kind)
     local r = rel()
     if r == nil then return end
@@ -355,6 +383,15 @@ function BridgeSocial.deed(kind)
         popRel(heal, 0)
     elseif kind == "meet" then
         gain(r, 4, 0)
+        local x, y = nil, nil
+        if BridgeMap ~= nil and type(BridgeMap.where) == "function" then
+            pcall(function() x, y = BridgeMap.where() end)
+        end
+        if x ~= nil and y ~= nil then
+            Bridge.noteEvent("meet", string.format("met at %d,%d", math.floor(x), math.floor(y)))
+        else
+            Bridge.noteEvent("meet", "met")
+        end
     end
     BridgeSocial.save(true)
 end
@@ -615,6 +652,7 @@ function BridgeSocial.dressSay(pool)
 
 
     pcall(function() said = BridgeMoments.say(pool, 5 * 60, "soft", "Dress") == true end)
+    if said then Bridge.noteEvent("dress", tostring(pool)) end
     return said
 end
 
@@ -780,6 +818,11 @@ function BridgeSocial.dropped(item)
     if BridgeSocial.RECEIVE_ENABLED == 0 then return false end
     local said = false
     pcall(function() said = BridgeMoments.say("CarryDrop", 5 * 60, "soft", "CarryDrop") == true end)
+    if said then
+        local label = nil
+        if item ~= nil and type(item.getType) == "function" then pcall(function() label = item:getType() end) end
+        Bridge.noteEvent("carry_drop", "drop " .. tostring(label or "item"))
+    end
     return said
 end
 
@@ -1132,6 +1175,7 @@ function BridgeSocial.gift(item, pool)
     gain(r, df, dr)
     BridgeSocial.giftVersion = (BridgeSocial.giftVersion or 0) + 1
     log(string.format("gift %s +%d/+%d f=%d r=%d", pool, df, dr, r.f, r.r))
+    Bridge.noteEvent("gift", tostring(pool) .. " " .. tostring(df) .. " " .. tostring(dr))
     return "paid"
 end
 
@@ -1499,9 +1543,10 @@ end
 
 
 
-function BridgeSocial.received(item)
+function BridgeSocial.received(item, source)
     if item == nil then return false end
 
+    local fromPlayer = source == nil or source == "player"
 
     local pool = BridgeSocial.receivePool(item)
     local favCat = nil
@@ -1521,16 +1566,19 @@ function BridgeSocial.received(item)
         got = md.bridgeReceived == true
         lastPool = md.bridgeRecvPool
     end)
-    if got and lastPool == pool then return false end
+    if got and lastPool == pool and not fromPlayer then return false end
 
+    local giftSource = (source == "player" or source == "gift")
     local gift, giftStatus = nil, nil
-    pcall(function() gift = BridgeSocial.giftPool(item, pool) end)
-    if gift ~= nil then pcall(function() giftStatus = BridgeSocial.gift(item, gift) end) end
+    if giftSource then
+        pcall(function() gift = BridgeSocial.giftPool(item, pool) end)
+        if gift ~= nil then pcall(function() giftStatus = BridgeSocial.gift(item, gift) end) end
+    end
     local maleStatus = nil
-    if isMale() then pcall(function() maleStatus = BridgeSocial.maleGift(item, pool) end) end
+    if giftSource and isMale() then pcall(function() maleStatus = BridgeSocial.maleGift(item, pool) end) end
     local pendingGift = (giftStatus == "full") or (maleStatus == "full")
 
-    if not pendingGift then
+    if not pendingGift and (giftSource or source == nil) then
         pcall(function()
             local md = item:getModData()
             if md == nil then return end
@@ -1578,7 +1626,7 @@ function BridgeSocial.received(item)
         end
     else
         if gift ~= nil and pool ~= "ReceiveAgain" and pool ~= "CarryFull" then pool = gift end
-        BridgeSocial.receiveSay(pool, item)
+        BridgeSocial.receiveSay(pool, item, source)
     end
 
     local anim = RECEIVE_GESTURE[pool]
@@ -1627,7 +1675,7 @@ function BridgeSocial.maleGift(item, pool)
 end
 
 
-function BridgeSocial.receiveSay(pool, item)
+function BridgeSocial.receiveSay(pool, item, source)
     if pool == nil then return false end
     if BridgeSocial.RECEIVE_ENABLED == 0 then return false end
     local fight = false
@@ -1640,11 +1688,23 @@ function BridgeSocial.receiveSay(pool, item)
         pcall(function() handled = BridgeGunTalk.handles(pool) == true end)
     end
     if handled then
-        pcall(function() said = BridgeGunTalk.receive(pool, item) == true end)
+        pcall(function() said = BridgeGunTalk.receive(pool, item, source) == true end)
         return said
     end
 
     pcall(function() said = BridgeMoments.say(pool, 5 * 60, "soft", pool) == true end)
+    if said then
+        local n = 1
+        if item ~= nil then pcall(function() n = tonumber(item:getCount()) or 1 end) end
+        local label = Bridge.itemLabel(item)
+        if label == nil then
+            label = string.lower((string.gsub(tostring(pool), "^Receive", "")))
+            if label == "" then label = tostring(pool) end
+        end
+        if source == nil then
+            Bridge.noteEvent("receive", "player " .. tostring(n) .. "x " .. tostring(label))
+        end
+    end
     return said
 end
 
@@ -2146,7 +2206,7 @@ local function talkImpl(id)
             local okMood, mood = pcall(BridgeMood.talked, a.mood or id)
             log(id .. " mood: " .. tostring(okMood and mood or ("error " .. tostring(mood))))
         end
-        say(id .. "_Good")
+        say(id .. "_Good", nil, id)
         BridgeSocial.info = string.format("%s good f=%d r=%d", id, r.f, r.r)
         log(BridgeSocial.info)
         return BridgeSocial.info
@@ -2184,7 +2244,7 @@ local function talkImpl(id)
         local tiered = id .. (ok and "_Good_" or "_Bad_") .. group
         if lineCount(tiered) > 0 then pool = tiered end
     end
-    say(pool)
+    say(pool, nil, id)
     gesture(ok and a.anim[1] or a.anim[2])
 
     if ok and BridgeMood ~= nil then
@@ -2412,15 +2472,18 @@ function BridgeSocial.update(body)
     pcall(function() asleep = red:isAsleep() end)
     if asleep then return end
 
-    local calm = BridgeFight.state == "idle" and BridgeFight.target == nil and not (BridgeWash.busy ~= nil and BridgeWash.busy())
-        and not BridgeHeal.active and not zombiesNear(12)
+    local quiet = false
+    pcall(function() quiet = Bridge.quiet() end)
+    local calm = false
+    if not quiet then
+        calm = BridgeFight.state == "idle" and BridgeFight.target == nil and not (BridgeWash.busy ~= nil and BridgeWash.busy())
+            and not BridgeHeal.active and not zombiesNear(12)
+    end
 
 
     if BridgeSocial.nextRemark == nil then BridgeSocial.nextRemark = Bridge.time + 7200 + ZombRand(7200) end
     local justSpoke = false
     pcall(function() justSpoke = BridgeMoments.recent(3600) end)
-    local quiet = false
-    pcall(function() quiet = Bridge.quiet() end)
     local chatter = not (BridgeTask ~= nil and BridgeTask.idleChatBlocked ~= nil and BridgeTask.idleChatBlocked())
     local showering = BridgeTask ~= nil and BridgeTask.active == true and (BridgeTask.kind == "shower" or BridgeTask.kind == "bath")
     if calm and not justSpoke and chatter and not showering and Bridge.time >= BridgeSocial.nextRemark then

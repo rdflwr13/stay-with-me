@@ -878,16 +878,44 @@ function BridgeTask.bedFreeObject(body, plan)
     local px, py = body:getX(), body:getY()
     if red ~= nil then px, py = red:getX(), red:getY() end
     local best, bestD = nil, nil
-    for _, part in ipairs(parts) do
+    local bestKey, bestX, bestY, bestLieX, bestLieY = nil, nil, nil, nil, nil
+    for i, part in ipairs(parts) do
         local info = bedInfo(part)
-        if info ~= nil and not (info.x == plan.x and info.y == plan.y) then
+        if info == nil then
+            U.log(string.format("layPlayer: free part idx=%d info=nil", i))
+        elseif info.x == plan.x and info.y == plan.y then
+            U.log(string.format("layPlayer: free part key=%s lie=%.2f,%.2f reason=samePlan",
+                tostring(info.key), info.lieX, info.lieY))
+        else
             local p = { obj = info.obj, x = info.x, y = info.y, z = info.z,
                 seatX = info.lieX, seatY = info.lieY, lieX = info.lieX, lieY = info.lieY }
-            if not BridgeTask.layPlayerOnBed(p, true) and not BridgeTask.seatTaken(p, body, true) then
+            local reason = nil
+            if BridgeTask.layPlayerOnBed(p, true) then
+                reason = "playerOnIt"
+            elseif BridgeTask.seatTaken(p, body, true) then
+                reason = "taken"
+            end
+            if reason ~= nil then
+                U.log(string.format("layPlayer: free part key=%s lie=%.2f,%.2f reason=%s",
+                    tostring(info.key), info.lieX, info.lieY, reason))
+            else
                 local d = sitDist(px, py, info.lieX, info.lieY)
-                if bestD == nil or d < bestD then best, bestD = part, d end
+                local take = bestD == nil or d < bestD
+                U.log(string.format("layPlayer: free cand idx=%d key=%s lie=%.2f,%.2f dist=%.2f player=%.2f,%.2f take=%s",
+                    i, tostring(info.key), info.lieX, info.lieY, d, px, py, tostring(take)))
+                if take then
+                    best, bestD = part, d
+                    bestKey, bestX, bestY = info.key, info.x, info.y
+                    bestLieX, bestLieY = info.lieX, info.lieY
+                end
             end
         end
+    end
+    if best ~= nil then
+        U.log(string.format("layPlayer: free pick key=%s head=%s,%s lie=%.2f,%.2f dist=%.2f nparts=%d",
+            tostring(bestKey), tostring(bestX), tostring(bestY), bestLieX, bestLieY, bestD, #parts))
+    else
+        U.log(string.format("layPlayer: free pick none nparts=%d", #parts))
     end
     return best
 end
@@ -1152,7 +1180,7 @@ function BridgeTask.sitSleepStart(body)
     Bridge.pose = { anim = BridgeTask.SIT_SLEEP_ANIM, seat = true }
     pcall(function() body:setBumpType(BridgeTask.SIT_SLEEP_ANIM) end)
     pcall(function() BridgeMove.sendSit("chairsleep") end)
-    Bridge.speak("Sleep")
+    Bridge.speakAck("Sleep")
     return true
 end
 
@@ -1164,7 +1192,7 @@ function BridgeTask.sitSleepStop(body)
         Bridge.pose = { anim = "SitChair", seat = true }
         pcall(function() body:setBumpType("SitChair") end)
         pcall(function() BridgeMove.sendSit("chair") end)
-        Bridge.speak("Wake")
+        Bridge.speakAck("Wake")
     end
     return changed
 end
@@ -1397,7 +1425,7 @@ function BridgeTask.kinds.sit.update(body)
                 BridgeTask.since = Bridge.time
                 BridgeTask.sitAnimSeen = false
                 sitApplyGround(body, plan)
-                Bridge.speak("Sit")
+                Bridge.speakAck("Sit")
                 return true
             end
             BridgeTask.phase = "down"
@@ -1412,7 +1440,7 @@ function BridgeTask.kinds.sit.update(body)
                 BridgeTask.sitSeatNoted = nil
                 return BridgeTask.dropTarget("sit-stand-blocked", #BridgeTask.queue > 0)
             end
-            Bridge.speak("Sit")
+            Bridge.speakAck("Sit")
             if BridgeTask.current ~= nil and BridgeTask.current.together and BridgeTask.current.playerAfter then
                 BridgeTask.current.playerAfter = false
                 local freeObj = BridgeTask.seatFreeObject(body, plan)
@@ -1564,7 +1592,7 @@ function BridgeTask.kinds.sit.update(body)
             pcall(function() body:setBumpType("SitChairUp") end)
             Bridge.pose = { anim = "SitChairUp", seat = true }
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("StandUp")
+            Bridge.speakAck("StandUp")
             return true
         end
         BridgeTask.info = BridgeTask.sitRead and "sitting (reading)" or "sitting"
@@ -1584,7 +1612,7 @@ function BridgeTask.kinds.sit.update(body)
             pcall(function() body:setBumpType("") end)
             Bridge.pose = nil
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("StandUp")
+            Bridge.speakAck("StandUp")
             return true
         end
         BridgeTask.info = "sitting on the ground"
@@ -1855,7 +1883,7 @@ function BridgeTask.kinds.gift.update(body)
         BridgeTask.info = "gift: item not hers"
         return BridgeTask.finish()
     end
-    pcall(function() BridgeSocial.received(g.item) end)
+    pcall(function() BridgeSocial.received(g.item, "gift") end)
     if BridgeInventory ~= nil and type(BridgeInventory.giftHanded) == "function" then
         pcall(BridgeInventory.giftHanded, body, nil)
     end
@@ -2330,7 +2358,7 @@ function BridgeTask.layToggleSleep()
     if not (BridgeTask.active and BridgeTask.kind == "lay") then return false end
     BridgeTask.laySleep = not BridgeTask.laySleep
     BridgeTask.layAnim = layAnimFor(BridgeTask.layPlan, BridgeTask.laySleep)
-    if BridgeTask.laySleep then Bridge.speak("Sleep") else Bridge.speak("Wake") end
+    if BridgeTask.laySleep then Bridge.speakAck("Sleep") else Bridge.speakAck("Wake") end
     return true
 end
 
@@ -2646,19 +2674,116 @@ function BridgeTask.kinds.lay.update(body)
             pcall(function() BridgeMove.stopPath(body) end)
             if BridgeMove ~= nil then BridgeMove.moving = false end
             Bridge.target = nil
+            local togetherPlayer = BridgeTask.current ~= nil
+                and BridgeTask.current.together and BridgeTask.current.playerAfter
+            local freeObj, playerObj, safe = nil, nil, false
+            if togetherPlayer then
+                BridgeTask.current.playerAfter = false
+                freeObj = BridgeTask.bedFreeObject(body, plan)
+                playerObj = BridgeData.owner()
+                if freeObj ~= nil and playerObj ~= nil and BridgeDoors ~= nil
+                        and type(BridgeDoors.standNear) == "function" then
+                    local bsq, stand = nil, nil
+                    pcall(function() bsq = freeObj:getSquare() end)
+                    pcall(function() stand = BridgeDoors.standNear(bsq, playerObj) end)
+                    if stand ~= nil and BridgeMove ~= nil and type(BridgeMove.walkReach) == "function" then
+                        pcall(function()
+                            safe = BridgeMove.walkReach(playerObj, stand:getX() + 0.5, stand:getY() + 0.5,
+                                stand:getZ(), 4000, true, false)
+                        end)
+                    end
+                end
+                if freeObj == nil or not safe then
+                    U.log(string.format("layPlayer: handoff refused reason=%s free=%s safe=%s planKey=%s,%s,%s dir=%s",
+                        tostring(freeObj == nil and "noFreeHalf" or "unreachable"),
+                        tostring(freeObj ~= nil), tostring(safe),
+                        tostring(plan.x), tostring(plan.y), tostring(plan.z), tostring(plan.dir)))
+                    Bridge.speak("LayTogetherBlocked")
+                    return BridgeTask.finish()
+                end
+            end
             BridgeTask.phase = "down"
             BridgeTask.since = Bridge.time
             BridgeTask.layAnimSeen = false
             bedApplyDown(body, plan)
-            Bridge.speak("Lay")
-            if BridgeTask.current ~= nil and BridgeTask.current.together and BridgeTask.current.playerAfter then
-                BridgeTask.current.playerAfter = false
-                local freeObj = BridgeTask.bedFreeObject(body, plan)
+            Bridge.speakAck("Lay")
+            if togetherPlayer then
+                local branch = "none"
+                if ISWorldObjectContextMenu ~= nil then
+                    if safe and freeObj ~= nil and TchAL ~= nil
+                            and type(ISWorldObjectContextMenu.onLean) == "function" then
+                        branch = "lean"
+                    elseif type(ISWorldObjectContextMenu.onGetOnBed) == "function" then
+                        branch = "getOnBed"
+                    end
+                end
+                local freeSq, freeSprite, freeKey, freeHX, freeHY, freeLX, freeLY = "nil", "nil", "nil", "nil", "nil", "nil", "nil"
+                local freeInfo = nil
+                if freeObj ~= nil then
+                    pcall(function()
+                        local fs = freeObj:getSquare()
+                        if fs ~= nil then freeSq = string.format("%d,%d,%d", fs:getX(), fs:getY(), fs:getZ()) end
+                    end)
+                    pcall(function()
+                        local sp = freeObj:getSprite()
+                        if sp ~= nil then freeSprite = tostring(sp:getName()) end
+                    end)
+                    freeInfo = bedInfo(freeObj)
+                    if freeInfo ~= nil then
+                        freeKey = tostring(freeInfo.key)
+                        freeHX = tostring(freeInfo.x)
+                        freeHY = tostring(freeInfo.y)
+                        freeLX = string.format("%.2f", freeInfo.lieX or -1)
+                        freeLY = string.format("%.2f", freeInfo.lieY or -1)
+                    end
+                end
+                local planSq = "nil"
+                if plan.obj ~= nil then
+                    pcall(function()
+                        local ps = plan.obj:getSquare()
+                        if ps ~= nil then planSq = string.format("%d,%d,%d", ps:getX(), ps:getY(), ps:getZ()) end
+                    end)
+                end
+                local pPos, pSq, pOnBed, pStarted, pBedSq = "nil", "nil", false, false, "nil"
+                if playerObj ~= nil then
+                    pcall(function()
+                        pPos = string.format("%.2f,%.2f,%.2f", playerObj:getX(), playerObj:getY(), playerObj:getZ())
+                        local sq = playerObj:getCurrentSquare()
+                        if sq ~= nil then pSq = string.format("%d,%d,%d", sq:getX(), sq:getY(), sq:getZ()) end
+                        pOnBed = playerObj:isOnBed() == true
+                        pStarted = playerObj:getVariableBoolean("OnBedStarted") == true
+                        local b = playerObj:getBed()
+                        if b ~= nil then
+                            local bs = b:getSquare()
+                            if bs ~= nil then pBedSq = string.format("%d,%d,%d", bs:getX(), bs:getY(), bs:getZ()) else pBedSq = "obj" end
+                        end
+                    end)
+                end
+                U.log(string.format("layPlayer: handoff branch=%s safe=%s freeSq=%s freeSprite=%s freeKey=%s freeHead=%s,%s freeLie=%s,%s planSq=%s planHead=%s,%s dir=%s side=%s playerPos=%s playerSq=%s onBed=%s started=%s bedSq=%s t=%.2f",
+                    tostring(branch), tostring(safe), tostring(freeSq), tostring(freeSprite), freeKey,
+                    freeHX, freeHY, freeLX, freeLY, tostring(planSq), tostring(plan.x), tostring(plan.y),
+                    tostring(plan.dir), tostring(plan.side), tostring(pPos), tostring(pSq), tostring(pOnBed),
+                    tostring(pStarted), tostring(pBedSq), Bridge.time - (BridgeTask.since or Bridge.time)))
+                local freeLog = { x = freeInfo and freeInfo.x or nil, y = freeInfo and freeInfo.y or nil,
+                    lieX = freeInfo and freeInfo.lieX or nil, lieY = freeInfo and freeInfo.lieY or nil }
+                if freeObj ~= nil then
+                    pcall(function()
+                        local fs = freeObj:getSquare()
+                        if fs ~= nil then
+                            freeLog.sqX = fs:getX()
+                            freeLog.sqY = fs:getY()
+                            freeLog.sqZ = fs:getZ()
+                        end
+                    end)
+                end
+                BridgeTask.layPlayerLogAt = Bridge.time
+                BridgeTask.layPlayerLogKey = nil
+                BridgeTask.layPlayerFree = freeLog
                 pcall(function()
-                    if freeObj ~= nil and TchAL ~= nil and type(ISWorldObjectContextMenu.onLean) == "function" then
+                    if safe and freeObj ~= nil and TchAL ~= nil and type(ISWorldObjectContextMenu.onLean) == "function" then
                         ISWorldObjectContextMenu.onLean(freeObj, 0, false)
                     elseif type(ISWorldObjectContextMenu.onGetOnBed) == "function" then
-                        ISWorldObjectContextMenu.onGetOnBed(BridgeData.owner(), freeObj or BridgeTask.current.obj)
+                        ISWorldObjectContextMenu.onGetOnBed(playerObj, freeObj)
                     end
                 end)
             end
@@ -2705,6 +2830,66 @@ function BridgeTask.kinds.lay.update(body)
         if d > BridgeTask.LAY_SETTLE or math.abs(body:getZ() - plan.z) > 0.05 then
             lieAt(body, plan)
         end
+        if BridgeTask.layPlayerLogAt ~= nil then
+            local red = BridgeData ~= nil and BridgeData.owner() or nil
+            if red ~= nil then
+                local pPos, pSqKey, pBedSq = "nil", "nil", "nil"
+                local pSqx, pSqy = -1, -1
+                local pOnBed, pStarted = false, false
+                pcall(function()
+                    pPos = string.format("%.2f,%.2f,%.2f", red:getX(), red:getY(), red:getZ())
+                    local sq = red:getCurrentSquare()
+                    if sq ~= nil then
+                        pSqx, pSqy = sq:getX(), sq:getY()
+                        pSqKey = string.format("%d,%d,%d", pSqx, pSqy, sq:getZ())
+                    end
+                    pOnBed = red:isOnBed() == true
+                    pStarted = red:getVariableBoolean("OnBedStarted") == true
+                    local b = red:getBed()
+                    if b ~= nil then
+                        local bs = b:getSquare()
+                        if bs ~= nil then pBedSq = string.format("%d,%d,%d", bs:getX(), bs:getY(), bs:getZ()) else pBedSq = "obj" end
+                    end
+                end)
+                local key = pSqKey .. "|" .. tostring(pOnBed) .. "|" .. tostring(pStarted) .. "|" .. pBedSq
+                if key ~= BridgeTask.layPlayerLogKey then
+                    BridgeTask.layPlayerLogKey = key
+                    local free = BridgeTask.layPlayerFree
+                    local onPlan = (pSqx == plan.x and pSqy == plan.y)
+                    local onFreeSq, onFreeHead = false, false
+                    local rx, ry = nil, nil
+                    pcall(function() rx, ry = red:getX(), red:getY() end)
+                    local dFree, dNpc = -1, -1
+                    if free ~= nil then
+                        if free.sqX ~= nil and pSqx == free.sqX and pSqy == free.sqY then onFreeSq = true end
+                        if free.x ~= nil and pSqx == free.x and pSqy == free.y then onFreeHead = true end
+                        if rx ~= nil and free.lieX ~= nil and free.lieY ~= nil then
+                            dFree = sitDist(rx, ry, free.lieX, free.lieY)
+                        end
+                    end
+                    if rx ~= nil and plan.lieX ~= nil and plan.lieY ~= nil then
+                        dNpc = sitDist(rx, ry, plan.lieX, plan.lieY)
+                    end
+                    local room = "unknown"
+                    pcall(function()
+                        if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                            local psq = red:getCurrentSquare()
+                            local bsq = plan.obj ~= nil and plan.obj:getSquare() or nil
+                            if psq ~= nil and bsq ~= nil then
+                                local a = BridgeDoors.enclosureKey(psq)
+                                local b = BridgeDoors.enclosureKey(bsq)
+                                if a == -1 or b == -1 then room = "unknown"
+                                elseif a == b then room = "same" else room = "other" end
+                            end
+                        end
+                    end)
+                    U.log(string.format("layPlayer: observe pos=%s sq=%s onBed=%s started=%s bed=%s onPlanSq=%s onFreeSq=%s onFreeHead=%s dFree=%.2f dNpc=%.2f room=%s t=%.2f",
+                        tostring(pPos), tostring(pSqKey), tostring(pOnBed), tostring(pStarted), tostring(pBedSq),
+                        tostring(onPlan), tostring(onFreeSq), tostring(onFreeHead), dFree, dNpc, tostring(room),
+                        Bridge.time - (BridgeTask.layPlayerLogAt or Bridge.time)))
+                end
+            end
+        end
         if BridgeTask.layUp then
             BridgeTask.layUp = nil
             BridgeTask.phase = "up"
@@ -2712,7 +2897,7 @@ function BridgeTask.kinds.lay.update(body)
             bedUnjoin(body, plan)
             pcall(function() body:setBumpType("") end)
             pcall(function() BridgeMove.sendSit(nil) end)
-            Bridge.speak("GetUp")
+            Bridge.speakAck("GetUp")
             return true
         end
         BridgeTask.info = "lying"
@@ -2742,9 +2927,27 @@ function BridgeTask.kinds.lay.update(body)
 end
 
 function BridgeTask.kinds.lay.leave(body)
+    if BridgeTask.layPlayerLogAt ~= nil then
+        local red = BridgeData ~= nil and BridgeData.owner() or nil
+        local pPos, pSqKey, pOnBed = "nil", "nil", false
+        if red ~= nil then
+            pcall(function()
+                pPos = string.format("%.2f,%.2f,%.2f", red:getX(), red:getY(), red:getZ())
+                local sq = red:getCurrentSquare()
+                if sq ~= nil then pSqKey = string.format("%d,%d,%d", sq:getX(), sq:getY(), sq:getZ()) end
+                pOnBed = red:isOnBed() == true
+            end)
+        end
+        U.log(string.format("layPlayer: end phase=%s info=%s pos=%s sq=%s onBed=%s t=%.2f",
+            tostring(BridgeTask.phase), tostring(BridgeTask.info), tostring(pPos), tostring(pSqKey),
+            tostring(pOnBed), Bridge.time - (BridgeTask.layPlayerLogAt or Bridge.time)))
+    end
     bedClear(body, BridgeTask.layPlan)
     BridgeTask.layPlan = nil
     BridgeTask.layUp = nil
     BridgeTask.laySleep = false
     BridgeTask.layRearmAt = nil
+    BridgeTask.layPlayerLogAt = nil
+    BridgeTask.layPlayerLogKey = nil
+    BridgeTask.layPlayerFree = nil
 end

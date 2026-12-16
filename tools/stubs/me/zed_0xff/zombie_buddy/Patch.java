@@ -29,6 +29,12 @@ public @interface Patch {
 
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.PARAMETER)
+    @interface This {
+        boolean readOnly() default true;
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.PARAMETER)
     @interface Argument {
         int value();
     }

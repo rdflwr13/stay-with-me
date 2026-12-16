@@ -330,7 +330,7 @@ function BridgeMoments.freshWounds(wounds)
         for _, name in ipairs(FLAGS) do
             if f[name] then
 
-                if not k[name] and not first and not k.covered then fresh[name] = true end
+                if not k[name] and not first and not k.covered then fresh[name] = w.key end
                 k[name] = true
             elseif not covered then
                 k[name] = nil
@@ -364,93 +364,9 @@ function BridgeMoments.available(p, b, range)
     return true
 end
 
-local function objCall(obj, name, ...)
-    local fn = obj ~= nil and obj[name] or nil
-    if type(fn) ~= "function" then return nil end
-    local ok, value = pcall(fn, obj, ...)
-    if ok then return value end
-    return nil
-end
-
-local function isA(obj, cls)
-    if type(instanceof) ~= "function" then return false end
-    local ok, value = pcall(instanceof, obj, cls)
-    return ok and value == true
-end
-
-local deviceRoomCache = {}
-local deviceRoomCount = 0
-local DEVICE_ROOM_TICKS = 900
-
-local function roomDevice(room, z)
-    local tv, radio = false, false
-    if room == nil then return tv, radio end
-    local squares = objCall(room, "getSquares")
-    if squares == nil then return tv, radio end
-    local n = tonumber(objCall(squares, "size")) or 0
-    for i = 0, n - 1 do
-        local sq = objCall(squares, "get", i)
-        local sz = objCall(sq, "getZ")
-        if sz ~= nil and math.floor(sz) == z then
-            local objs = objCall(sq, "getObjects")
-            if objs ~= nil then
-                local count = tonumber(objCall(objs, "size")) or 0
-                for j = 0, count - 1 do
-                    local o = objCall(objs, "get", j)
-                    if o ~= nil then
-                        local isTV = isA(o, "IsoTelevision")
-                        local isRadio = false
-                        if not isTV then isRadio = isA(o, "IsoRadio") end
-                        if isTV or isRadio then
-                            local dd = objCall(o, "getDeviceData")
-                            if dd ~= nil then
-                                local on = objCall(dd, "getIsTurnedOn") == true
-                                local signal = objCall(dd, "isReceivingSignal") == true
-                                if on and signal then
-                                    if isTV then tv = true else radio = true end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return tv, radio
-end
-
-local function roomCacheKey(room, sq, z)
-    local id = objCall(sq, "getRoomIDString")
-    if id == nil then
-        local num = objCall(sq, "getRoomID")
-        if num ~= nil then id = tostring(num) end
-    end
-    if id == nil then return nil end
-    local bid = nil
-    local bld = objCall(room, "getBuilding")
-    if bld ~= nil then bid = objCall(bld, "getID") end
-    return tostring(bid or "-") .. "|" .. tostring(id) .. "@" .. tostring(z)
-end
-
 local function roomDeviceCached(room, sq, z)
-    local key = roomCacheKey(room, sq, z)
-    local now = Bridge ~= nil and tonumber(Bridge.time) or 0
-    if key ~= nil then
-        local rec = deviceRoomCache[key]
-        if rec ~= nil and now - rec.at <= DEVICE_ROOM_TICKS then return rec.tv, rec.radio end
-    end
-    local tv, radio = roomDevice(room, z)
-    if key ~= nil then
-        if deviceRoomCache[key] == nil then
-            deviceRoomCount = deviceRoomCount + 1
-            if deviceRoomCount > 256 then
-                for k in pairs(deviceRoomCache) do deviceRoomCache[k] = nil end
-                deviceRoomCount = 1
-            end
-        end
-        deviceRoomCache[key] = { at = now, tv = tv, radio = radio }
-    end
-    return tv, radio
+    if BridgeAreaScan == nil or type(BridgeAreaScan.devices) ~= "function" then return false, false end
+    return BridgeAreaScan.devices(room, z)
 end
 
 function BridgeMoments.deviceTick(red, body, danger, busy, fightNow, say)
@@ -471,17 +387,26 @@ function BridgeMoments.deviceTick(red, body, danger, busy, fightNow, say)
     local room = nil
     pcall(function() room = sq:getRoom() end)
     if room == nil then return false end
+    local roomName = nil
+    if type(room.getName) == "function" then pcall(function() roomName = room:getName() end) end
+    if type(roomName) ~= "string" or roomName == "" then roomName = "room" end
     local tv, radio = roomDeviceCached(room, sq, math.floor(red:getZ()))
     if tv then
         if BridgeMoments.lastShowAt == nil or Bridge.time - BridgeMoments.lastShowAt >= 30 * 60 then
-            if say("EvIdleWorldTV", 10 * MINUTE, false, "IdleWorldTV", "device") then return true end
+            if say("EvIdleWorldTV", 10 * MINUTE, false, "IdleWorldTV", "device") then
+                Bridge.noteEvent("device", "tv in " .. roomName)
+                return true
+            end
         end
         return false
     end
     if radio then
         local inCar = false
         pcall(function() inCar = red:getVehicle() ~= nil end)
-        if not inCar and say("EvIdleWorldRadio", 10 * MINUTE, false, "IdleWorldRadio", "device") then return true end
+        if not inCar and say("EvIdleWorldRadio", 10 * MINUTE, false, "IdleWorldRadio", "device") then
+            Bridge.noteEvent("device", "radio in " .. roomName)
+            return true
+        end
     end
     return false
 end
@@ -548,8 +473,9 @@ function BridgeMoments.update(body)
     pcall(function() wounds = BridgeHeal.scan(red) end)
     local fresh = BridgeMoments.freshWounds(wounds)
     local names = {}
-    for k, _ in pairs(fresh) do
+    for k, v in pairs(fresh) do
         names[#names + 1] = k
+        Bridge.noteEvent("wound", tostring(k) .. " " .. tostring(v))
         BridgeMoments.pending[k] = Bridge.time
     end
     if #names > 0 then
@@ -586,6 +512,7 @@ function BridgeMoments.update(body)
     end
     if step > BridgeMoments.healthStep then
         BridgeMoments.healthStep = step
+        Bridge.noteEvent("health_step", tostring(HEALTH_STEPS[step]))
 
 
 
@@ -674,7 +601,10 @@ function BridgeMoments.update(body)
         if seenPrev ~= nil and seenNow > seenPrev then
             local away = seenNow - seenPrev
             if away > 24 and affectionRel.f >= 30 then
-                if momentSay("EvAffectionReunion", 120 * MINUTE, false, "AffectionReunion") then return end
+                if momentSay("EvAffectionReunion", 120 * MINUTE, false, "AffectionReunion") then
+                    Bridge.noteEvent("affection", "reunion " .. tostring(away))
+                    return
+                end
             end
         end
         local hurting = stat(red, "STRESS") > 0.55 or stat(red, "UNHAPPINESS") > 0.4
@@ -682,7 +612,10 @@ function BridgeMoments.update(body)
         local fought = false
         pcall(function() fought = BridgeSocial.recentFight() == true end)
         if affectionRel.f >= 30 and (hurting or fought) then
-            if momentSay("EvAffectionComfort", 45 * MINUTE, false, "AffectionComfort") then return end
+            if momentSay("EvAffectionComfort", 45 * MINUTE, false, "AffectionComfort") then
+                Bridge.noteEvent("affection", "comfort")
+                return
+            end
         end
         local relaxed = false
         pcall(function() relaxed = BridgeSocial.relaxed(affectionRel) == true end)

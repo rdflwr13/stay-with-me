@@ -382,6 +382,8 @@ BridgeTask.washSince = 0
 BridgeTask.washTicks = nil
 BridgeTask.washScope = nil
 BridgeTask.fillSink = nil
+BridgeTask.fillSource = nil
+BridgeTask.refuel = nil
 BridgeTask.fillPhase = nil
 BridgeTask.fillSince = 0
 BridgeTask.fillItems = nil
@@ -418,13 +420,14 @@ BridgeTask.lootPending = nil
 BridgeTask.lootPendingAt = nil
 BridgeTask.lootAct = nil
 BridgeTask.lootSrc = nil
-BridgeTask.lootSettled = false
-BridgeTask.lootNextAt = nil
-BridgeTask.lootFullSaid = false
-BridgeTask.lootTook = 0
-BridgeTask.lootNoRoom = 0
-BridgeTask.lootFull = false
-BridgeTask.exercisePhase = nil
+    BridgeTask.lootSettled = false
+    BridgeTask.lootNextAt = nil
+    BridgeTask.lootFullSaid = false
+    BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
+    BridgeTask.lootNoRoom = 0
+    BridgeTask.lootFull = false
+    BridgeTask.exercisePhase = nil
 BridgeTask.exerciseRepAt = nil
 BridgeTask.exerciseRepMark = nil
 BridgeTask.exerciseBudget = nil
@@ -1233,8 +1236,12 @@ function U.openingUpdate(body, mode, spec)
         if BridgeTask.openingStandTarget == target and BridgeTask.openingStand ~= nil then
             stand = BridgeTask.openingStand
         else
-            preferOutside = (mode == "close" and spec.label == "door"
-                and U.roomExitCount(body, obj) == 0)
+            local exits = -1
+            if mode == "close" and spec.label == "door" and BridgeAreaScan ~= nil
+                    and type(BridgeAreaScan.roomExitCount) == "function" then
+                exits = BridgeAreaScan.roomExitCount(body, obj)
+            end
+            preferOutside = (mode == "close" and spec.label == "door" and exits == 0)
             stand = spec.stand(body, obj, false, preferOutside, sameSideOnly)
             BridgeTask.openingStand = stand
             BridgeTask.openingStandTarget = target
@@ -1426,60 +1433,6 @@ function U.doorPlayerInOpening(obj)
 end
 
 
-function U.roomExitCount(body, skipDoor)
-    local bs = nil
-    pcall(function() bs = body:getCurrentSquare() end)
-    if bs == nil then return -1 end
-    local room = nil
-    pcall(function() room = bs:getRoom() end)
-    if room == nil then return -1 end
-    local def = nil
-    pcall(function() def = room:getRoomDef() end)
-    if def == nil then return -1 end
-    local x1, y1, x2, y2 = nil, nil, nil, nil
-    pcall(function() x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2() end)
-    if x1 == nil or y1 == nil or x2 == nil or y2 == nil then return -1 end
-    local z = bs:getZ()
-    local cell = getCell()
-    if cell == nil then return 0 end
-    local count, seen = 0, {}
-    for x = x1 - 1, x2 + 1 do
-        for y = y1 - 1, y2 + 1 do
-            if x == x1 - 1 or x == x2 + 1 or y == y1 - 1 or y == y2 + 1 then
-                local sq = nil
-                pcall(function() sq = cell:getGridSquare(x, y, z) end)
-                if sq ~= nil then
-                    local lists = {}
-                    pcall(function() lists[#lists + 1] = sq:getObjects() end)
-                    pcall(function() lists[#lists + 1] = sq:getSpecialObjects() end)
-                    for li = 1, #lists do
-                        local list = lists[li]
-                        if list then
-                            for i = 0, list:size() - 1 do
-                                local o = list:get(i)
-                                if o ~= nil and o ~= skipDoor and not seen[o] then
-                                    local isDoor, isWin = false, false
-                                    pcall(function()
-                                        isDoor = instanceof(o, "IsoDoor")
-                                            or (instanceof(o, "IsoThumpable") and o:isDoor())
-                                    end)
-                                    pcall(function() isWin = instanceof(o, "IsoWindow") end)
-                                    if isDoor or isWin then
-                                        seen[o] = true
-                                        count = count + 1
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return count
-end
-
-
 function U.sameDoorSide(sq, dsq, osq)
     if sq == nil or dsq == nil or osq == nil then return nil end
     local dd = (sq:getX() - dsq:getX()) ^ 2 + (sq:getY() - dsq:getY()) ^ 2
@@ -1512,7 +1465,10 @@ function U.closeUnsafe(body, obj)
             end
         end
     end
-    local exits = U.roomExitCount(body, obj)
+    local exits = -1
+    if BridgeAreaScan ~= nil and type(BridgeAreaScan.roomExitCount) == "function" then
+        exits = BridgeAreaScan.roomExitCount(body, obj)
+    end
     if exits == 0 then
         local br, pr = nil, nil
         local red = BridgeData ~= nil and BridgeData.owner() or nil
@@ -1944,6 +1900,12 @@ end
 
 
 function BridgeTask.closeOpenedDoors()
+    local mode = "all"
+    if BridgeMove ~= nil and type(BridgeMove.doorCloseMode) == "function" then mode = BridgeMove.doorCloseMode() end
+    if mode == "off" then
+        if BridgeMove ~= nil then BridgeMove.opened = {} end
+        return 0
+    end
     local list = BridgeMove ~= nil and BridgeMove.opened or nil
     if type(list) ~= "table" then return 0 end
     local body = Bridge ~= nil and Bridge.body or nil
@@ -1956,7 +1918,9 @@ function BridgeTask.closeOpenedDoors()
         local rec = list[i]
         local door = rec ~= nil and rec.door or nil
         local keep = false
-        if door ~= nil then
+        if mode == "opened" and (rec == nil or rec.byHer ~= true) then
+            table.remove(list, i)
+        elseif door ~= nil then
             local open, dead, block = false, false, false
             pcall(function() open = door:IsOpen() == true end)
             pcall(function() dead = door:isDestroyed() == true or door:getObjectIndex() < 0 end)
@@ -2493,12 +2457,18 @@ K.CLEAN_EVENT = {
 local function ensureInMain(body, item)
     if body == nil or item == nil then return end
     local inv = body:getInventory()
+    local src = nil
     local top = false
-    pcall(function() top = item:getContainer() == inv end)
-    if top then return end
     pcall(function()
-        item:getContainer():Remove(item)
+        src = item:getContainer()
+        top = src == inv
+    end)
+    if top then return end
+    if src == nil then return end
+    pcall(function()
+        src:Remove(item)
         inv:AddItem(item)
+        if item:getContainer() ~= inv then src:AddItem(item) end
     end)
 end
 
@@ -2545,8 +2515,9 @@ local function holdFillItem(body, item)
             BridgeWeapon.putAway(body)
         end
     end)
-    ensureInMain(body, item)
-    local held = fillPropFor(item) or item
+    local prop = fillPropFor(item)
+    if prop == nil then ensureInMain(body, item) end
+    local held = prop or item
     pcall(function()
         body:setPrimaryHandItem(held)
         body:setSecondaryHandItem(nil)
@@ -3673,6 +3644,8 @@ function BridgeTask.dangerNear(body, radius)
 end
 
 function BridgeTask.reset()
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if BridgeTask.walkLadder ~= nil then
         if BridgeLadder ~= nil then pcall(BridgeLadder.cleanupSegment, Bridge.body, false) end
         BridgeTask.walkLadder = nil
@@ -3728,6 +3701,8 @@ function BridgeTask.reset()
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -3753,6 +3728,7 @@ function BridgeTask.reset()
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.sitPlan = nil
@@ -3784,6 +3760,8 @@ function BridgeTask.reset()
 end
 
 function BridgeTask.start(kind, targets, corpseDest, opts)
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if BridgeTask.ENABLED ~= 1 then return "disabled" end
     if BridgeTask.active then return "busy" end
     if Bridge == nil or not Bridge.alive() or Bridge.kind ~= "zombie" then return "no body" end
@@ -4057,14 +4035,30 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 
     local availScope = nil
     if kind == "washSink" then availScope = opts ~= nil and opts.scope or "self" end
-    if def.available ~= nil and not def.available(Bridge.body, availScope) then
+    local availOk, availWhy = true, nil
+    if def.available ~= nil then
+        availOk, availWhy = def.available(Bridge.body, availScope, opts)
+    end
+    if not availOk then
     if kind == "gift" then
         BridgeTask.gift = { item = nil }
         local t = targets[1]
         if type(t) == "table" and t.item ~= nil then BridgeTask.gift.item = t.item end
     end
     if kind == "fillWater" then
-            if BridgeTask.chore ~= true then Bridge.speak("JobFillNothing") end
+            if BridgeTask.chore ~= true then
+                local gas = false
+                if opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
+                    local fl = nil
+                    pcall(function() fl = opts.source.fluid() end)
+                    gas = fl == Fluid.Petrol
+                end
+                local key = gas and "JobFuelNothing" or "JobFillNothing"
+                if availWhy == "noroom" then key = "JobLootFull"
+                elseif availWhy == "dry" then key = gas and "JobFuelDry" or "JobFillDry"
+                elseif availWhy == "unpowered" then key = gas and "JobFuelNothing" or "JobFillNothing" end
+                Bridge.speak(key)
+            end
             return "unavailable"
         end
         if kind == "emptyFluid" then
@@ -4199,6 +4193,28 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     BridgeTask.jobSeq = (BridgeTask.jobSeq or 0) + 1
     BridgeTask.jobId = BridgeTask.jobSeq
+    local startKind = kind
+    if kind == "fillWater" and opts ~= nil and opts.source ~= nil and type(opts.source.fluid) == "function" then
+        local fl = nil
+        pcall(function() fl = opts.source.fluid() end)
+        if fl == Fluid.Petrol then startKind = "fillPetrol" end
+    end
+    local startText = tostring(startKind)
+    local firstTarget = type(targets) == "table" and targets[1] or nil
+    local targetLabel = Bridge.targetLabel(firstTarget)
+    if type(targetLabel) == "string" and targetLabel ~= "" then
+        startText = startText .. " " .. targetLabel
+    end
+    if type(firstTarget) == "table" and firstTarget.together == true then
+        startText = startText .. " together"
+    end
+    local now = Bridge.time or 0
+    local last = BridgeTask.lastStart
+    local same = last ~= nil and last.kind == kind and last.target == targetLabel
+    if not (same and (now - (last.at or 0)) < 300) then
+        BridgeTask.lastStart = { kind = kind, target = targetLabel, at = now }
+        if kind ~= "lootArea" then Bridge.noteEvent("job_start", startText) end
+    end
     BridgeTask.state = "running"
     BridgeTask.current = nil
     BridgeTask.phase = nil
@@ -4418,6 +4434,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     end
     if kind == "fillWater" then
         BridgeTask.fillSink = opts ~= nil and opts.sink or nil
+        BridgeTask.fillSource = opts ~= nil and opts.source or nil
         BridgeTask.fillItems = opts ~= nil and opts.items or nil
         BridgeTask.fillItem = opts ~= nil and opts.item or nil
         BridgeTask.fillPhase = nil
@@ -4426,10 +4443,23 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         BridgeTask.fillTicks = nil
         BridgeTask.fillAmount = nil
         BridgeTask.fillTainted = false
+        BridgeTask.fillNoRoom = nil
         BridgeTask.fillSoundAt = nil
         BridgeTask.fillSoundHandle = nil
         BridgeTask.fillPourType = nil
         BridgeTask.fillAnim = nil
+    end
+    if kind == "refuelGenerator" then
+        BridgeTask.current = targets[1]
+        BridgeTask.refuel = setmetatable({}, { __index = BridgeTask })
+        BridgeTask.refuel.current = targets[1]
+        BridgeTask.refuel.waterContainer = opts ~= nil and opts.item or nil
+        BridgeTask.refuel.waterPhase = nil
+        BridgeTask.refuel.phase = nil
+        BridgeTask.refuel.waterPourStart = nil
+        BridgeTask.refuel.waterPourSpan = nil
+        BridgeTask.refuel.waterSoundId = nil
+        BridgeTask.refuel.waterEmitter = nil
     end
     if kind == "waterPlants" then
         BridgeTask.waterContainer = nil
@@ -4567,6 +4597,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.sitPlan = nil
@@ -4621,7 +4652,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     pcall(function() BridgeTask.clearChop(Bridge.body) end)
 
 
-    if kind == "cleanUp" or kind == "washSink" or kind == "fillWater" or kind == "emptyFluid" then pcall(stowCleanWeapon, Bridge.body) end
+    if kind == "cleanUp" or kind == "washSink" or kind == "fillWater" or kind == "emptyFluid" or kind == "refuelGenerator" then pcall(stowCleanWeapon, Bridge.body) end
 
 
     local choreReady = true
@@ -4647,7 +4678,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     BridgeTask.choreReady = BridgeTask.chore == true and choreReady or nil
 
     if BridgeTask.chore == true then
-        if choreReady then Bridge.speakJob(BridgeTask.choreStartKey()) end
+        if choreReady then Bridge.speakJob(BridgeTask.choreStartKey(), nil, nil, { ack = true }) end
     else
         local startText = nil
         if kind == "cleanUp" then
@@ -4666,7 +4697,7 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         end
         if kind == "clearPlants" then
             BridgeTask.clearNeedCut = clearNeedPlants
-            Bridge.speak(clearNeedPlants and "JobStartNeedCutTool" or "JobStart")
+            Bridge.speakAck(clearNeedPlants and "JobStartNeedCutTool" or "JobStart")
         elseif kind == "tendCrops" then
             local needs = nil
             pcall(function()
@@ -4683,57 +4714,58 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         elseif kind == "anim" then
         elseif kind == "washSink" then
         elseif kind == "brushTeeth" then
-            Bridge.speakText(U.sayGet("BrushTeethNow"))
+            Bridge.speakAckText(U.sayGet("BrushTeethNow"))
         elseif kind == "smoke" then
-            Bridge.speak("SmokeStart")
+            Bridge.speakAck("SmokeStart")
         elseif kind == "eat" then
-            Bridge.speak("EatStart")
+            Bridge.speakAck("EatStart")
         elseif kind == "fillWater" then
+        elseif kind == "refuelGenerator" then
         elseif kind == "emptyFluid" then
         elseif kind == "shower" then
         elseif kind == "bath" then
         elseif kind == "climbLadder" then
         elseif kind == "roam" then
         elseif kind == "pryDoor" then
-            Bridge.speak("PryStart")
+            Bridge.speakAck("PryStart")
         elseif kind == "smashWindow" then
-            Bridge.speak("SmashWindowStart")
+            Bridge.speakAck("SmashWindowStart")
         elseif kind == "openDoors" then
-            Bridge.speak("DoorsOpenStart")
+            Bridge.speakAck("DoorsOpenStart")
         elseif kind == "closeDoors" then
-            Bridge.speak("DoorsCloseStart")
+            Bridge.speakAck("DoorsCloseStart")
         elseif kind == "closeWindows" then
-            Bridge.speak("WindowsCloseStart")
+            Bridge.speakAck("WindowsCloseStart")
         elseif kind == "openWindows" then
-            Bridge.speak("WindowsOpenStart")
+            Bridge.speakAck("WindowsOpenStart")
         elseif kind == "openCurtains" then
-            Bridge.speak("CurtainsOpenStart")
+            Bridge.speakAck("CurtainsOpenStart")
         elseif kind == "closeCurtains" then
-            Bridge.speak("CurtainsCloseStart")
+            Bridge.speakAck("CurtainsCloseStart")
         elseif kind == "lightsOn" then
-            Bridge.speak("LightsOnStart")
+            Bridge.speakAck("LightsOnStart")
         elseif kind == "lightsOff" then
-            Bridge.speak("LightsOffStart")
+            Bridge.speakAck("LightsOffStart")
         elseif kind == "deposit" then
-            Bridge.speak("JobDepositStart")
+            Bridge.speakAck("JobDepositStart")
         elseif kind == "petAnimals" then
-            Bridge.speak("JobPetStart")
+            Bridge.speakAck("JobPetStart")
         elseif kind == "tendAnimals" then
-            Bridge.speak("JobTendAnimalsStart")
+            Bridge.speakAck("JobTendAnimalsStart")
         elseif kind == "fillTroughs" then
-            Bridge.speak("JobTroughStart")
+            Bridge.speakAck("JobTroughStart")
         elseif kind == "animalCare" then
-            Bridge.speak("JobAnimalCareStart")
+            Bridge.speakAck("JobAnimalCareStart")
         elseif kind == "read" then
             local info = nil
             if targets ~= nil and targets[1] ~= nil and targets[1].item ~= nil then
                 info = BridgeTask.readInfoOf(targets[1].item)
             end
-            Bridge.speak((info ~= nil and info.kind == "lit") and "ReadStart" or "ReadStartSkill")
+            Bridge.speakAck((info ~= nil and info.kind == "lit") and "ReadStart" or "ReadStartSkill")
         elseif startText ~= nil then
-            Bridge.speakText(startText)
+            Bridge.speakAckText(startText)
         else
-            Bridge.speak("JobStart")
+            Bridge.speakAck("JobStart")
         end
     end
     local startExtra = ""
@@ -4751,6 +4783,8 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 end
 
 function BridgeTask.cancel(reason)
+    if Bridge ~= nil and type(Bridge.lootClear) == "function" then Bridge.lootClear("area") end
+    if Bridge ~= nil and type(Bridge.depositClearAll) == "function" then Bridge.depositClearAll() end
     if not BridgeTask.active then return "idle" end
     BridgeTask.nextJob = nil
     BridgeTask.cancelled = true
@@ -4762,6 +4796,7 @@ function BridgeTask.cancel(reason)
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local ckind = BridgeTask.kind
     local cid = BridgeTask.jobId
+    Bridge.noteEvent("job_cancel", tostring(ckind) .. " " .. tostring(reason))
     local def = ckind ~= nil and BridgeTask.kinds[ckind] or nil
     local usedPhase = BridgeTask.showerPhase or BridgeTask.bathPhase
     BridgeTask.cancelUsed = usedPhase ~= nil and usedPhase ~= "approach"
@@ -4811,6 +4846,8 @@ function BridgeTask.cancel(reason)
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -4835,6 +4872,7 @@ function BridgeTask.cancel(reason)
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     BridgeTask.layPlan = nil
@@ -4908,6 +4946,43 @@ function BridgeTask.finish()
     BridgeTask.clearNeedCut = nil
     local finishKind = BridgeTask.kind
     local finishId = BridgeTask.jobId
+    local finishLabel = tostring(finishKind)
+    if finishKind == "fillWater" and BridgeTask.fillSource ~= nil
+            and type(BridgeTask.fillSource.fluid) == "function" then
+        local fl = nil
+        pcall(function() fl = BridgeTask.fillSource.fluid() end)
+        if fl == Fluid.Petrol then finishLabel = "fillPetrol" end
+    end
+    local doneN = BridgeTask.doneCount or 0
+    local failN = BridgeTask.failCount or 0
+    local outcome = "none"
+    if BridgeTask.cancelled == true then
+        outcome = "cancelled"
+    elseif doneN > 0 and failN > 0 then
+        outcome = "partial"
+    elseif doneN > 0 then
+        outcome = "done"
+    elseif BridgeTask.blockedReason ~= nil then
+        outcome = "blocked"
+    end
+    local endText = finishLabel .. " " .. outcome
+    if doneN > 0 then endText = endText .. " done " .. tostring(doneN) end
+    if failN > 0 then endText = endText .. " fail " .. tostring(failN) end
+    if finishKind ~= "lootArea" then
+        Bridge.noteEvent("job_end", endText)
+        if finishKind ~= nil and Bridge.store ~= nil then
+            local jobs = BridgeData.jobsOf(Bridge.store)
+            if jobs[finishKind] ~= true then
+                jobs[finishKind] = true
+                Bridge.noteEvent("job_first", endText)
+                if Bridge.mp then
+                    pcall(function()
+                        sendClientCommand(BridgeData.owner(), "Bridge", "state", { jobs = BridgeData.cleanJobs(Bridge.store.jobs) })
+                    end)
+                end
+            end
+        end
+    end
     if BridgeRoute ~= nil then BridgeRoute.reset() end
     local def = BridgeTask.kind ~= nil and BridgeTask.kinds[BridgeTask.kind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, body) end
@@ -4936,6 +5011,8 @@ function BridgeTask.finish()
     BridgeTask.brushSoundAt = nil
     BridgeTask.brushSoundId = nil
     BridgeTask.fillSink = nil
+    BridgeTask.fillSource = nil
+    BridgeTask.refuel = nil
     BridgeTask.fillPhase = nil
     BridgeTask.fillItems = nil
     BridgeTask.fillItem = nil
@@ -4954,7 +5031,9 @@ function BridgeTask.finish()
     local wasLootFull = BridgeTask.lootFull == true
     local wasGrabOnly = BridgeTask.grabOnly == true
     local depositFull = BridgeTask.depositFull == true
-    local depositCount = tonumber(BridgeTask.depositCount)
+    if finishKind == "deposit" and Bridge ~= nil and type(Bridge.depositFlushAll) == "function" then
+        Bridge.depositFlushAll()
+    end
     BridgeTask.depositFull = nil
     BridgeTask.depositCount = nil
     BridgeTask.lootList = nil
@@ -4963,10 +5042,15 @@ function BridgeTask.finish()
     BridgeTask.lootPendingAt = nil
     BridgeTask.lootAct = nil
     BridgeTask.lootSrc = nil
+    BridgeTask.lootNames = nil
     BridgeTask.lootSettled = false
     BridgeTask.lootNextAt = nil
     BridgeTask.lootFullSaid = false
+    if finishKind == "lootArea" and Bridge ~= nil and type(Bridge.lootFlush) == "function" then
+        Bridge.lootFlush("area")
+    end
     BridgeTask.lootTook = 0
+    BridgeTask.lootNames = nil
     BridgeTask.lootNoRoom = 0
     BridgeTask.lootFull = false
     if body ~= nil then pcall(function() BridgeMove.stopPath(body) end) end
@@ -5046,11 +5130,15 @@ function BridgeTask.finish()
         elseif finishKind == "smashWindow" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("SmashWindowDone") else Bridge.speak("SmashWindowFail") end
         elseif finishKind == "sit" or finishKind == "lay" or finishKind == "exercise" or finishKind == "washSink"
-                or finishKind == "fillWater" or finishKind == "emptyFluid" or finishKind == "pryDoor"
+                or finishKind == "fillWater" or finishKind == "refuelGenerator" or finishKind == "emptyFluid" or finishKind == "pryDoor"
                 or finishKind == "shower" or finishKind == "bath" or finishKind == "anim" or finishKind == "harvestCrops"
                 or finishKind == "digFurrows" or finishKind == "sowSeeds"
                 or finishKind == "fertilizePlants" or finishKind == "tendCrops" or finishKind == "climbLadder"
                 or finishKind == "read" then
+            if (finishKind == "washSink" or finishKind == "shower" or finishKind == "bath")
+                    and (BridgeTask.doneCount or 0) > 0 then
+                Bridge.noteEvent("wash", tostring(finishKind) .. " x" .. tostring(BridgeTask.doneCount or 0))
+            end
         elseif finishKind == "brushTeeth" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakText(U.sayGet("MintyFresh")) end
         elseif finishKind == "smoke" then
@@ -5148,6 +5236,16 @@ function BridgeTask.progress()
             local span = BridgeTask.LOOT_ITEM_TIME or 30
             if span <= 0 then span = 1 end
             local p = (Bridge.time - BridgeTask.troughFeedStart) * U.ffMult() / span
+            if p < 0 then p = 0 elseif p > 1 then p = 1 end
+            return p
+        end
+    end
+    if BridgeTask.kind == "refuelGenerator" then
+        local T = BridgeTask.refuel
+        if T ~= nil and T.waterPourStart ~= nil and T.waterPourSpan ~= nil then
+            local span = T.waterPourSpan
+            if span <= 0 then span = 1 end
+            local p = (Bridge.time - T.waterPourStart) * U.ffMult() / span
             if p < 0 then p = 0 elseif p > 1 then p = 1 end
             return p
         end
@@ -5422,7 +5520,8 @@ function BridgeTask.watchdog(body, def)
     if kind == "roam" and BridgeTask.phase == "dwell" then return end
     if kind == "sit" or kind == "lay" or kind == "sleep" or kind == "exercise"
         or kind == "anim" or kind == "hug" or kind == "shower" or kind == "bath" or kind == "wash"
-        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat" then
+        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat"
+        or ((kind == "petAnimals" or kind == "tendAnimals") and BridgeTask.phase == "pose") then
         return
     end
     local now = Bridge.time
@@ -5758,8 +5857,8 @@ end
 function BridgeTask.smokePick(body)
     if body == nil then return nil end
     local items = nil
-    if BridgeGunRules ~= nil and type(BridgeGunRules.itemsOf) == "function" then
-        pcall(function() items = BridgeGunRules.itemsOf(body) end)
+    if BridgeInventoryScan ~= nil and type(BridgeInventoryScan.items) == "function" then
+        pcall(function() items = BridgeInventoryScan.items(body) end)
     end
     if type(items) ~= "table" then return nil end
     local pack = nil
@@ -5928,6 +6027,8 @@ end
 
 local function applyEat(body, item, pct)
     if body == nil or item == nil then return false end
+    local replace = nil
+    pcall(function() replace = item:getReplaceOnUse() end)
     local removed = false
     pcall(function()
         local cont = item:getContainer()
@@ -5938,6 +6039,15 @@ local function applyEat(body, item, pct)
     end)
     if not removed then
         pcall(BridgeCare.consume, item, Bridge.mp == true)
+    end
+    if type(replace) == "string" and replace ~= "" then
+        local fullType = nil
+        pcall(function() fullType = moduleDotType(item:getModule(), replace) end)
+        local empty = nil
+        if fullType ~= nil then pcall(function() empty = instanceItem(fullType) end) end
+        if empty ~= nil and BridgeGunRules ~= nil and type(BridgeGunRules.addToBody) == "function" then
+            pcall(BridgeGunRules.addToBody, body, empty)
+        end
     end
     if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
     return true
@@ -6504,7 +6614,6 @@ BridgeTask.routeObstacle = U.routeObstacle
 BridgeTask.routeAway = U.routeAway
 BridgeTask.routeAbort = U.routeAbort
 BridgeTask.doorDebugDist = U.doorDebugDist
-BridgeTask.roomExitCount = U.roomExitCount
 BridgeTask.playerOnSquare = playerOnSquare
 
 

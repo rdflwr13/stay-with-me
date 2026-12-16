@@ -56,6 +56,8 @@
     "Sandbox_StayWithMe_RelationshipGainMultiplier_tooltip": "Scales how fast friendship and romance grow from all sources. Applied after the daily caps and only to gains, never to losses. 1.0 = default.",
     "Sandbox_StayWithMe_DailyFriendCap": "Daily Friendship Cap",
     "Sandbox_StayWithMe_DailyFriendCap_tooltip": "Base friendship gained per day from talking, deeds and gifts before tier and relaxed bonuses. Default 10.",
+    "Sandbox_StayWithMe_DailyFriendLossCap": "Daily Friendship Loss Cap",
+    "Sandbox_StayWithMe_DailyFriendLossCap_tooltip": "Maximum friendship lost per day from typed LLM chat. Default 5.",
     "Sandbox_StayWithMe_DailyRomanceCap": "Daily Romance Cap",
     "Sandbox_StayWithMe_DailyRomanceCap_tooltip": "Base romance gained per day before tier and relaxed bonuses. Only applies once romance is open. Default 6.",
     "Sandbox_StayWithMe_GiftAffectionMultiplier": "Gift Affection Multiplier",

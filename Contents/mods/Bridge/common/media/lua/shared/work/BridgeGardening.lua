@@ -643,7 +643,7 @@ function BridgeGardening.destForRecs(body, recs, chr)
     return main
 end
 
-function BridgeGardening.harvestWithBag(plant, dest, skill)
+function BridgeGardening.harvestWithBag(plant, dest, skill, body)
     if plant == nil or dest == nil then return false, "gone", 0 end
     if SFarmingSystem == nil or SFarmingSystem.instance == nil then return false, "error", 0 end
     local target = plant
@@ -661,6 +661,16 @@ function BridgeGardening.harvestWithBag(plant, dest, skill)
         getInventory = function(self) return dest end,
         getStats = function(self) return { remove = function() end } end,
     }
+    if body ~= nil then
+        setmetatable(proxy, { __index = function(_, key)
+            local v = nil
+            pcall(function() v = body[key] end)
+            if type(v) == "function" then
+                return function(_, ...) return v(body, ...) end
+            end
+            return v
+        end })
+    end
     local halo, saved = HaloTextHelper, nil
     if halo ~= nil then
         saved = halo.addText
@@ -760,7 +770,7 @@ function BridgeGardening.harvestLocal(body, plant, dest, skill)
     if plant == nil or dest == nil then return false, "gone", 0 end
     local chr = body
     if not BridgeGardening.roomFor(dest, plant, skill, chr) then return false, "bagfull", 0 end
-    return BridgeGardening.harvestWithBag(plant, dest, skill)
+    return BridgeGardening.harvestWithBag(plant, dest, skill, body)
 end
 
 function BridgeGardening.requestHarvest(id, target)

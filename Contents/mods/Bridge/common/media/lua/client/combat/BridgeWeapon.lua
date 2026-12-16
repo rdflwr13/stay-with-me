@@ -124,6 +124,7 @@ end
 
 function BridgeWeapon.isAssigned(body, item)
     if item == nil or BridgeWeapon.assignedId == nil then return false end
+    if not BridgeWeapon.isMelee(item) then return false end
     local yes = false
     pcall(function() yes = item:getID() == BridgeWeapon.assignedId end)
     return yes
@@ -377,7 +378,7 @@ function BridgeWeapon.putAway(body)
     BridgeWeapon.cancelMove(body)
     local hand = body:getPrimaryHandItem()
     local changed = false
-    if hand ~= nil and isWeapon(hand) then
+    if hand ~= nil and BridgeWeapon.isMelee(hand) then
         local item = hand
         clearHands(body)
         local slot = BridgeWeapon.slotFor(body, item)
@@ -386,6 +387,10 @@ function BridgeWeapon.putAway(body)
             attach(body, item)
         end
         BridgeWeapon.info = "put away " .. tostring(item:getType())
+        changed = true
+    elseif hand ~= nil and isHandWeapon(hand) then
+        clearHands(body)
+        BridgeWeapon.info = "put away " .. tostring(hand:getType())
         changed = true
     else
         local sec = body:getSecondaryHandItem()
@@ -455,21 +460,14 @@ function BridgeWeapon.bestOwn(body, mainOnly)
     if bestAt == tick and bestBody == body and bestMain == mainOnly then return bestVal end
     local best, bestS, bestC = nil, -1, -1
     pcall(function()
-        local function walk(c, depth)
-            local items = c:getItems()
-            for i = 0, items:size() - 1 do
-                local it = items:get(i)
-                if it ~= nil then
-                    if ownable(it) then
-                        local st, cond = strength(it), 0
-                        pcall(function() cond = it:getCondition() end)
-                        if st > bestS or (st == bestS and cond > bestC) then best, bestS, bestC = it, st, cond end
-                    end
-                    if not mainOnly and depth < 2 and instanceof(it, "InventoryContainer") then walk(it:getInventory(), depth + 1) end
-                end
+        local list = BridgeInventoryScan.items(body, { maxDepth = mainOnly and 0 or 2 })
+        for _, it in ipairs(list) do
+            if ownable(it) then
+                local st, cond = strength(it), 0
+                pcall(function() cond = it:getCondition() end)
+                if st > bestS or (st == bestS and cond > bestC) then best, bestS, bestC = it, st, cond end
             end
         end
-        walk(body:getInventory(), 0)
     end)
     bestAt, bestBody, bestMain, bestVal = tick, body, mainOnly, best
     return best

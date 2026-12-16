@@ -516,6 +516,7 @@ function BridgeHorse.activate(player, horse, body)
     pcall(function() if BridgeFight ~= nil and type(BridgeFight.reset) == "function" then BridgeFight.reset(body) end end)
     BridgeHorse.pin(body, horse, player)
     if type(Bridge.speak) == "function" then pcall(function() Bridge.speak("HorseMount") end) end
+    Bridge.noteEvent("horse", "mount")
     log("horse passenger seated")
     return true
 end
@@ -604,6 +605,7 @@ function BridgeHorse.release(reason, speak)
     if speak and Bridge ~= nil and type(Bridge.speak) == "function" then
         pcall(function() Bridge.speak("HorseDismount") end)
     end
+    Bridge.noteEvent("horse", "dismount " .. tostring(reason))
     log("horse passenger released: " .. tostring(reason))
     return true
 end
@@ -859,7 +861,6 @@ end
 
 pcall(BridgeHorse.install)
 
--- Horse Mod slowdown wrapper (merged from BridgeHorseSlowdown.lua)
 BridgeHorseSlowdown = BridgeHorseSlowdown or {}
 local installed = false
 

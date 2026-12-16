@@ -221,12 +221,6 @@ function BridgeParked.enter(car, why)
     local n = 0
     pcall(function() n = BridgeParked.rebuild() end)
     pcall(BridgeParked.calibrate)
-    pcall(function()
-        local binv = nil
-        if Bridge ~= nil and Bridge.body ~= nil then binv = Bridge.body:getInventory() end
-        BridgeParked.dumpItems("real", binv, nil)
-        BridgeParked.dumpItems("parked", BridgeParked.main, BridgeParked.extra)
-    end)
     if isMP() then pcall(BridgeParked.notifyServer, true) end
     refreshPanels()
     log(string.format("enter (%s): %d records", tostring(why), tonumber(n) or 0))
@@ -449,40 +443,7 @@ function BridgeParked.calibrate()
         base = raw - cut
     end
     BridgeParked.loadOffset = base - raw
-    log(string.format("weight calibrated: raw=%.2f real=%.2f offset=%.2f", raw, base, BridgeParked.loadOffset))
     return BridgeParked.loadOffset
-end
-
-function BridgeParked.dumpItems(tag, container, extra)
-    if container == nil or BridgeLog == nil or not BridgeLog.on() then return end
-    pcall(function()
-        local items = container:getItems()
-        local raw = 0
-        for i = 0, items:size() - 1 do
-            local it = items:get(i)
-            if it ~= nil then
-                local un, eq, hb, aw, cw, red = 0, 0, 0, 0, 0, 0
-                pcall(function() un = it:getUnequippedWeight() end)
-                pcall(function() eq = it:getEquippedWeight() end)
-                pcall(function() hb = it:getHotbarEquippedWeight() end)
-                pcall(function() aw = it:getActualWeight() end)
-                pcall(function() cw = it:getContentsWeight() end)
-                local fnRed = it.getWeightReduction
-                if fnRed ~= nil then pcall(function() red = fnRed(it) end) end
-                local f = (extra ~= nil) and extra[it] or nil
-                local flags = ((f ~= nil and f.w == true) and "W" or "-")
-                    .. ((f ~= nil and ((tonumber(f.h) or 0) > 0 or f.as == true)) and "H" or "-")
-                    .. ((f ~= nil and f.ga ~= nil) and "B" or "-")
-                print(string.format("[BridgeParked] DBG %s %-34s %s un=%.3f eq=%.3f hb=%.3f aw=%.3f cw=%.3f red=%s",
-                    tag, tostring(it:getFullType()), flags, un, eq, hb, aw, cw, tostring(red)))
-                raw = raw + un
-            end
-        end
-        local capW, conW = "?", "?"
-        pcall(function() capW = string.format("%.3f", container:getCapacityWeight()) end)
-        pcall(function() conW = string.format("%.3f", container:getContentsWeight()) end)
-        print(string.format("[BridgeParked] DBG %s totals raw=%.3f capacityWeight=%s contentsWeight=%s", tag, raw, capW, conW))
-    end)
 end
 
 function BridgeParked.wrapLoad()
