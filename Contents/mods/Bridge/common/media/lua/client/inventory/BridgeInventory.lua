@@ -395,11 +395,17 @@ function BridgeInventory.skin(b, rec)
     pcall(function()
         local own = BridgeWeapon.attached
         local keep = (own ~= nil and BridgeWeapon.body == b) and own.item or nil
+        local gunKeep = nil
+        if BridgeGunfight ~= nil and BridgeGunfight.attached ~= nil and BridgeGunfight.attached.item ~= nil then
+            if BridgeGunfight.body == nil or BridgeGunfight.body == b then
+                gunKeep = BridgeGunfight.attached.item
+            end
+        end
         local at = b:getAttachedItems()
         for i = at:size() - 1, 0, -1 do
             local it = at:getItemByIndex(i)
             local gear = it ~= nil and BridgeGear ~= nil and BridgeGear.isGear(b, it)
-            if it ~= nil and it ~= keep and not gear then b:removeAttachedItem(it) end
+            if it ~= nil and it ~= keep and it ~= gunKeep and not gear then b:removeAttachedItem(it) end
         end
     end)
     local skin = BridgeData.skinOf(rec)

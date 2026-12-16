@@ -1004,7 +1004,32 @@ end
 function BridgeGunfight.unassign(body, reason)
     if BridgeGunfight.assignedId == nil then return false end
     local item = BridgeGunfight.gunItem
-    if BridgeGunfight.drawn then pcall(function() BridgeGunfight.stow(body) end) end
+    local inHand = false
+    if item ~= nil and body ~= nil then
+        pcall(function()
+            inHand = body:getPrimaryHandItem() == item or body:getSecondaryHandItem() == item
+        end)
+    end
+    if BridgeGunfight.drawn or inHand then pcall(function() BridgeGunfight.stow(body) end) end
+    local attached = BridgeGunfight.attached
+    if attached ~= nil and attached.item ~= nil and body ~= nil then
+        local a = attached.item
+        pcall(function() body:removeAttachedItem(a) end)
+        pcall(function()
+            if a.setAttachedToModel ~= nil then a:setAttachedToModel(nil) end
+            if a.setAttachedSlotType ~= nil then a:setAttachedSlotType(nil) end
+            if a.setAttachedSlot ~= nil then a:setAttachedSlot(-1) end
+        end)
+    end
+    if item ~= nil and body ~= nil then
+        pcall(function() if body:isAttachedItem(item) then body:removeAttachedItem(item) end end)
+        pcall(function()
+            if item.setAttachedToModel ~= nil then item:setAttachedToModel(nil) end
+            if item.setAttachedSlotType ~= nil then item:setAttachedSlotType(nil) end
+            if item.setAttachedSlot ~= nil then item:setAttachedSlot(-1) end
+        end)
+    end
+    BridgeGunfight.attached = nil
     BridgeGunfight.clearManualEjectHold()
     setMark(item, false)
     local was = BridgeGunfight.gun and BridgeGunfight.gun.fullType or "?"
@@ -1245,7 +1270,7 @@ local function maintenancePlant(body, name)
             or BridgeMove.pathing == true or BridgeMove.redMoving == true
     end
     if BridgeGunfight.reloadFleeMoving or BridgeGunfight.standoffMoving
-            or (Bridge ~= nil and Bridge.follow) or moving then
+            or moving then
         if BridgeGunfight.maintainSkip ~= name then
             BridgeGunfight.maintainSkip = name
             if BridgeMove ~= nil and type(BridgeMove.followDebug) == "function" then
@@ -6963,6 +6988,18 @@ function BridgeGunfight.reset()
     BridgeGunfight.target = nil
     BridgeGunfight.state = "idle"
     BridgeGunfight.drawn = false
+    if Bridge.body ~= nil then
+        pcall(function() detachGun(Bridge.body) end)
+        local gi = BridgeGunfight.gunItem
+        if gi ~= nil then
+            pcall(function() if Bridge.body:isAttachedItem(gi) then Bridge.body:removeAttachedItem(gi) end end)
+            pcall(function()
+                if gi.setAttachedToModel ~= nil then gi:setAttachedToModel(nil) end
+                if gi.setAttachedSlotType ~= nil then gi:setAttachedSlotType(nil) end
+                if gi.setAttachedSlot ~= nil then gi:setAttachedSlot(-1) end
+            end)
+        end
+    end
     BridgeGunfight.attached = nil
     BridgeGunfight.aimUntil = nil
     BridgeGunfight.nextShotAt = nil

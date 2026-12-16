@@ -2915,19 +2915,11 @@ function BridgeGunRules.removeOneLooseRound(body, desc, items, owner)
             end
         end
         if found ~= nil then
-            local id = nil
-            pcall(function() id = found:getID() end)
+            local container = nil
+            pcall(function() container = found:getContainer() end)
             local removed = nil
-            if id ~= nil then
-                pcall(function() removed = BridgeGunRules.removeItemById(body, id) end)
-            end
-            if removed == nil then
-                pcall(function()
-                    local container = found:getContainer()
-                    if container ~= nil then
-                        removed = container:RemoveOneOf(key, false)
-                    end
-                end)
+            if container ~= nil then
+                pcall(function() removed = container:RemoveOneOf(key, false) end)
             end
             if removed ~= nil then
                 BridgeGunRules.bumpItems()

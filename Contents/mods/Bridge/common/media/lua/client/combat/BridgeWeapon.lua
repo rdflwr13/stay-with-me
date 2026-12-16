@@ -124,6 +124,7 @@ end
 
 function BridgeWeapon.isAssigned(body, item)
     if item == nil or BridgeWeapon.assignedId == nil then return false end
+    if not BridgeWeapon.isMelee(item) then return false end
     local yes = false
     pcall(function() yes = item:getID() == BridgeWeapon.assignedId end)
     return yes
@@ -377,7 +378,7 @@ function BridgeWeapon.putAway(body)
     BridgeWeapon.cancelMove(body)
     local hand = body:getPrimaryHandItem()
     local changed = false
-    if hand ~= nil and isWeapon(hand) then
+    if hand ~= nil and BridgeWeapon.isMelee(hand) then
         local item = hand
         clearHands(body)
         local slot = BridgeWeapon.slotFor(body, item)
@@ -386,6 +387,10 @@ function BridgeWeapon.putAway(body)
             attach(body, item)
         end
         BridgeWeapon.info = "put away " .. tostring(item:getType())
+        changed = true
+    elseif hand ~= nil and isHandWeapon(hand) then
+        clearHands(body)
+        BridgeWeapon.info = "put away " .. tostring(hand:getType())
         changed = true
     else
         local sec = body:getSecondaryHandItem()
