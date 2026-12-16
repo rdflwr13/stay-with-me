@@ -5118,6 +5118,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Ich lege mich zu dir.",
     "IGUI_NotAlone_Say_TogetherFail": "Ich kann nicht zu dir.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "Neben dir ist kein Platz.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "Ich kann die andere Seite des Bettes nicht erreichen.",
     "IGUI_NotAlone_Say_ChoreStart1": "Ich kümmere mich darum.",
     "IGUI_NotAlone_Say_ChoreStart2": "Alles klar, bin dran.",
     "IGUI_NotAlone_Say_ChoreStart3": "Gib mir eine Minute.",

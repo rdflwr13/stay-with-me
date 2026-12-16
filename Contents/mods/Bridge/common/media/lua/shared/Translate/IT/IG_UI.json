@@ -5078,6 +5078,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Mi sdraio con te.",
     "IGUI_NotAlone_Say_TogetherFail": "Non posso raggiungerti.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "Non c'è posto accanto a te.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "Non riesco a raggiungere l'altro lato del letto.",
     "IGUI_NotAlone_Say_ChoreStart1": "Me ne occupo.",
     "IGUI_NotAlone_Say_ChoreStart2": "Va bene, ci sono.",
     "IGUI_NotAlone_Say_ChoreStart3": "Dammi un minuto.",

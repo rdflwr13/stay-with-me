@@ -163,6 +163,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Lying with you.",
     "IGUI_NotAlone_Say_TogetherFail": "Can't join you.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "No room next to you.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "I can't reach the other side of the bed.",
     "IGUI_NotAlone_Say_Lay": "I'll lie down.",
     "IGUI_NotAlone_Say_GetUp": "Up.",
     "IGUI_NotAlone_Say_Sleep": "Just resting my eyes.",

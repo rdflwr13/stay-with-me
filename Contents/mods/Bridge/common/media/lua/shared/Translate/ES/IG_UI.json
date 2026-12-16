@@ -5119,6 +5119,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Me tumbo contigo.",
     "IGUI_NotAlone_Say_TogetherFail": "No puedo acompañarte.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "No hay sitio a tu lado.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "No puedo llegar al otro lado de la cama.",
     "IGUI_NotAlone_Say_ChoreStart1": "Me pongo con eso.",
     "IGUI_NotAlone_Say_ChoreStart2": "Vale, voy.",
     "IGUI_NotAlone_Say_ChoreStart3": "Dame un minuto.",

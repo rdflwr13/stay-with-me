@@ -7,7 +7,7 @@ folder so updates and resubscribes cannot delete it.
 ## Install
 
 1. Enable **Stay With Me - Custom Lines (Optional)** in the mod list.
-2. Create `C:\Users\<you>\Zomboid\Lua\StayWithMeLines\IG_UI.json`.
+2. Create `C:\Users\<you>\Zomboid\mod_storage\StayWithMeLines\IG_UI.json`.
 3. Restart the game or reload the save after editing the file.
 
 ## Format

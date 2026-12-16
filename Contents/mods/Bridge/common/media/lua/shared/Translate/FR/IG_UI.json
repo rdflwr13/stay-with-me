@@ -5078,6 +5078,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Je m'allonge avec toi.",
     "IGUI_NotAlone_Say_TogetherFail": "Je ne peux pas te rejoindre.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "Pas de place à côté de toi.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "Je ne peux pas atteindre l'autre côté du lit.",
     "IGUI_NotAlone_Say_ChoreStart1": "Je m'en occupe.",
     "IGUI_NotAlone_Say_ChoreStart2": "Bon, j'y vais.",
     "IGUI_NotAlone_Say_ChoreStart3": "Donne-moi une minute.",

@@ -5078,6 +5078,7 @@
     "IGUI_NotAlone_Say_LayTogether": "Vou deitar com você.",
     "IGUI_NotAlone_Say_TogetherFail": "Não consigo te acompanhar.",
     "IGUI_NotAlone_Say_TogetherNoRoom": "Não tem espaço do seu lado.",
+    "IGUI_NotAlone_Say_LayTogetherBlocked": "Não consigo alcançar o outro lado da cama.",
     "IGUI_NotAlone_Say_ChoreStart1": "Já vou cuidar disso.",
     "IGUI_NotAlone_Say_ChoreStart2": "Certo, já vou.",
     "IGUI_NotAlone_Say_ChoreStart3": "Me dá um minuto.",
