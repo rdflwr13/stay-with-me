@@ -9,6 +9,49 @@ S.TTL_MS = 120000
 S.EMPTY_TTL_MS = 5000
 S.DEBUG = false
 
+local function defIsResidential(def) return def:isResidential() end
+local function defIsShop(def) return def:isShop() end
+local function defGetRooms(def) return def:getRooms() end
+local function roomsSize(rooms) return rooms:size() end
+local function roomsGet(rooms, i) return rooms:get(i) end
+local function roomGetName(room) return room:getName() end
+local function roomGetPos(room) return room:getX(), room:getY(), room.level end
+local function defGetXY(def) return def:getX(), def:getY() end
+local function defGetMinLevel(def) return def:getMinLevel() end
+local function cellGridSquare(x, y, z) return getCell():getGridSquare(x, y, z) end
+local function defGetRoomsNumber(def) return def:getRoomsNumber() end
+local function defIsEntirelyEmptyOutside(def) return def:isEntirelyEmptyOutside() end
+local function defGetBounds(def) return def:getX(), def:getY(), def:getX2(), def:getY2() end
+local function defGetIDString(def) return def:getIDString() end
+local function buildingGetID(b) return b:getID() end
+local function defGetLevels(def) return def:getMinLevel(), def:getMaxLevel() end
+local function defIsBasement(def) return def:isBasement() end
+local function defIsHasBeenVisited(def) return def:isHasBeenVisited() end
+local function defIsAllExplored(def) return def:isAllExplored() end
+local function defIsAlarmed(def) return def:isAlarmed() end
+local function squareGetBuilding(sq) return sq:getBuilding() end
+local function buildingHasWater(iso) return iso:hasWater() end
+local function buildingIsToxic(iso) return iso:isToxic() end
+local function defCellOrigin(def) return def:getX(), def:getY(), def:getMinLevel() end
+local function itemPickerKeyName(sq)
+    if ItemPickerJava ~= nil and ItemPickerJava.KeyNamer ~= nil
+            and type(ItemPickerJava.KeyNamer.getName) == "function" then
+        return ItemPickerJava.KeyNamer.getName(sq)
+    end
+    return nil
+end
+local function metaGridNow() return getWorld():getMetaGrid() end
+local function newArrayList() return ArrayList.new() end
+local function metaBuildingsIntersect(meta, x, y, w, h, result)
+    return meta:getBuildingsIntersecting(x, y, w, h, result)
+end
+local function listSize(list) return list:size() end
+local function listGet(list, i) return list:get(i) end
+local function metaZonesIntersect(meta, x, y, z, w, h)
+    return meta:getZonesIntersecting(x, y, z, w, h)
+end
+local function zoneGetType(zone) return zone:getType() end
+
 S.stats = {
     builds = 0, hits = 0, misses = 0, queries = 0,
     lastMs = 0, maxMs = 0, lastError = nil,
@@ -63,8 +106,10 @@ end
 local function kindOf(def)
     local residential = false
     local shop = false
-    pcall(function() residential = def:isResidential() == true end)
-    pcall(function() shop = def:isShop() == true end)
+    local okRes, resValue = pcall(defIsResidential, def)
+    if okRes and resValue == true then residential = true end
+    local okShop, shopValue = pcall(defIsShop, def)
+    if okShop and shopValue == true then shop = true end
     if residential then return "house" end
     if shop then return "store" end
     return "building"
@@ -177,16 +222,20 @@ local KEY_LABEL = {
 
 local function roomHas(def, needle)
     local rooms = nil
-    pcall(function() rooms = def:getRooms() end)
+    local okRooms, roomsValue = pcall(defGetRooms, def)
+    if okRooms then rooms = roomsValue end
     if rooms == nil then return false end
     local n = 0
-    pcall(function() n = rooms:size() end)
+    local okSize, sizeValue = pcall(roomsSize, rooms)
+    if okSize and sizeValue ~= nil then n = sizeValue end
     for i = 0, n - 1 do
         local room = nil
-        pcall(function() room = rooms:get(i) end)
+        local okRoom, roomValue = pcall(roomsGet, rooms, i)
+        if okRoom then room = roomValue end
         if room ~= nil then
             local name = nil
-            pcall(function() name = room:getName() end)
+            local okName, nameValue = pcall(roomGetName, room)
+            if okName then name = nameValue end
             if type(name) == "string" and string.find(string.lower(name), needle, 1, true) ~= nil then
                 return true
             end
@@ -197,25 +246,32 @@ end
 
 local function buildingSquare(def)
     local rooms = nil
-    pcall(function() rooms = def:getRooms() end)
+    local okRooms, roomsValue = pcall(defGetRooms, def)
+    if okRooms then rooms = roomsValue end
     if rooms == nil then return nil end
     local n = 0
-    pcall(function() n = rooms:size() end)
+    local okSize, sizeValue = pcall(roomsSize, rooms)
+    if okSize and sizeValue ~= nil then n = sizeValue end
     if n <= 0 then return nil end
     local room = nil
-    pcall(function() room = rooms:get(0) end)
+    local okRoom, roomValue = pcall(roomsGet, rooms, 0)
+    if okRoom then room = roomValue end
     if room == nil then return nil end
     local rx, ry, rz = nil, nil, nil
-    pcall(function() rx, ry, rz = room:getX(), room:getY(), room.level end)
+    local okPos, px, py, pz = pcall(roomGetPos, room)
+    if okPos then rx, ry, rz = px, py, pz end
     local sq = nil
     if rx ~= nil and ry ~= nil then
-        pcall(function() sq = getCell():getGridSquare(rx, ry, rz or 0) end)
+        local okSq, sqValue = pcall(cellGridSquare, rx, ry, rz or 0)
+        if okSq then sq = sqValue end
     end
     if sq == nil then
         local bx, by, bz = nil, nil, nil
-        pcall(function() bx, by, bz = def:getX(), def:getY(), def:getMinLevel() end)
+        local okOrigin, ox, oy, oz = pcall(defCellOrigin, def)
+        if okOrigin then bx, by, bz = ox, oy, oz end
         if bx ~= nil and by ~= nil then
-            pcall(function() sq = getCell():getGridSquare(bx, by, bz or 0) end)
+            local okSq, sqValue = pcall(cellGridSquare, bx, by, bz or 0)
+            if okSq then sq = sqValue end
         end
     end
     return sq
@@ -223,17 +279,21 @@ end
 
 local function countRooms(def, needle, exact)
     local rooms = nil
-    pcall(function() rooms = def:getRooms() end)
+    local okRooms, roomsValue = pcall(defGetRooms, def)
+    if okRooms then rooms = roomsValue end
     if rooms == nil then return 0 end
     local n = 0
-    pcall(function() n = rooms:size() end)
+    local okSize, sizeValue = pcall(roomsSize, rooms)
+    if okSize and sizeValue ~= nil then n = sizeValue end
     local count = 0
     for i = 0, n - 1 do
         local room = nil
-        pcall(function() room = rooms:get(i) end)
+        local okRoom, roomValue = pcall(roomsGet, rooms, i)
+        if okRoom then room = roomValue end
         if room ~= nil then
             local name = nil
-            pcall(function() name = room:getName() end)
+            local okName, nameValue = pcall(roomGetName, room)
+            if okName then name = nameValue end
             if type(name) == "string" then
                 local low = string.lower(name)
                 local hit = false
@@ -253,12 +313,8 @@ local function keyLabel(def, sq)
     if sq == nil then sq = buildingSquare(def) end
     if sq == nil then return nil end
     local name = nil
-    pcall(function()
-        if ItemPickerJava ~= nil and ItemPickerJava.KeyNamer ~= nil
-                and type(ItemPickerJava.KeyNamer.getName) == "function" then
-            name = ItemPickerJava.KeyNamer.getName(sq)
-        end
-    end)
+    local okName, nameValue = pcall(itemPickerKeyName, sq)
+    if okName then name = nameValue end
     if type(name) == "string" and name ~= "" then
         return KEY_LABEL[name] or string.gsub(name, "_", " ")
     end
@@ -270,56 +326,71 @@ end
 local function recordFromDef(b, def)
     if def == nil then return nil end
     local rooms = 0
-    pcall(function() rooms = tonumber(def:getRoomsNumber()) or 0 end)
+    local okRoomsNum, roomsNum = pcall(defGetRoomsNumber, def)
+    if okRoomsNum then rooms = tonumber(roomsNum) or 0 end
     if rooms <= 0 then return nil end
 
     local emptyOutside = false
-    pcall(function() emptyOutside = def:isEntirelyEmptyOutside() == true end)
+    local okEmpty, emptyValue = pcall(defIsEntirelyEmptyOutside, def)
+    if okEmpty and emptyValue == true then emptyOutside = true end
     if emptyOutside then return nil end
 
     local x1, y1, x2, y2 = nil, nil, nil, nil
-    pcall(function()
-        x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
-    end)
+    local okBounds, bx1, by1, bx2, by2 = pcall(defGetBounds, def)
+    if okBounds then x1, y1, x2, y2 = bx1, by1, bx2, by2 end
     if x1 == nil or y1 == nil or x2 == nil or y2 == nil then return nil end
     if x2 <= x1 or y2 <= y1 then return nil end
 
     local id = nil
-    pcall(function() id = tostring(def:getIDString()) end)
+    local okId, idValue = pcall(defGetIDString, def)
+    if okId then id = tostring(idValue) end
     if id == nil or id == "" or id == "0" then
         if b ~= nil then
             local n = nil
-            pcall(function() n = b:getID() end)
+            local okBldId, bldId = pcall(buildingGetID, b)
+            if okBldId then n = bldId end
             if n ~= nil then id = tostring(n) end
         end
     end
     if id == nil or id == "" or id == "0" then return nil end
 
     local minLevel, maxLevel = nil, nil
-    pcall(function() minLevel, maxLevel = def:getMinLevel(), def:getMaxLevel() end)
+    local okLevels, mn, mx = pcall(defGetLevels, def)
+    if okLevels then minLevel, maxLevel = mn, mx end
     local floors = 1
     if type(minLevel) == "number" and type(maxLevel) == "number" and maxLevel >= minLevel then
         floors = maxLevel - minLevel + 1
     end
 
     local basement = false
-    pcall(function() basement = def:isBasement() == true end)
+    local okBasement, basementValue = pcall(defIsBasement, def)
+    if okBasement and basementValue == true then basement = true end
     if not basement and type(minLevel) == "number" then basement = minLevel < 0 end
 
     local visited = false
-    pcall(function() visited = def:isHasBeenVisited() == true end)
-    if not visited then pcall(function() visited = def:isAllExplored() == true end) end
+    local okVisited, visitedValue = pcall(defIsHasBeenVisited, def)
+    if okVisited and visitedValue == true then visited = true end
+    if not visited then
+        local okExplored, exploredValue = pcall(defIsAllExplored, def)
+        if okExplored and exploredValue == true then visited = true end
+    end
 
     local alarmed = false
-    pcall(function() alarmed = def:isAlarmed() == true end)
+    local okAlarmed, alarmedValue = pcall(defIsAlarmed, def)
+    if okAlarmed and alarmedValue == true then alarmed = true end
 
     local sq = buildingSquare(def)
     local iso = nil
-    if sq ~= nil then pcall(function() iso = sq:getBuilding() end) end
+    if sq ~= nil then
+        local okIso, isoValue = pcall(squareGetBuilding, sq)
+        if okIso then iso = isoValue end
+    end
     local water, toxic = nil, nil
     if iso ~= nil then
-        pcall(function() water = iso:hasWater() == true end)
-        pcall(function() toxic = iso:isToxic() == true end)
+        local okWater, waterValue = pcall(buildingHasWater, iso)
+        if okWater then water = waterValue == true end
+        local okToxic, toxicValue = pcall(buildingIsToxic, iso)
+        if okToxic then toxic = toxicValue == true end
     end
 
     return {
@@ -346,20 +417,24 @@ local memo = {}
 
 local function buildingsNear(x, y, radius)
     local meta = nil
-    pcall(function() meta = getWorld():getMetaGrid() end)
+    local okMeta, metaValue = pcall(metaGridNow)
+    if okMeta then meta = metaValue end
     if meta == nil then return nil end
     local result = nil
-    pcall(function() result = ArrayList.new() end)
+    local okResult, resultValue = pcall(newArrayList)
+    if okResult then result = resultValue end
     if result == nil then return nil end
     local r = math.max(1, math.floor(tonumber(radius) or S.RADIUS))
-    pcall(function() meta:getBuildingsIntersecting(x - r, y - r, 2 * r, 2 * r, result) end)
+    pcall(metaBuildingsIntersect, meta, x - r, y - r, 2 * r, 2 * r, result)
     local list = {}
     local seen = {}
     local n = 0
-    pcall(function() n = result:size() end)
+    local okSize, sizeValue = pcall(listSize, result)
+    if okSize and sizeValue ~= nil then n = sizeValue end
     for i = 0, n - 1 do
         local def = nil
-        pcall(function() def = result:get(i) end)
+        local okDef, defValue = pcall(listGet, result, i)
+        if okDef then def = defValue end
         local rec = recordFromDef(nil, def)
         if rec ~= nil and not seen[rec.id] then
             seen[rec.id] = true
@@ -371,25 +446,28 @@ end
 
 local function zonesFor(cell, x, y, z, radius)
     local meta = nil
-    pcall(function() meta = getWorld():getMetaGrid() end)
+    local okMeta, metaValue = pcall(metaGridNow)
+    if okMeta then meta = metaValue end
     if meta == nil then return nil end
 
     local r = math.max(1, math.floor(tonumber(radius) or S.RADIUS))
     local list = nil
-    pcall(function()
-        list = meta:getZonesIntersecting(x - r, y - r, z, 2 * r, 2 * r)
-    end)
+    local okList, listValue = pcall(metaZonesIntersect, meta, x - r, y - r, z, 2 * r, 2 * r)
+    if okList then list = listValue end
     if list == nil then return nil end
 
     local out = {}
     local n = 0
-    pcall(function() n = list:size() end)
+    local okSize, sizeValue = pcall(listSize, list)
+    if okSize and sizeValue ~= nil then n = sizeValue end
     for i = 0, n - 1 do
         local zone = nil
-        pcall(function() zone = list:get(i) end)
+        local okZone, zoneValue = pcall(listGet, list, i)
+        if okZone then zone = zoneValue end
         if zone ~= nil then
             local t = nil
-            pcall(function() t = zone:getType() end)
+            local okType, typeValue = pcall(zoneGetType, zone)
+            if okType then t = typeValue end
             if t == "BuildingName" then
                 out[#out + 1] = zone
             end

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "src-llm"
+$src = Join-Path $Root "Contents\mods\src\llmsupport"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeLLMSupport\common\media\java\client\StayWithMeLLMSupport.jar"
 $tmp = Join-Path $env:TEMP ("swmllm-" + [guid]::NewGuid().ToString("N"))

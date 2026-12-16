@@ -963,6 +963,8 @@ end
 
 
 local objectChunkCache = {}
+local objectChunkCount = 0
+local OBJECT_CHUNK_CACHE_MAX = 256
 
 BridgeWorkSelect.chunkStats = { rebuild = 0, hit = 0, squares = 0 }
 
@@ -987,7 +989,33 @@ end
 
 function BridgeWorkSelect.clearChunks()
     objectChunkCache = {}
+    objectChunkCount = 0
 end
+
+local function chunkCellNow() return getCell() end
+local function chunkListSize(list) return list:size() end
+local function chunkListGet(list, i) return list:get(i) end
+local function chunkGridSquare(cell, x, y, z) return cell:getGridSquare(x, y, z) end
+local function chunkGetTree(sq) return sq:getTree() end
+local function chunkGetHutch(sq) return sq:getHutch() end
+local function chunkGetTrough(sys, sq) return sys:getLuaObjectOnSquare(sq) end
+local function chunkWindowOnEdge(sq, north) return BridgeDoors.windowOnEdge(sq, north) end
+
+local function chunkCopyList(list, out)
+    if list == nil then return end
+    local n = 0
+    local okSize, sz = pcall(chunkListSize, list)
+    if okSize and sz ~= nil then n = sz end
+    for i = 0, n - 1 do
+        local okGet, o = pcall(chunkListGet, list, i)
+        if okGet and o ~= nil then out[#out + 1] = o end
+    end
+end
+
+local function chunkCopyObjects(sq, out) return chunkCopyList(sq:getObjects(), out) end
+local function chunkCopySpecial(sq, out) return chunkCopyList(sq:getSpecialObjects(), out) end
+local function chunkCopyWorld(sq, out) return chunkCopyList(sq:getWorldObjects(), out) end
+local function chunkCopyStaticMoving(sq, out) return chunkCopyList(sq:getStaticMovingObjects(), out) end
 
 function BridgeWorkSelect.objectChunk(rect, ttl)
     if rect == nil then return {} end
@@ -1000,41 +1028,41 @@ function BridgeWorkSelect.objectChunk(rect, ttl)
         return hit.squares
     end
     local squares = {}
-    local cell = nil
-    pcall(function() cell = getCell() end)
-    if cell == nil then return squares end
-    local function copyList(list, out)
-        if list == nil then return end
-        local n = 0
-        pcall(function() n = list:size() end)
-        for i = 0, n - 1 do
-            local o = nil
-            pcall(function() o = list:get(i) end)
-            if o ~= nil then out[#out + 1] = o end
-        end
-    end
+    local okCell, cell = pcall(chunkCellNow)
+    if not okCell or cell == nil then return squares end
     for x = rect.x1, rect.x2 do
         for y = rect.y1, rect.y2 do
-            local sq = nil
-            pcall(function() sq = cell:getGridSquare(x, y, rect.z) end)
-            if sq ~= nil then
+            local okSq, sq = pcall(chunkGridSquare, cell, x, y, rect.z)
+            if okSq and sq ~= nil then
                 local rec = { x = x, y = y, z = rect.z, sq = sq, objects = {}, special = {}, world = {},
                     winNorth = nil, winSouth = nil, tree = nil, hutch = nil, staticMoving = {}, trough = nil }
-                pcall(function() copyList(sq:getObjects(), rec.objects) end)
-                pcall(function() copyList(sq:getSpecialObjects(), rec.special) end)
-                pcall(function() copyList(sq:getWorldObjects(), rec.world) end)
-                pcall(function() copyList(sq:getStaticMovingObjects(), rec.staticMoving) end)
-                pcall(function() rec.tree = sq:getTree() end)
-                pcall(function() rec.hutch = sq:getHutch() end)
+                pcall(chunkCopyObjects, sq, rec.objects)
+                pcall(chunkCopySpecial, sq, rec.special)
+                pcall(chunkCopyWorld, sq, rec.world)
+                pcall(chunkCopyStaticMoving, sq, rec.staticMoving)
+                local okTree, tree = pcall(chunkGetTree, sq)
+                if okTree then rec.tree = tree end
+                local okHutch, hutch = pcall(chunkGetHutch, sq)
+                if okHutch then rec.hutch = hutch end
                 if CFeedingTroughSystem ~= nil and CFeedingTroughSystem.instance ~= nil then
-                    pcall(function() rec.trough = CFeedingTroughSystem.instance:getLuaObjectOnSquare(sq) end)
+                    local okTrough, trough = pcall(chunkGetTrough, CFeedingTroughSystem.instance, sq)
+                    if okTrough then rec.trough = trough end
                 end
                 if BridgeDoors ~= nil and type(BridgeDoors.windowOnEdge) == "function" then
-                    pcall(function() rec.winNorth = BridgeDoors.windowOnEdge(sq, true) end)
-                    pcall(function() rec.winSouth = BridgeDoors.windowOnEdge(sq, false) end)
+                    local okWN, winNorth = pcall(chunkWindowOnEdge, sq, true)
+                    if okWN then rec.winNorth = winNorth end
+                    local okWS, winSouth = pcall(chunkWindowOnEdge, sq, false)
+                    if okWS then rec.winSouth = winSouth end
                 end
                 squares[#squares + 1] = rec
             end
+        end
+    end
+    if objectChunkCache[key] == nil then
+        objectChunkCount = objectChunkCount + 1
+        if objectChunkCount > OBJECT_CHUNK_CACHE_MAX then
+            objectChunkCache = {}
+            objectChunkCount = 1
         end
     end
     objectChunkCache[key] = { at = now, squares = squares }

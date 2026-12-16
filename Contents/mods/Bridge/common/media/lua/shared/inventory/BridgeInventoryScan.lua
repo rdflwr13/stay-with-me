@@ -51,27 +51,35 @@ local function bodyInventory(body)
     if body ~= nil then return body:getInventory() end
 end
 
+local function getWornItems(body) return body:getWornItems() end
+local function wornSize(worn) return worn:size() end
+local function wornGet(worn, i) return worn:get(i) end
+local function wornGetItemByIndex(worn, i) return worn:getItemByIndex(i) end
+local function entryGetItem(entry) return entry:getItem() end
+local function itemsGet(items, i) return items:get(i) end
+
 local function wornSetOf(body)
     local set = {}
     if body == nil then return set end
-    pcall(function()
-        local worn = body:getWornItems()
-        if worn == nil then return end
-        for i = 0, worn:size() - 1 do
-            local entry = nil
-            local ok, v = pcall(function() return worn:get(i) end)
-            if ok and v ~= nil then entry = v end
-            if entry == nil then
-                pcall(function() entry = worn:getItemByIndex(i) end)
-            end
-            local item = entry
-            if entry ~= nil then
-                local okInner, inner = pcall(function() return entry:getItem() end)
-                if okInner and inner ~= nil then item = inner end
-            end
-            if item ~= nil then set[item] = true end
+    local okWorn, worn = pcall(getWornItems, body)
+    if not okWorn or worn == nil then return set end
+    local okSize, n = pcall(wornSize, worn)
+    if not okSize or type(n) ~= "number" then return set end
+    for i = 0, n - 1 do
+        local entry = nil
+        local ok, v = pcall(wornGet, worn, i)
+        if ok and v ~= nil then entry = v end
+        if entry == nil then
+            local okIdx, idxEntry = pcall(wornGetItemByIndex, worn, i)
+            if okIdx and idxEntry ~= nil then entry = idxEntry end
         end
-    end)
+        local item = entry
+        if entry ~= nil then
+            local okInner, inner = pcall(entryGetItem, entry)
+            if okInner and inner ~= nil then item = inner end
+        end
+        if item ~= nil then set[item] = true end
+    end
     return set
 end
 
@@ -92,7 +100,7 @@ local function walk(root, opts, out)
 
         local n = items:size()
         for i = 0, n - 1 do
-            local okItem, item = pcall(function() return items:get(i) end)
+            local okItem, item = pcall(itemsGet, items, i)
             if okItem and item ~= nil then
                 local omit = false
                 if worn ~= nil and worn[item] then omit = true end
@@ -111,6 +119,10 @@ local function walk(root, opts, out)
 
     pcall(scan, root, 0)
     return out
+end
+
+local function runWalk(body, opts, out)
+    return walk(bodyInventory(body), opts, out)
 end
 
 function S.itemsFrom(container, opts)
@@ -160,9 +172,7 @@ function S.items(body, opts)
     end
 
     local out = {}
-    local ok, err = pcall(function()
-        walk(bodyInventory(body), o, out)
-    end)
+    local ok, err = pcall(runWalk, body, o, out)
     if not ok then
         S.stats.lastError = tostring(err)
         return {}
@@ -199,7 +209,7 @@ function S.containers(body, opts)
         if not okItems or items == nil then return end
         local n = items:size()
         for i = 0, n - 1 do
-            local okItem, item = pcall(function() return items:get(i) end)
+            local okItem, item = pcall(itemsGet, items, i)
             if okItem and item ~= nil then
                 local okInner, inner = pcall(itemInnerInventory, item)
                 if okInner and inner ~= nil then

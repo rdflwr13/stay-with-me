@@ -101,6 +101,22 @@ LLMAwareness.lastAt = 0
 
 local MAX_ITEMS = 48
 
+local function listGet(list, i) return list:get(i) end
+local function itemType(it) return it:getType() end
+local function itemName(it) return it:getName() end
+local function itemDisplayName(it) return it:getDisplayName() end
+local function itemFullType(it) return it:getFullType() end
+local function itemDisplayCategory(it) return it:getDisplayCategory() end
+local function itemIsHidden(it) return it:isHidden() end
+local function wornItemByIndex(worn, i) return worn:getItemByIndex(i) end
+local function getHandItems(body) return body:getPrimaryHandItem(), body:getSecondaryHandItem() end
+local function getPlayerNow() return getPlayer() end
+local function getSpecificPlayerNow() return getSpecificPlayer(0) end
+local function bridgeBodyNow() return Bridge.body end
+local function bridgeAliveNow() return Bridge.alive() end
+local function displayNameOf(red) return red:getDisplayName() end
+local function coordDiff(a, b) return a:getX() - b:getX(), a:getY() - b:getY() end
+
 local function nowMs()
     local f = getTimestampMs
     if type(f) ~= "function" then return 0 end
@@ -111,12 +127,18 @@ end
 
 local function playerBody()
     local red, body = nil, nil
-    pcall(function() red = getPlayer() end)
-    if red == nil then pcall(function() red = getSpecificPlayer(0) end) end
-    pcall(function() body = Bridge.body end)
+    local okPlayer, playerValue = pcall(getPlayerNow)
+    if okPlayer then red = playerValue end
+    if red == nil then
+        local okSpecific, specificValue = pcall(getSpecificPlayerNow)
+        if okSpecific then red = specificValue end
+    end
+    local okBody, bodyValue = pcall(bridgeBodyNow)
+    if okBody then body = bodyValue end
     if body ~= nil then
         local alive = false
-        pcall(function() alive = Bridge.alive() == true end)
+        local okAlive, aliveValue = pcall(bridgeAliveNow)
+        if okAlive then alive = aliveValue == true end
         if not alive then body = nil end
     end
     return red, body
@@ -124,7 +146,8 @@ end
 
 local function playerName(red)
     local n = nil
-    pcall(function() n = red:getDisplayName() end)
+    local okName, nameValue = pcall(displayNameOf, red)
+    if okName then n = nameValue end
     if type(n) ~= "string" or n == "" then n = "the player" end
     return n
 end
@@ -132,7 +155,8 @@ end
 local function dist(a, b)
     if a == nil or b == nil then return nil end
     local dx, dy = 0, 0
-    pcall(function() dx, dy = a:getX() - b:getX(), a:getY() - b:getY() end)
+    local okDiff, diffX, diffY = pcall(coordDiff, a, b)
+    if okDiff then dx, dy = diffX, diffY end
     return math.sqrt(dx * dx + dy * dy)
 end
 
@@ -1188,24 +1212,23 @@ local HIDDEN_GEAR = {
 
 local function itemVisible(it)
     if it == nil then return false end
-    local hidden = false
-    pcall(function() hidden = it:isHidden() == true end)
-    if hidden then return false end
+    local okHidden, hiddenValue = pcall(itemIsHidden, it)
+    if okHidden and hiddenValue == true then return false end
 
     if BridgeTransmog ~= nil and type(BridgeTransmog.isDerivedItem) == "function" then
-        local derived = false
-        pcall(function() derived = BridgeTransmog.isDerivedItem(it) == true end)
-        if derived then return false end
+        local okDerived, derivedValue = pcall(BridgeTransmog.isDerivedItem, it)
+        if okDerived and derivedValue == true then return false end
     end
 
     local ft, t = nil, nil
-    pcall(function() ft = it:getFullType() end)
-    pcall(function() t = it:getType() end)
+    local okFt, ftv = pcall(itemFullType, it)
+    if okFt then ft = ftv end
+    local okT, tv = pcall(itemType, it)
+    if okT then t = tv end
     if (ft ~= nil and HIDDEN_GEAR[ft]) or (t ~= nil and HIDDEN_GEAR[t]) then return false end
 
-    local cat = nil
-    pcall(function() cat = it:getDisplayCategory() end)
-    if cat == "Appearance" or cat == "Body" or cat == "Memento" then
+    local okCat, cat = pcall(itemDisplayCategory, it)
+    if okCat and (cat == "Appearance" or cat == "Body" or cat == "Memento") then
         return false
     end
 
@@ -1214,15 +1237,16 @@ end
 
 local function itemLabel(it)
     local nm = nil
-    pcall(function() nm = it:getName() end)
+    local okName, nameValue = pcall(itemName, it)
+    if okName then nm = nameValue end
     if type(nm) ~= "string" or nm == "" then
-        pcall(function() nm = it:getDisplayName() end)
+        local okDisp, dispValue = pcall(itemDisplayName, it)
+        if okDisp then nm = dispValue end
     end
     if type(nm) == "string" and nm ~= "" then return nm end
 
-    local t = nil
-    pcall(function() t = it:getType() end)
-    if type(t) == "string" and t ~= "" then
+    local okType, t = pcall(itemType, it)
+    if okType and type(t) == "string" and t ~= "" then
         local short = string.match(t, "%.([^%.]+)$") or t
         return string.gsub(short, "_", " ")
     end
@@ -1235,23 +1259,19 @@ local function inventoryLine(body)
 
     local counts, names, order = {}, {}, {}
     local total = 0
-    local skip = {}
-    pcall(function()
-        local p = body:getPrimaryHandItem()
-        local s = body:getSecondaryHandItem()
-        if p ~= nil then skip[p] = true end
-        if s ~= nil then skip[s] = true end
-    end)
+    local p, s = nil, nil
+    local okHands, pv, sv = pcall(getHandItems, body)
+    if okHands then p = pv; s = sv end
     local list = nil
-    pcall(function() list = BridgeInventoryScan.items(body, { excludeWorn = true, skip = skip }) end)
+    local okList, lv = pcall(BridgeInventoryScan.items, body, { excludeWorn = true })
+    if okList then list = lv end
     if list == nil then return nil end
 
     for i = 1, #list do
         local it = list[i]
-        if it ~= nil and itemVisible(it) then
-            local t = nil
-            pcall(function() t = it:getType() end)
-            if t ~= nil then
+        if it ~= nil and it ~= p and it ~= s and itemVisible(it) then
+            local okType, t = pcall(itemType, it)
+            if okType and t ~= nil then
                 if counts[t] == nil then
                     counts[t] = 0
                     names[t] = itemLabel(it) or t
@@ -1292,11 +1312,12 @@ local function equippedLine(body)
     local names, seen = {}, {}
     local n = worn:size()
     for i = 0, n - 1 do
-        local it = nil
-        pcall(function() it = worn:getItemByIndex(i) end)
-        if it ~= nil and itemVisible(it) then
-            local nm = itemLabel(it)
-            if nm and not seen[nm] then seen[nm] = true names[#names + 1] = nm end
+        local okIt, it = pcall(wornItemByIndex, worn, i)
+        if okIt then
+            if it ~= nil and itemVisible(it) then
+                local nm = itemLabel(it)
+                if nm and not seen[nm] then seen[nm] = true names[#names + 1] = nm end
+            end
         end
     end
     if #names == 0 then return nil end

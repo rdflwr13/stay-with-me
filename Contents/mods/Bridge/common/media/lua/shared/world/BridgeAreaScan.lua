@@ -75,23 +75,64 @@ local FALLBACK = {
     { "television", "tv" }, { "fridge", "fridge" }, { "stove", "stove" },
 }
 
+local function objGetTileName(obj) return obj:getTileName() end
+local function objGetObjectName(obj) return obj:getObjectName() end
+local function objGetSpriteName(obj) return obj:getSpriteName() end
+local function sqGetObjects(sq) return sq:getObjects() end
+local function sqGetSpecialObjects(sq) return sq:getSpecialObjects() end
+local function cellNow() return getCell() end
+local function cellGetVehicles(cell) return cell:getVehicles() end
+local function listToArray(list) return list:toArray() end
+local function fillFromIterator(list, arr)
+    local it = list:iterator()
+    while it:hasNext() do arr[#arr + 1] = it:next() end
+end
+local function vehicleGetCoords(v) return v:getX(), v:getY(), v:getZ() end
+local function vehicleCanSee(body, v) return body:CanSee(v) end
+local function vehicleGetScriptName(v) return v:getScript():getName() end
+local function playerGetVehicle(red) return red:getVehicle() end
+local function vehicleIsEngineWorking(v) return v:isEngineWorking() end
+local function vehicleGetEngineCondition(v) return v:getEngineCondition() end
+local function vehicleFuel(v)
+    local tank = v:getPartById("GasTank")
+    if tank ~= nil then
+        local amt = tonumber(tank:getContainerContentAmount())
+        local cap = tonumber(tank:getContainerCapacity())
+        if amt ~= nil and cap ~= nil and cap > 0 then return amt / cap end
+    end
+    return nil
+end
+local function gridSquareAt(cell, x, y, z) return cell:getGridSquare(x, y, z) end
+local function treeGetObjectIndex(tree) return tree:getObjectIndex() end
+local function treeGetSize(tree) return tree:getSize() end
+local function validSquareTree(sq)
+    local t = sq:getTree()
+    if t ~= nil and t:getObjectIndex() >= 0 then return t end
+    return nil
+end
+local function plantSquareBush(sq) return BridgePlants.squareBush(sq) end
+local function plantSquareGrass(sq) return BridgePlants.squareGrass(sq) end
+
 function S.wordFor(obj)
     if obj == nil then return nil end
 
     local nm = nil
-    pcall(function() nm = obj:getTileName() end)
+    local okTile, tileValue = pcall(objGetTileName, obj)
+    if okTile then nm = tileValue end
     if type(nm) == "string" and not REJECT[nm] then
         return trim(nm, S.MAX_WORD_LEN)
     end
 
     nm = nil
-    pcall(function() nm = obj:getObjectName() end)
+    local okName, nameValue = pcall(objGetObjectName, obj)
+    if okName then nm = nameValue end
     if type(nm) == "string" and not REJECT[nm] then
         return trim(nm, S.MAX_WORD_LEN)
     end
 
     nm = nil
-    pcall(function() nm = obj:getSpriteName() end)
+    local okSprite, spriteValue = pcall(objGetSpriteName, obj)
+    if okSprite then nm = spriteValue end
     if type(nm) == "string" and nm ~= "" then
         local low = string.lower(nm)
         for i = 1, #FALLBACK do
@@ -106,8 +147,10 @@ end
 
 local function scanSquare(sq, out, seen)
     local lists = {}
-    pcall(function() lists[#lists + 1] = sq:getObjects() end)
-    pcall(function() lists[#lists + 1] = sq:getSpecialObjects() end)
+    local okObjects, objectsValue = pcall(sqGetObjects, sq)
+    if okObjects then lists[#lists + 1] = objectsValue end
+    local okSpecial, specialValue = pcall(sqGetSpecialObjects, sq)
+    if okSpecial then lists[#lists + 1] = specialValue end
 
     for li = 1, #lists do
         local list = lists[li]
@@ -381,21 +424,20 @@ end
 local function vehiclesNear(x, y, z, red, body, los)
     local out = {}
     local cell = nil
-    pcall(function() cell = getCell() end)
+    local okCell, cellValue = pcall(cellNow)
+    if okCell then cell = cellValue end
     if cell == nil then return out end
     local list = nil
-    pcall(function() list = cell:getVehicles() end)
+    local okList, listValue = pcall(cellGetVehicles, cell)
+    if okList then list = listValue end
     if list == nil then return out end
 
     local arr = {}
-    local ok, a = pcall(function() return list:toArray() end)
+    local ok, a = pcall(listToArray, list)
     if ok and a ~= nil then
         arr = a
     else
-        pcall(function()
-            local it = list:iterator()
-            while it:hasNext() do arr[#arr + 1] = it:next() end
-        end)
+        pcall(fillFromIterator, list, arr)
     end
 
     local found = {}
@@ -404,13 +446,15 @@ local function vehiclesNear(x, y, z, red, body, los)
         local v = arr[i]
         if v ~= nil then
             local vx, vy, vz = nil, nil, nil
-            pcall(function() vx, vy, vz = v:getX(), v:getY(), v:getZ() end)
+            local okCoords, cx, cy, cz = pcall(vehicleGetCoords, v)
+            if okCoords then vx, vy, vz = cx, cy, cz end
             if vx ~= nil and vy ~= nil and math.floor(vz or 0) == z then
                 local d2 = (vx - x) ^ 2 + (vy - y) ^ 2
                 if d2 <= r2 then
                     local visible = true
                     if los and body ~= nil then
-                        pcall(function() visible = body:CanSee(v) == true end)
+                        local okSee, see = pcall(vehicleCanSee, body, v)
+                        if okSee then visible = see == true end
                     end
                     if visible then found[#found + 1] = { v = v, d2 = d2 } end
                 end
@@ -422,27 +466,23 @@ local function vehiclesNear(x, y, z, red, body, los)
     for i = 1, math.min(S.MAX_VEHICLES, #found) do
         local v = found[i].v
         local name = "a vehicle"
-        pcall(function() name = v:getScript():getName() end)
+        local okName, nameValue = pcall(vehicleGetScriptName, v)
+        if okName then name = nameValue end
         if type(name) ~= "string" or name == "" then name = "a vehicle" end
 
         local mine = false
         if red ~= nil then
-            pcall(function() mine = red:getVehicle() == v end)
+            local okMine, mineValue = pcall(playerGetVehicle, red)
+            if okMine then mine = mineValue == v end
         end
 
         local drivable, fuel, condition = nil, nil, nil
-        pcall(function() drivable = v:isEngineWorking() == true end)
-        pcall(function() condition = tonumber(v:getEngineCondition()) end)
-        pcall(function()
-            local tank = v:getPartById("GasTank")
-            if tank ~= nil then
-                local amt = tonumber(tank:getContainerContentAmount())
-                local cap = tonumber(tank:getContainerCapacity())
-                if amt ~= nil and cap ~= nil and cap > 0 then
-                    fuel = amt / cap
-                end
-            end
-        end)
+        local okDrivable, drivableValue = pcall(vehicleIsEngineWorking, v)
+        if okDrivable then drivable = drivableValue == true end
+        local okCondition, conditionValue = pcall(vehicleGetEngineCondition, v)
+        if okCondition then condition = tonumber(conditionValue) end
+        local okFuel, fuelValue = pcall(vehicleFuel, v)
+        if okFuel then fuel = fuelValue end
 
         out[#out + 1] = {
             name = trim(name, S.MAX_WORD_LEN),
@@ -464,13 +504,15 @@ local function treesNear(cell, x, y, z, snap)
             local tree = rec.tree
             if tree ~= nil then
                 local idx = -1
-                pcall(function() idx = tree:getObjectIndex() end)
+                local okIdx, idxValue = pcall(treeGetObjectIndex, tree)
+                if okIdx then idx = idxValue end
                 if idx >= 0 then
                     count = count + 1
                     local d2 = (rec.x - x) ^ 2 + (rec.y - y) ^ 2
                     if near == nil or d2 < near then near = d2 end
                     local size = nil
-                    pcall(function() size = tonumber(tree:getSize()) end)
+                    local okSize, sizeValue = pcall(treeGetSize, tree)
+                    if okSize then size = tonumber(sizeValue) end
                     if size ~= nil and (maxSize == nil or size > maxSize) then maxSize = size end
                 end
             end
@@ -481,19 +523,19 @@ local function treesNear(cell, x, y, z, snap)
         for dx = -r, r, S.PLANT_STRIDE do
             for dy = -r, r, S.PLANT_STRIDE do
                 local sq = nil
-                pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
+                local okSq, sqValue = pcall(gridSquareAt, cell, x + dx, y + dy, z)
+                if okSq then sq = sqValue end
                 if sq ~= nil then
                     local tree = nil
-                    pcall(function()
-                        local t = sq:getTree()
-                        if t ~= nil and t:getObjectIndex() >= 0 then tree = t end
-                    end)
+                    local okTree, treeValue = pcall(validSquareTree, sq)
+                    if okTree then tree = treeValue end
                     if tree ~= nil then
                         count = count + 1
                         local d2 = dx * dx + dy * dy
                         if near == nil or d2 < near then near = d2 end
                         local size = nil
-                        pcall(function() size = tonumber(tree:getSize()) end)
+                        local okSize, sizeValue = pcall(treeGetSize, tree)
+                        if okSize then size = tonumber(sizeValue) end
                         if size ~= nil and (maxSize == nil or size > maxSize) then maxSize = size end
                     end
                 end
@@ -532,13 +574,16 @@ local function plantsNear(cell, x, y, z, snap)
         for dx = -r, r, S.PLANT_STRIDE do
             for dy = -r, r, S.PLANT_STRIDE do
                 local sq = nil
-                pcall(function() sq = cell:getGridSquare(x + dx, y + dy, z) end)
+                local okSq, sqValue = pcall(gridSquareAt, cell, x + dx, y + dy, z)
+                if okSq then sq = sqValue end
                 if sq ~= nil then
                     if not bush then
-                        pcall(function() bush = BridgePlants.squareBush(sq) == true end)
+                        local okBush, bushValue = pcall(plantSquareBush, sq)
+                        if okBush then bush = bushValue == true end
                     end
                     if not grass then
-                        pcall(function() grass = BridgePlants.squareGrass(sq) == true end)
+                        local okGrass, grassValue = pcall(plantSquareGrass, sq)
+                        if okGrass then grass = grassValue == true end
                     end
                 end
                 if bush and grass then break end

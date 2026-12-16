@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "src\swmviewpointfix"
+$src = Join-Path $Root "Contents\mods\src\swmviewpointfix"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeViewpointFix\common\media\java\client\StayWithMeViewpointFix.jar"
 $tmp = Join-Path $env:TEMP ("swmviewpointfix-" + [guid]::NewGuid().ToString("N"))

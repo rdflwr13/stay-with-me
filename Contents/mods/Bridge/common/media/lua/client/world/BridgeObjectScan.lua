@@ -6,6 +6,72 @@ S.MAX_OBJECTS = 20
 S.CONTAINER_RADIUS = 4
 S.TTL_MS = 120000
 
+local function spriteGetProperties(s) return s:getProperties() end
+local function spriteGetName(s) return s:getName() end
+local function propsHas(props, flag) return props:has(flag) == true end
+local function objGetSprite(o) return o:getSprite() end
+local function objGetLightSource(o) return o:getLightSource() end
+local function objHasProperty(o, name) return o:hasProperty(name) end
+local function objGetPipedFuelAmount(o) return o:getPipedFuelAmount() end
+local function objIsActivated(o) return o:isActivated() end
+local function objGetFuel(o) return o:getFuel() end
+local function objGetMaxFuel(o) return o:getMaxFuel() end
+local function objGetContainerByIndex(o, k) return o:getContainerByIndex(k) end
+local function objGetContainerCount(o) return o:getContainerCount() end
+local function containerGetFluidContainer(c) return c:getFluidContainer() end
+local function containerGetItems(c) return c:getItems() end
+local function objSquareCoords(obj)
+    local sq = obj:getSquare()
+    if sq ~= nil then return sq:getX(), sq:getY(), sq:getZ() end
+    return nil, nil, nil
+end
+local function objSpriteName(obj)
+    local s = obj:getSprite()
+    if s ~= nil and s.getName ~= nil then return s:getName() end
+    return nil
+end
+local function fcGetAmount(fc) return fc:getAmount() end
+local function fcGetCapacity(fc) return fc:getCapacity() end
+local function fcGetFluidType(fc) return fc:getFluidType() end
+local function itemsSize(items) return items:size() end
+local function itemsGet(items, i) return items:get(i) end
+local function itemGetName(it) return it:getName() end
+local function itemIsRotten(it) return it:IsRotten() end
+local function itemGetCount(it) return it:getCount() end
+local function itemGetDisplayName(it) return it:getDisplayName() end
+local function itemGetFullType(it) return it:getFullType() end
+local function objIsFloor(o) return o:isFloor() end
+local function objGetItem(o) return o:getItem() end
+local function objGetOffZ(o) return o:getOffZ() end
+local function objIsDestroyed(o) return o:isDestroyed() end
+local function objIsBarricaded(o) return o:isBarricaded() end
+local function objIsLocked(o) return o:isLocked() end
+local function objIsOpen(o) return o:IsOpen() end
+local function objIsObstructed(o) return o:isObstructed() end
+local function objIsHoppable(o) return o:isHoppable() end
+local function objIsSmashed(o) return o:isSmashed() end
+local function objCanOpen(o) return o:canOpen() end
+local function objIsWall(o) return o:isWall() end
+local function objHasWater(o) return o:hasWater() end
+local function objGetSquare(o) return o:getSquare() end
+local function objGetObjectIndex(o) return o:getObjectIndex() end
+local function objGetObjectName(o) return o:getObjectName() end
+local function objGetTileName(o) return o:getTileName() end
+local function objGetNorth(o) return o:getNorth() end
+local function squareGetRoom(sq) return sq:getRoom() end
+local function squareGetRoomIDString(sq) return sq:getRoomIDString() end
+local function objIsLockedToCharacter(o, owner) return o:isLockedToCharacter(owner) end
+local function doorsIsDoor(o) return BridgeDoors.isDoor(o) end
+local function doorsKey(o) return BridgeDoors.key(o) end
+local function doorsIsLockedAny(o) return BridgeDoors.isLockedAny(o) end
+local function plantsObjectHasFlag(o, flag) return BridgePlants.objectHasFlag(o, flag) end
+local function bodyCanSee(body, o) return body:CanSee(o) end
+local function objIsTallHoppable(o) return o:isTallHoppable() end
+local function objGetProperties(o) return o:getProperties() end
+local function propsHasValue(props, flag) return props:has(flag) end
+local function squareIsHoppableTo(a, b) return a:isHoppableTo(b) end
+local function instanceofIs(obj, cls) return instanceof(obj, cls) == true end
+
 local function dirName(dx, dy)
     if dx == 0 and dy == 0 then return "here" end
     local ax, ay = math.abs(dx), math.abs(dy)
@@ -50,33 +116,37 @@ local function stableKey(obj, isDoor)
     if obj == nil then return nil end
     if isDoor and BridgeDoors ~= nil and type(BridgeDoors.key) == "function" then
         local k = nil
-        pcall(function() k = BridgeDoors.key(obj) end)
+        local okKey, keyValue = pcall(doorsKey, obj)
+        if okKey then k = keyValue end
         if type(k) == "string" and k ~= "?" then return "d|" .. k end
     end
     local x, y, z, idx, north, sprite, name = nil, nil, nil, nil, nil, nil, nil
     if obj.getSquare ~= nil then
-        pcall(function()
-            local sq = obj:getSquare()
-            if sq ~= nil then x, y, z = sq:getX(), sq:getY(), sq:getZ() end
-        end)
+        local okCoords, cx, cy, cz = pcall(objSquareCoords, obj)
+        if okCoords then x, y, z = cx, cy, cz end
     end
     if obj.getObjectIndex ~= nil then
-        pcall(function() idx = obj:getObjectIndex() end)
+        local okIdx, idxValue = pcall(objGetObjectIndex, obj)
+        if okIdx then idx = idxValue end
     end
-    pcall(function() name = obj:getObjectName() end)
-    if name == nil then pcall(function() name = obj:getTileName() end) end
+    local okName, nameValue = pcall(objGetObjectName, obj)
+    if okName then name = nameValue end
+    if name == nil then
+        local okTile, tileValue = pcall(objGetTileName, obj)
+        if okTile then name = tileValue end
+    end
     local isWin = false
     if type(instanceof) == "function" then
-        pcall(function() isWin = instanceof(obj, "IsoWindow") == true end)
+        local okWin, winValue = pcall(instanceofIs, obj, "IsoWindow")
+        if okWin then isWin = winValue == true end
     end
     if (isDoor or isWin) and obj.getNorth ~= nil then
-        pcall(function() north = obj:getNorth() end)
+        local okNorth, northValue = pcall(objGetNorth, obj)
+        if okNorth then north = northValue end
     end
     if obj.getSprite ~= nil then
-        pcall(function()
-            local s = obj:getSprite()
-            if s ~= nil and s.getName ~= nil then sprite = s:getName() end
-        end)
+        local okSprite, spriteValue = pcall(objSpriteName, obj)
+        if okSprite then sprite = spriteValue end
     end
     if x == nil then return nil end
     return "o|" .. x .. "," .. y .. "," .. z .. ":" .. tostring(idx) .. ":" .. tostring(north) .. ":" .. tostring(sprite) .. ":" .. tostring(name)
@@ -89,22 +159,24 @@ local LABEL_FIX = {
 local function propsOf(obj)
     if obj == nil or type(obj.getSprite) ~= "function" then return nil end
     local s = nil
-    pcall(function() s = obj:getSprite() end)
+    local okSprite, spriteValue = pcall(objGetSprite, obj)
+    if okSprite then s = spriteValue end
     if s == nil or type(s.getProperties) ~= "function" then return nil end
     local props = nil
-    pcall(function() props = s:getProperties() end)
+    local okProps, propsValue = pcall(spriteGetProperties, s)
+    if okProps then props = propsValue end
     return props
 end
 
 local function hasFlag(props, flag)
     if props == nil or flag == nil or type(props.has) ~= "function" then return false end
-    local ok, v = pcall(function() return props:has(flag) == true end)
+    local ok, v = pcall(propsHas, props, flag)
     return ok and v == true
 end
 
 local function isClass(obj, class)
     if type(instanceof) ~= "function" then return false end
-    local ok, v = pcall(function() return instanceof(obj, class) == true end)
+    local ok, v = pcall(instanceofIs, obj, class)
     return ok and v == true
 end
 
@@ -113,7 +185,8 @@ local function isLightObject(obj)
     if isClass(obj, "IsoLightSwitch") then return true end
     local light = false
     if type(obj.getLightSource) == "function" then
-        pcall(function() light = obj:getLightSource() ~= nil end)
+        local okLight, lightValue = pcall(objGetLightSource, obj)
+        if okLight then light = lightValue ~= nil end
     end
     if light then return true end
     local props = propsOf(obj)
@@ -126,19 +199,23 @@ local function nameOf(obj)
     if obj == nil then return nil end
     local name = nil
     if type(obj.getObjectName) == "function" then
-        pcall(function() name = obj:getObjectName() end)
+        local okName, nameValue = pcall(objGetObjectName, obj)
+        if okName then name = nameValue end
     end
     if type(name) ~= "string" or name == "" or name == "IsoObject" then
         if type(obj.getTileName) == "function" then
-            pcall(function() name = obj:getTileName() end)
+            local okName, nameValue = pcall(objGetTileName, obj)
+            if okName then name = nameValue end
         end
     end
     if type(name) ~= "string" or name == "" or name == "IsoObject" then
         if type(obj.getSprite) == "function" then
             local s = nil
-            pcall(function() s = obj:getSprite() end)
+            local okSprite, spriteValue = pcall(objGetSprite, obj)
+            if okSprite then s = spriteValue end
             if s ~= nil and type(s.getName) == "function" then
-                pcall(function() name = s:getName() end)
+                local okName, nameValue = pcall(spriteGetName, s)
+                if okName then name = nameValue end
             end
         end
     end
@@ -152,15 +229,18 @@ local function classify(obj, name, isDoor, isWin, containerCount, wallBody, wall
     local fuelPump = false
     local piped = false
     if type(obj.hasProperty) == "function" then
-        pcall(function() fuelPump = obj:hasProperty("fuelAmount") == true end)
+        local okFuel, fuelValue = pcall(objHasProperty, obj, "fuelAmount")
+        if okFuel then fuelPump = fuelValue == true end
     end
     if type(obj.getPipedFuelAmount) == "function" then
-        pcall(function() piped = (tonumber(obj:getPipedFuelAmount()) or 0) > 0 end)
+        local okPiped, pipedValue = pcall(objGetPipedFuelAmount, obj)
+        if okPiped then piped = (tonumber(pipedValue) or 0) > 0 end
     end
     if not fuelPump then fuelPump = piped end
     local light = false
     if type(obj.getLightSource) == "function" then
-        pcall(function() light = obj:getLightSource() ~= nil end)
+        local okLight, lightValue = pcall(objGetLightSource, obj)
+        if okLight then light = lightValue ~= nil end
     end
     local lightSwitch = isClass(obj, "IsoLightSwitch")
     local moveable = hasFlag(props, "IsMoveAble") or hasFlag(props, IsoFlagType and IsoFlagType.pushable)
@@ -217,13 +297,16 @@ local function stateFor(obj, category, containerCount)
     if category == "Power" then
         local on, fuel, maxFuel = false, 0, 0
         if type(obj.isActivated) == "function" then
-            pcall(function() on = obj:isActivated() == true end)
+            local okOn, onValue = pcall(objIsActivated, obj)
+            if okOn then on = onValue == true end
         end
         if type(obj.getFuel) == "function" then
-            pcall(function() fuel = tonumber(obj:getFuel()) or 0 end)
+            local okFuel, fuelValue = pcall(objGetFuel, obj)
+            if okFuel then fuel = tonumber(fuelValue) or 0 end
         end
         if type(obj.getMaxFuel) == "function" then
-            pcall(function() maxFuel = tonumber(obj:getMaxFuel()) or 0 end)
+            local okMax, maxFuelValue = pcall(objGetMaxFuel, obj)
+            if okMax then maxFuel = tonumber(maxFuelValue) or 0 end
         end
         if maxFuel > 0 then return (on and "on" or "off") .. ", fuel " .. fuel .. "/" .. maxFuel end
         return on and "on" or "off"
@@ -231,14 +314,16 @@ local function stateFor(obj, category, containerCount)
     if category == "Fuel" then
         local amt = 0
         if type(obj.getPipedFuelAmount) == "function" then
-            pcall(function() amt = tonumber(obj:getPipedFuelAmount()) or 0 end)
+            local okAmt, amtValue = pcall(objGetPipedFuelAmount, obj)
+            if okAmt then amt = tonumber(amtValue) or 0 end
         end
         if amt > 0 then return "fuel " .. amt end
     end
     if category == "Lights" then
         local on = false
         if type(obj.isActivated) == "function" then
-            pcall(function() on = obj:isActivated() == true end)
+            local okOn, onValue = pcall(objIsActivated, obj)
+            if okOn then on = onValue == true end
         end
         return on and "on" or "off"
     end
@@ -247,20 +332,25 @@ local function stateFor(obj, category, containerCount)
         if type(obj.getContainerByIndex) == "function" then
             for k = 0, containerCount - 1 do
                 local c = nil
-                pcall(function() c = obj:getContainerByIndex(k) end)
+                local okC, cValue = pcall(objGetContainerByIndex, obj, k)
+                if okC then c = cValue end
                 if c ~= nil and type(c.getFluidContainer) == "function" then
                     local fc = nil
-                    pcall(function() fc = c:getFluidContainer() end)
+                    local okFc, fcValue = pcall(containerGetFluidContainer, c)
+                    if okFc then fc = fcValue end
                     if fc ~= nil then
                         local amount, capacity, fluid = 0, 0, nil
                         if type(fc.getAmount) == "function" then
-                            pcall(function() amount = tonumber(fc:getAmount()) or 0 end)
+                            local okAmount, amountValue = pcall(fcGetAmount, fc)
+                            if okAmount then amount = tonumber(amountValue) or 0 end
                         end
                         if type(fc.getCapacity) == "function" then
-                            pcall(function() capacity = tonumber(fc:getCapacity()) or 0 end)
+                            local okCapacity, capacityValue = pcall(fcGetCapacity, fc)
+                            if okCapacity then capacity = tonumber(capacityValue) or 0 end
                         end
                         if type(fc.getFluidType) == "function" then
-                            pcall(function() fluid = fc:getFluidType() end)
+                            local okFluid, fluidValue = pcall(fcGetFluidType, fc)
+                            if okFluid then fluid = fluidValue end
                         end
                         if capacity > 0 then
                             parts[#parts + 1] = tostring(fluid or "fluid") .. " " .. amount .. "/" .. capacity
@@ -279,25 +369,30 @@ local function labelFor(obj, outside)
     local fuelPump = false
     local piped = false
     if type(obj.hasProperty) == "function" then
-        pcall(function() fuelPump = obj:hasProperty("fuelAmount") == true end)
+        local okFuel, fuelValue = pcall(objHasProperty, obj, "fuelAmount")
+        if okFuel then fuelPump = fuelValue == true end
     end
     if type(obj.getPipedFuelAmount) == "function" then
-        pcall(function() piped = (tonumber(obj:getPipedFuelAmount()) or 0) > 0 end)
+        local okPiped, pipedValue = pcall(objGetPipedFuelAmount, obj)
+        if okPiped then piped = (tonumber(pipedValue) or 0) > 0 end
     end
     if not fuelPump then fuelPump = piped end
     local containerCount = 0
     if type(obj.getContainerCount) == "function" then
-        pcall(function() containerCount = tonumber(obj:getContainerCount()) or 0 end)
+        local okCount, countValue = pcall(objGetContainerCount, obj)
+        if okCount then containerCount = tonumber(countValue) or 0 end
     end
     if fuelPump and (containerCount == 0 or piped) then return "Gas Pump" end
     local isGenerator = false
     if type(instanceof) == "function" then
-        pcall(function() isGenerator = instanceof(obj, "IsoGenerator") == true end)
+        local okGen, genValue = pcall(instanceofIs, obj, "IsoGenerator")
+        if okGen then isGenerator = genValue == true end
     end
     if isGenerator then return "Generator" end
     local real = nil
     if BridgeAreaScan ~= nil and type(BridgeAreaScan.wordFor) == "function" then
-        pcall(function() real = BridgeAreaScan.wordFor(obj) end)
+        local okReal, realValue = pcall(BridgeAreaScan.wordFor, obj)
+        if okReal then real = realValue end
     end
     if type(real) == "string" then
         real = string.gsub(real, "_", " ")
@@ -312,17 +407,20 @@ local function labelFor(obj, outside)
     end
     local isDoor = false
     if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
-        pcall(function() isDoor = BridgeDoors.isDoor(obj) == true end)
+        local okDoor, doorValue = pcall(doorsIsDoor, obj)
+        if okDoor then isDoor = doorValue == true end
     end
     if isDoor then return "Door" end
     local isWin = false
     if type(instanceof) == "function" then
-        pcall(function() isWin = instanceof(obj, "IsoWindow") == true end)
+        local okWin, winValue = pcall(instanceofIs, obj, "IsoWindow")
+        if okWin then isWin = winValue == true end
     end
     if isWin then return "Window" end
     local isTree = false
     if type(instanceof) == "function" then
-        pcall(function() isTree = instanceof(obj, "IsoTree") == true end)
+        local okTree, treeValue = pcall(instanceofIs, obj, "IsoTree")
+        if okTree then isTree = treeValue == true end
     end
     if isTree then return "Tree" end
     if isLightObject(obj) then
@@ -331,36 +429,54 @@ local function labelFor(obj, outside)
     return nil
 end
 
+local function sqGetXY(sq) return sq:getX(), sq:getY() end
+local function roomGetDef(r) return r:getRoomDef() end
+local function defGetXY(def) return def:getX(), def:getY() end
+local function defGetX2Y2(def) return def:getX2(), def:getY2() end
+local function snapshotRoomName(sq)
+    local roomName = nil
+    local r = sq:getRoom()
+    if r ~= nil then roomName = r:getName() end
+    if roomName == nil or roomName == "" then roomName = sq:getRoomIDString() end
+    return roomName
+end
+
 function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
     if sq == nil or BridgeWorkSelect == nil then return nil end
     if type(BridgeWorkSelect.objectChunk) ~= "function" then return nil end
     local x, y = nil, nil
-    pcall(function() x, y = sq:getX(), sq:getY() end)
+    local okXY, xv, yv = pcall(sqGetXY, sq)
+    if okXY then x, y = xv, yv end
     if x == nil or y == nil then return nil end
 
     local rect = nil
     local room = nil
     local rid = nil
     if scope == "room" then
-        pcall(function() room = sq:getRoom() end)
+        local okRoom, roomValue = pcall(squareGetRoom, sq)
+        if okRoom then room = roomValue end
         if room == nil then return nil end
         local def = nil
-        pcall(function() def = room:getRoomDef() end)
+        local okDef, defValue = pcall(roomGetDef, room)
+        if okDef then def = defValue end
         if def == nil then return nil end
         local x1, y1, x2, y2 = nil, nil, nil, nil
-        pcall(function()
-            x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
-        end)
+        local okA, ax, ay = pcall(defGetXY, def)
+        if okA then x1, y1 = ax, ay end
+        local okB, bx, by = pcall(defGetX2Y2, def)
+        if okB then x2, y2 = bx, by end
         if x1 == nil or y1 == nil or x2 == nil or y2 == nil then return nil end
         rect = { x1 = x1 - 1, y1 = y1 - 1, x2 = x2, y2 = y2, z = math.floor(tonumber(z) or 0) }
-        pcall(function() rid = sq:getRoomIDString() end)
+        local okRid, ridValue = pcall(squareGetRoomIDString, sq)
+        if okRid then rid = ridValue end
     else
         local r = tonumber(radius) or S.RADIUS
         rect = { x1 = x - r, y1 = y - r, x2 = x + r, y2 = y + r, z = math.floor(tonumber(z) or 0) }
     end
 
     local list = nil
-    pcall(function() list = BridgeWorkSelect.objectChunk(rect, S.TTL_MS) end)
+    local okList, listValue = pcall(BridgeWorkSelect.objectChunk, rect, S.TTL_MS)
+    if okList then list = listValue end
     if list == nil then return nil end
 
     local out = {}
@@ -369,12 +485,14 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
         local keep = false
         if scope == "room" then
             local r = nil
-            pcall(function() r = rec.sq:getRoom() end)
+            local okRoom, roomValue = pcall(squareGetRoom, rec.sq)
+            if okRoom then r = roomValue end
             if r == room then
                 keep = true
             elseif rid ~= nil then
                 local rrid = nil
-                pcall(function() rrid = rec.sq:getRoomIDString() end)
+                local okRid, ridValue = pcall(squareGetRoomIDString, rec.sq)
+                if okRid then rrid = ridValue end
                 keep = rrid == rid
             end
             if not keep then
@@ -386,14 +504,17 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
                             local o = list[j]
                             if o ~= nil then
                                 local wall = false
-                                pcall(function() wall = o:isWall() == true end)
+                                local okWall, wallValue = pcall(objIsWall, o)
+                                if okWall then wall = wallValue == true end
                                 local isDoor = false
                                 if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
-                                    pcall(function() isDoor = BridgeDoors.isDoor(o) == true end)
+                                    local okDoor, doorValue = pcall(doorsIsDoor, o)
+                                    if okDoor then isDoor = doorValue == true end
                                 end
                                 local isWin = false
                                 if type(instanceof) == "function" then
-                                    pcall(function() isWin = instanceof(o, "IsoWindow") == true end)
+                                    local okWin, winValue = pcall(instanceofIs, o, "IsoWindow")
+                                    if okWin then isWin = winValue == true end
                                 end
                                 if wall or isDoor or isWin then keep = true break end
                             end
@@ -404,7 +525,8 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
             end
         else
             local room = nil
-            pcall(function() room = rec.sq:getRoom() end)
+            local okRoom, roomValue = pcall(squareGetRoom, rec.sq)
+            if okRoom then room = roomValue end
             keep = room == nil
             if not keep then
                 local lists = { rec.objects, rec.special, rec.world, rec.staticMoving }
@@ -416,11 +538,13 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
                             if o ~= nil then
                                 local isDoor = false
                                 if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
-                                    pcall(function() isDoor = BridgeDoors.isDoor(o) == true end)
+                                    local okDoor, doorValue = pcall(doorsIsDoor, o)
+                                    if okDoor then isDoor = doorValue == true end
                                 end
                                 local isWin = false
                                 if type(instanceof) == "function" then
-                                    pcall(function() isWin = instanceof(o, "IsoWindow") == true end)
+                                    local okWin, winValue = pcall(instanceofIs, o, "IsoWindow")
+                                    if okWin then isWin = winValue == true end
                                 end
                                 if isDoor or isWin then keep = true break end
                             end
@@ -432,11 +556,8 @@ function BridgeObjectScan.snapshot(body, sq, z, radius, scope)
         end
         if keep then
             local roomName = nil
-            pcall(function()
-                local r = rec.sq:getRoom()
-                if r ~= nil then roomName = r:getName() end
-                if roomName == nil or roomName == "" then roomName = rec.sq:getRoomIDString() end
-            end)
+            local okName, nameValue = pcall(snapshotRoomName, rec.sq)
+            if okName then roomName = nameValue end
             rec.room = roomName
             out[#out + 1] = rec
         end
@@ -489,17 +610,21 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
     local function fluidState(c)
         if c == nil or type(c.getFluidContainer) ~= "function" then return nil end
         local fc = nil
-        pcall(function() fc = c:getFluidContainer() end)
+        local okFc, fcValue = pcall(containerGetFluidContainer, c)
+        if okFc then fc = fcValue end
         if fc == nil then return nil end
         local amount, capacity, fluid = 0, 0, nil
         if type(fc.getAmount) == "function" then
-            pcall(function() amount = tonumber(fc:getAmount()) or 0 end)
+            local okAmount, amountValue = pcall(fcGetAmount, fc)
+            if okAmount then amount = tonumber(amountValue) or 0 end
         end
         if type(fc.getCapacity) == "function" then
-            pcall(function() capacity = tonumber(fc:getCapacity()) or 0 end)
+            local okCapacity, capacityValue = pcall(fcGetCapacity, fc)
+            if okCapacity then capacity = tonumber(capacityValue) or 0 end
         end
         if type(fc.getFluidType) == "function" then
-            pcall(function() fluid = fc:getFluidType() end)
+            local okFluid, fluidValue = pcall(fcGetFluidType, fc)
+            if okFluid then fluid = fluidValue end
         end
         if capacity <= 0 then return nil end
         return tostring(fluid or "fluid") .. " " .. amount .. "/" .. capacity
@@ -522,27 +647,34 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         for k = 0, n - 1 do
             local c = nil
             if type(obj.getContainerByIndex) == "function" then
-                pcall(function() c = obj:getContainerByIndex(k) end)
+                local okC, cValue = pcall(objGetContainerByIndex, obj, k)
+                if okC then c = cValue end
             end
             if c ~= nil then
                 local fs = fluidState(c)
                 if fs ~= nil then g.state = fs end
                 local items = nil
-                pcall(function() items = c:getItems() end)
+                local okItems, itemsValue = pcall(containerGetItems, c)
+                if okItems then items = itemsValue end
                 if items ~= nil then
                     local m = 0
-                    pcall(function() m = items:size() end)
+                    local okSize, sizeValue = pcall(itemsSize, items)
+                    if okSize and sizeValue ~= nil then m = sizeValue end
                     for i = 0, m - 1 do
                         local it = nil
-                        pcall(function() it = items:get(i) end)
+                        local okIt, itValue = pcall(itemsGet, items, i)
+                        if okIt then it = itValue end
                         if it ~= nil then
                             local iname = nil
-                            pcall(function() iname = it:getName() end)
+                            local okName, nameValue = pcall(itemGetName, it)
+                            if okName then iname = nameValue end
                             if type(iname) == "string" and iname ~= "" then
                                 local rotten = false
-                                pcall(function() rotten = it:IsRotten() == true end)
+                                local okRotten, rottenValue = pcall(itemIsRotten, it)
+                                if okRotten then rotten = rottenValue == true end
                                 local cnt = 1
-                                pcall(function() cnt = tonumber(it:getCount()) or 1 end)
+                                local okCount, countValue = pcall(itemGetCount, it)
+                                if okCount then cnt = tonumber(countValue) or 1 end
                                 local ikey = iname .. (rotten and "|R" or "|F")
                                 local rec = g.itemMap[ikey]
                                 if rec == nil then
@@ -580,28 +712,35 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
     local function visit(obj, ox, oy, rec)
         if obj == nil then return end
         local floor = false
-        pcall(function() floor = obj:isFloor() == true end)
+        local okFloor, floorValue = pcall(objIsFloor, obj)
+        if okFloor then floor = floorValue == true end
         if floor then return end
         local isWorldItem = false
         if type(instanceof) == "function" then
-            pcall(function() isWorldItem = instanceof(obj, "IsoWorldInventoryObject") == true end)
+            local okWorld, worldValue = pcall(instanceofIs, obj, "IsoWorldInventoryObject")
+            if okWorld then isWorldItem = worldValue == true end
         end
         if isWorldItem then
             local item = nil
-            pcall(function() item = obj:getItem() end)
+            local okItem, itemValue = pcall(objGetItem, obj)
+            if okItem then item = itemValue end
             local itemName = nil
             local fullType = nil
             if item ~= nil then
-                pcall(function() itemName = item:getDisplayName() end)
+                local okDisp, dispValue = pcall(itemGetDisplayName, item)
+                if okDisp then itemName = dispValue end
                 if type(itemName) ~= "string" or itemName == "" then
-                    pcall(function() itemName = item:getName() end)
+                    local okName, nameValue = pcall(itemGetName, item)
+                    if okName then itemName = nameValue end
                 end
-                pcall(function() fullType = item:getFullType() end)
+                local okFull, fullValue = pcall(itemGetFullType, item)
+                if okFull then fullType = fullValue end
             end
             if type(itemName) == "string" and itemName ~= "" then
                 if opts.los and body ~= nil then
                     local see = false
-                    pcall(function() see = body:CanSee(obj) == true end)
+                    local okSee, seeValue = pcall(bodyCanSee, body, obj)
+                    if okSee then see = seeValue == true end
                     if not see then return end
                 end
                 local ft = string.lower(tostring(fullType or ""))
@@ -619,7 +758,8 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
                 local isPlant = string.find(ft, "plant", 1, true) or string.find(ft, "pansies", 1, true)
                     or string.find(ft, "flower", 1, true)
                 local offZ = 0
-                pcall(function() offZ = tonumber(obj:getOffZ()) or 0 end)
+                local okOff, offValue = pcall(objGetOffZ, obj)
+                if okOff then offZ = tonumber(offValue) or 0 end
                 local surface = offZ > 0.1
                 local category = nil
                 if isFurniture then category = "Furniture"
@@ -636,11 +776,13 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         end
         local isDoor = false
         if BridgeDoors ~= nil and type(BridgeDoors.isDoor) == "function" then
-            pcall(function() isDoor = BridgeDoors.isDoor(obj) == true end)
+            local okDoor, doorValue = pcall(doorsIsDoor, obj)
+            if okDoor then isDoor = doorValue == true end
         end
         local isWin = false
         if type(instanceof) == "function" then
-            pcall(function() isWin = instanceof(obj, "IsoWindow") == true end)
+            local okWin, winValue = pcall(instanceofIs, obj, "IsoWindow")
+            if okWin then isWin = winValue == true end
         end
         local key = stableKey(obj, isDoor)
         if key == nil then return end
@@ -649,18 +791,23 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         local state = nil
         if isDoor then
             local destroyed, barricaded, locked, open, obstructed, hoppable = false, false, false, false, false, false
-            pcall(function() destroyed = obj:isDestroyed() == true end)
-            pcall(function() barricaded = obj:isBarricaded() == true end)
-            pcall(function()
-                if BridgeDoors ~= nil and type(BridgeDoors.isLockedAny) == "function" then
-                    locked = BridgeDoors.isLockedAny(obj) == true
-                else
-                    locked = obj:isLocked() == true
-                end
-            end)
-            pcall(function() open = obj:IsOpen() == true end)
-            pcall(function() obstructed = obj:isObstructed() == true end)
-            pcall(function() hoppable = obj:isHoppable() == true end)
+            local okD, dv = pcall(objIsDestroyed, obj)
+            if okD then destroyed = dv == true end
+            local okB, bv = pcall(objIsBarricaded, obj)
+            if okB then barricaded = bv == true end
+            if BridgeDoors ~= nil and type(BridgeDoors.isLockedAny) == "function" then
+                local okL, lv = pcall(doorsIsLockedAny, obj)
+                if okL then locked = lv == true end
+            else
+                local okL, lv = pcall(objIsLocked, obj)
+                if okL then locked = lv == true end
+            end
+            local okO, ov = pcall(objIsOpen, obj)
+            if okO then open = ov == true end
+            local okX, xv = pcall(objIsObstructed, obj)
+            if okX then obstructed = xv == true end
+            local okH, hv = pcall(objIsHoppable, obj)
+            if okH then hoppable = hv == true end
             if destroyed then state = "(D)"
             elseif barricaded then state = "(B)"
             elseif locked then state = "(L)"
@@ -670,11 +817,16 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             else state = "(U)" end
         elseif isWin then
             local smashed, barricaded, open, locked, canOpen = false, false, false, false, true
-            pcall(function() smashed = obj:isSmashed() == true end)
-            pcall(function() barricaded = obj:isBarricaded() == true end)
-            pcall(function() open = obj:IsOpen() == true end)
-            pcall(function() locked = obj:isLocked() == true end)
-            pcall(function() canOpen = obj:canOpen() == true end)
+            local okS, sv = pcall(objIsSmashed, obj)
+            if okS then smashed = sv == true end
+            local okB, bv = pcall(objIsBarricaded, obj)
+            if okB then barricaded = bv == true end
+            local okO, ov = pcall(objIsOpen, obj)
+            if okO then open = ov == true end
+            local okL, lv = pcall(objIsLocked, obj)
+            if okL then locked = lv == true end
+            local okC, cv = pcall(objCanOpen, obj)
+            if okC then canOpen = cv == true end
             if smashed then state = "(S)"
             elseif barricaded then state = "(B)"
             elseif open then state = "(O)"
@@ -685,17 +837,22 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
         if state ~= nil then name = name .. " " .. state end
         local containerCount = 0
         if obj.getContainerCount ~= nil then
-            pcall(function() containerCount = tonumber(obj:getContainerCount()) or 0 end)
+            local okCount, countValue = pcall(objGetContainerCount, obj)
+            if okCount then containerCount = tonumber(countValue) or 0 end
         end
         local wallBody = false
-        pcall(function() wallBody = obj:isWall() == true end)
+        local okWall, wallValue = pcall(objIsWall, obj)
+        if okWall then wallBody = wallValue == true end
         local wallDecor = false
-        pcall(function() wallDecor = obj:hasProperty("WallOverlay") == true end)
+        local okDecor, decorValue = pcall(objHasProperty, obj, "WallOverlay")
+        if okDecor then wallDecor = decorValue == true end
         local water = false
-        pcall(function() water = obj:hasWater() == true end)
+        local okWater, waterValue = pcall(objHasWater, obj)
+        if okWater then water = waterValue == true end
         if opts.los and body ~= nil then
             local see = false
-            pcall(function() see = body:CanSee(obj) == true end)
+            local okSee, seeValue = pcall(bodyCanSee, body, obj)
+            if okSee then see = seeValue == true end
             if not see then return end
         end
         local room = rec.room
@@ -743,14 +900,18 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
                     local o = list[i]
                     if o ~= nil and o.isTallHoppable ~= nil then
                         local tall = false
-                        pcall(function() tall = o:isTallHoppable() == true end)
+                        local okTall, tallValue = pcall(objIsTallHoppable, o)
+                        if okTall then tall = tallValue == true end
                         if tall then
                             local props = nil
-                            pcall(function() props = o:getProperties() end)
+                            local okProps, propsValue = pcall(objGetProperties, o)
+                            if okProps then props = propsValue end
                             if props ~= nil then
                                 local n, wf = false, false
-                                pcall(function() n = props:has(IsoFlagType.TallHoppableN) end)
-                                pcall(function() wf = props:has(IsoFlagType.TallHoppableW) end)
+                                local okN, nValue = pcall(propsHasValue, props, IsoFlagType.TallHoppableN)
+                                if okN then n = nValue end
+                                local okWf, wfValue = pcall(propsHasValue, props, IsoFlagType.TallHoppableW)
+                                if okWf then wf = wfValue end
                                 if (north and n) or (not north and wf) then return true end
                             end
                         end
@@ -778,7 +939,8 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
             owner = (a.x > b.x) and a or b
         end
         local low = false
-        pcall(function() low = a.sq:isHoppableTo(b.sq) == true end)
+        local okLow, lowValue = pcall(squareIsHoppableTo, a.sq, b.sq)
+        if okLow then low = lowValue == true end
         local tall = tallHoppable(owner, north)
         if not low and not tall then return end
         if hasHedge(a) or hasHedge(b) then return end
@@ -801,8 +963,10 @@ function BridgeObjectScan.scanNear(body, sq, z, radius, scope, snap, opts)
                     if o ~= nil then
                         local bush, grass = false, false
                         if plants then
-                            pcall(function() bush = BridgePlants.objectHasFlag(o, IsoFlagType.canBeCut) == true end)
-                            pcall(function() grass = BridgePlants.objectHasFlag(o, IsoFlagType.canBeRemoved) == true end)
+                            local okBush, bushValue = pcall(plantsObjectHasFlag, o, IsoFlagType.canBeCut)
+                            if okBush then bush = bushValue == true end
+                            local okGrass, grassValue = pcall(plantsObjectHasFlag, o, IsoFlagType.canBeRemoved)
+                            if okGrass then grass = grassValue == true end
                         end
                         if bush or not grass or isLightObject(o) then visit(o, rec.x, rec.y, rec) end
                     end

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "src\swmflashlight"
+$src = Join-Path $Root "Contents\mods\src\swmflashlight"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeFlashlightBeam\common\media\java\client\StayWithMeFlashlightBeam.jar"
 $tmp = Join-Path $env:TEMP ("swmflashlightbeam-" + [guid]::NewGuid().ToString("N"))
