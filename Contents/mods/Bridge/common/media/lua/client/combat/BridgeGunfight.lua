@@ -1064,6 +1064,10 @@ U.attachGun = function(body, item)
     if not ok then return false end
     BridgeGunfight.attached = { slot = slot, item = item, set = set, defType = defType }
     if BridgeEFZCompat ~= nil then pcall(BridgeEFZCompat.visible, item) end
+    local compat = rawget(_G, "BridgeBowCompat")
+    if compat ~= nil and type(compat.syncFletcherVisual) == "function" then
+        pcall(compat.syncFletcherVisual, body)
+    end
     return true
 end
 
@@ -1203,6 +1207,10 @@ function BridgeGunfight.stow(body)
     local attached = U.attachGun(body, item)
     refresh(body)
     pcall(function() body:resetEquippedHandsModels() end)
+    local compat = rawget(_G, "BridgeBowCompat")
+    if compat ~= nil and type(compat.syncFletcherVisual) == "function" then
+        pcall(compat.syncFletcherVisual, body)
+    end
     U.clearBump(body)
     BridgeGunfight.moving = false
     U.log("stowed " .. tostring(item:getType()) .. (attached and " on her" or " in her bag"))
@@ -2182,7 +2190,7 @@ end
 
 local function isBowGun(gun)
     if type(gun) ~= "table" then return false end
-    local compat = rawget(_G, "BridgeRadArcheryCompat")
+    local compat = rawget(_G, "BridgeBowCompat")
     if compat ~= nil and type(compat.isBowDesc) == "function" then
         local ok, yes = pcall(compat.isBowDesc, gun)
         if ok then return yes == true end
@@ -6878,6 +6886,12 @@ function BridgeGunfight.tick()
         return
     end
     local now = (Bridge ~= nil and Bridge.time) or 0
+    if BridgeGunfight.body ~= nil then
+        local compat = rawget(_G, "BridgeBowCompat")
+        if compat ~= nil and type(compat.syncFletcherVisual) == "function" then
+            pcall(compat.syncFletcherVisual, BridgeGunfight.body, BridgeGunfight.gunItem)
+        end
+    end
     if BridgeGunfight.magCareStage ~= nil and BridgeGunfight.magCareMode ~= nil then
         local mb = BridgeGunfight.magCareBody or BridgeGunfight.body
         if mb ~= nil then pcall(function() advanceMagCare(mb, BridgeGunfight.magCareDesc or BridgeGunfight.gun) end) end

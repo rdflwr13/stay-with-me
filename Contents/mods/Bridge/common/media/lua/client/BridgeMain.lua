@@ -754,13 +754,25 @@ end
 
 function Bridge.weaponVar(z)
     local v, rifle, bow = "", "", "none"
+    local fletcherBow = false
     pcall(function()
         local item = z:getPrimaryHandItem()
         if item ~= nil and instanceof(item, "HandWeapon") then
-            if RadArchery ~= nil and RadArchery.Bows ~= nil and RadArchery.Bows[item:getType()] ~= nil then
-                bow = "bow"
+            local compat = rawget(_G, "BridgeBowCompat")
+            local isBow = false
+            if compat ~= nil and type(compat.isBow) == "function" then
+                local ok, yes = pcall(compat.isBow, item)
+                isBow = ok and yes == true
+                if isBow and type(compat.isFletcherBow) == "function" then
+                    local okF, f = pcall(compat.isFletcherBow, item)
+                    fletcherBow = okF and f == true
+                end
             end
-            if item:isTwoHandWeapon() or item:isRequiresEquippedBothHands() then
+            if isBow then bow = fletcherBow and "fletcher" or "bow" end
+            if fletcherBow then
+                v = "bow"
+                rifle = ""
+            elseif item:isTwoHandWeapon() or item:isRequiresEquippedBothHands() then
                 v = "2h"
                 if item:isRanged() == true then rifle = "1" end
             elseif item:isRanged() == true then
@@ -771,7 +783,16 @@ function Bridge.weaponVar(z)
     pcall(function()
         if z:getVariableString("NotAloneWeapon") ~= v then z:setVariable("NotAloneWeapon", v) end
         if z:getVariableString("NotAloneRifle") ~= rifle then z:setVariable("NotAloneRifle", rifle) end
-        if z:getVariableString("RadArcheryRangedType") ~= bow then z:setVariable("RadArcheryRangedType", bow) end
+        if z:getVariableString("SWMBowRangedType") ~= bow then z:setVariable("SWMBowRangedType", bow) end
+        local weapon = fletcherBow and "firearm" or ""
+        if z:getVariableString("Weapon") ~= weapon then z:setVariable("Weapon", weapon) end
+        if fletcherBow then z:setVariable("FletcherAimPitch", 0) end
+    end)
+    pcall(function()
+        local compat = rawget(_G, "BridgeBowCompat")
+        if compat ~= nil and type(compat.syncFletcherVisual) == "function" then
+            compat.syncFletcherVisual(z)
+        end
     end)
 end
 

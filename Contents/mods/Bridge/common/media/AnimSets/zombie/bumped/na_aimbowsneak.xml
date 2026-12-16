@@ -22,4 +22,9 @@
 		<m_Type>BOOL</m_Type>
 		<m_BoolValue>true</m_BoolValue>
 	</m_Conditions>
+	<m_Conditions>
+		<m_Name>SWMBowRangedType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_StringValue>bow</m_StringValue>
+	</m_Conditions>
 </animNode>

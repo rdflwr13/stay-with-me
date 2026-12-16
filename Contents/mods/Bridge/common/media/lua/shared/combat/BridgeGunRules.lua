@@ -3277,6 +3277,18 @@ local function typeIsAmmo(fullType)
 end
 
 
+local function typeDisplayCategory(fullType)
+    local category = nil
+    if type(fullType) ~= "string" or not itemExists(fullType) then return nil end
+    pcall(function()
+        local manager = getScriptManager()
+        local script = manager ~= nil and manager:getItem(fullType) or nil
+        if script ~= nil then category = script:getDisplayCategory() end
+    end)
+    return category
+end
+
+
 local function typeMaxAmmo(fullType)
     local cap = 0
     if type(fullType) ~= "string" or not itemExists(fullType) then return 0 end
@@ -3370,7 +3382,7 @@ local function recipeIndex()
 end
 
 
-local function recipeAcceptsOut(recipe, expectedOut)
+local function recipeAcceptsOut(recipe, expectedOut, itemType)
     local accepted = false
     pcall(function()
         local outs = safeCall(recipe, "getOutputs")
@@ -3390,7 +3402,10 @@ local function recipeAcceptsOut(recipe, expectedOut)
                         local entry = nil
                         pcall(function() entry = candidateGet(candidates, j) end)
                         local full = itemTypeOf(entry)
-                        if full ~= nil and (full == expectedOut or typeIsAmmo(full)) then
+                        local fletcherAmmo = full ~= nil
+                            and moduleOf(full) == "Fletcher" and moduleOf(itemType) == "Fletcher"
+                            and typeDisplayCategory(full) == "Ammo"
+                        if full ~= nil and (full == expectedOut or typeIsAmmo(full) or fletcherAmmo) then
                             accepted = true
                             return
                         end
@@ -3411,7 +3426,7 @@ local function findUnpackRecipe(itemType)
     local bucket = recipeIndex()[itemType]
     if type(bucket) ~= "table" then return nil end
     for _, recipe in ipairs(bucket) do
-        if recipe ~= nil and recipeAcceptsOut(recipe, expectedOut) then return recipe end
+        if recipe ~= nil and recipeAcceptsOut(recipe, expectedOut, itemType) then return recipe end
     end
     return nil
 end
