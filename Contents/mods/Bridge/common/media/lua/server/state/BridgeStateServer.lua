@@ -164,6 +164,26 @@ local function applySettings(ctx)
             changed = true
         end
     end
+    if args.followDoorMode ~= nil then
+        local mode = BridgeData.cleanDoorMode(args.followDoorMode)
+        if mode ~= nil then
+            if rec.followDoorMode ~= mode then
+                rec.followDoorMode = mode
+                changed = true
+            end
+            if rec.followCloseDoors ~= nil then
+                rec.followCloseDoors = nil
+                changed = true
+            end
+        end
+    end
+    if args.workDoorMode ~= nil then
+        local mode = BridgeData.cleanDoorMode(args.workDoorMode)
+        if mode ~= nil and rec.workDoorMode ~= mode then
+            rec.workDoorMode = mode
+            changed = true
+        end
+    end
     if args.menuOrder ~= nil then
         local order = BridgeData.cleanMenuOrder(args.menuOrder)
         if order ~= nil then
@@ -544,6 +564,22 @@ local function applyKeep(ctx)
     if args.far ~= nil and rec.far ~= (args.far == true) then
         rec.far = args.far == true
         changed = true
+    end
+    if args.followCloseDist ~= nil then
+        local v = BridgeData.cleanFollowDist(args.followCloseDist,
+            BridgeData.FOLLOW_CLOSE_MIN, BridgeData.FOLLOW_CLOSE_MAX, nil)
+        if v ~= nil and rec.followCloseDist ~= v then
+            rec.followCloseDist = v
+            changed = true
+        end
+    end
+    if args.followFarDist ~= nil then
+        local v = BridgeData.cleanFollowDist(args.followFarDist,
+            BridgeData.FOLLOW_FAR_MIN, BridgeData.FOLLOW_FAR_MAX, nil)
+        if v ~= nil and rec.followFarDist ~= v then
+            rec.followFarDist = v
+            changed = true
+        end
     end
 
     return changed

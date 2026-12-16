@@ -489,7 +489,6 @@ function BridgeTask.kinds.lootArea.update(body)
     if BridgeTask.LOOTING_ENABLED ~= 1 then return BridgeTask.finish() end
     if BridgeMove ~= nil then
         BridgeMove.forcedWalk = "Walk"
-        BridgeMove.holdDoors = true
     end
     pcall(function()
         if BridgeMove ~= nil and BridgeMove.doorAct == nil and BridgeMove.window == nil and BridgeMove.cross == nil
@@ -682,7 +681,6 @@ function BridgeTask.kinds.lootArea.leave(body)
     BridgeTask.clearChop(body)
     if BridgeMove ~= nil and BridgeMove.releaseBump ~= nil then pcall(BridgeMove.releaseBump, body) end
     pcall(BridgeTask.lootAbortAct)
-    if BridgeMove ~= nil then BridgeMove.holdDoors = false end
     restoreForcedWalk()
     BridgeTask.lootList = nil
     BridgeTask.lootIdx = nil

@@ -281,15 +281,14 @@ Events.OnTickEvenPaused.Add(function()
     collapsePromptRow()
 end)
 
-local keyMasked = false
+local keyMaskedFor = nil
 local function maskKeyElement()
-    if keyMasked then return end
     if keyOption == nil or keyOption.element == nil then return end
+    if keyMaskedFor == keyOption.element then return end
     local ok = pcall(function() keyOption.element:setMasked(true) end)
-    if ok then keyMasked = true end
+    if ok then keyMaskedFor = keyOption.element end
 end
 
 Events.OnTickEvenPaused.Add(function()
-    if keyMasked then return end
     maskKeyElement()
 end)

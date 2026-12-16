@@ -1960,7 +1960,7 @@ function BridgeRoute.openingWay(body, gx, gy, gz)
                         if not nowOpen then
                             BridgeMove.DOOR.blacklistDoor(body, obj, "locked")
                         else
-                            BridgeMove.noteWindowOpened(body, obj)
+                            BridgeMove.noteWindowOpened(body, obj, nil, true)
                             log("window opened, climbing " .. tostring(way.key))
                         end
                     end
@@ -1968,6 +1968,7 @@ function BridgeRoute.openingWay(body, gx, gy, gz)
                     if BridgeMove.glassStep(body, obj) then
                         way.climbAt = Bridge.time
                         pcall(function() body:faceLocationF(way.x, way.y) end)
+                        BridgeMove.noteWindowOpened(body, obj, nil, false)
                         BridgeMove.askClimb(body, "window", obj)
                         log("window climb at " .. tostring(way.key))
                     end

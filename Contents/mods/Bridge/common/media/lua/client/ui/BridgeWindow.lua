@@ -19,6 +19,8 @@ require "ISUI/ISTickBox"
 require "ISUI/ISScrollingListBox"
 require "ISUI/ISUI3DModel"
 require "ISUI/ISToolTip"
+require "ISUI/ISTextEntryBox"
+pcall(require, "RadioCom/ISUIRadio/ISSliderPanel")
 require "BridgeOrder"
 require "BridgeReport"
 require "BridgeHome"
@@ -44,7 +46,7 @@ local BLOCK_TICKS = 15
 local LOOKS_TICKS = 15
 
 
-local FONT_S, FONT_M, BTN_H = 0, 0, 0
+local FONT_S, FONT_M, BTN_H, COMBO_H, SLIDER_H = 0, 0, 0, 0, 0
 local FONT_BODY, FONT_HEAD = UIFont.Small, UIFont.Medium
 
 local function round(value)
@@ -79,6 +81,8 @@ local function refreshFonts()
     FONT_S = bodyH
     FONT_M = headH
     BTN_H = FONT_S + round(6 * S)
+    COMBO_H = FONT_S + round(3 * S)
+    SLIDER_H = math.max(18, FONT_S + round(4 * S))
 end
 refreshFonts()
 
@@ -871,7 +875,12 @@ BridgeWindow.TICKS = {
     { key = "xpPopups", label = "OptXpPopups", tip = "OptXpPopupsTip", section = "SettingsFeedback" },
     { key = "relPopups", label = "OptRelPopups", tip = "OptRelPopupsTip", section = "SettingsFeedback" },
     { key = "fatigueBar", label = "OptFatigueBar", tip = "OptFatigueBarTip", section = "SettingsFeedback" },
-    { key = "followCloseDoors", label = "OptFollowCloseDoors", tip = "OptFollowCloseDoorsTip", section = "SettingsCare" },
+}
+
+BridgeWindow.DOOR_MODES = {
+    { value = "off", label = "DoorModeOff", tip = "DoorModeOffTip" },
+    { value = "opened", label = "DoorModeOpened", tip = "DoorModeOpenedTip" },
+    { value = "all", label = "DoorModeAll", tip = "DoorModeAllTip" },
 }
 
 function BridgeWindowSettings:createChildren()
@@ -891,8 +900,9 @@ function BridgeWindowSettings:createChildren()
     self.tickByKey = {}
     self.ticks = {}
 
-    local function addCard(x, y, w, key, count)
-        local h = cardPad + headerH + count * rowH + cardPad
+    local function addCard(x, y, w, key, count, rh, hOverride)
+        rh = rh or rowH
+        local h = hOverride or (cardPad + headerH + count * rh + cardPad)
         self.cards[#self.cards + 1] = { x = x, y = y, w = w, h = h, key = key }
         return y + cardPad + headerH
     end
@@ -912,39 +922,46 @@ function BridgeWindowSettings:createChildren()
     local byKey = {}
     for _, entry in ipairs(BridgeWindow.TICKS) do byKey[entry.key] = entry end
 
-    local careY = top
-    local careRow = addCard(leftX, careY, colW, "SettingsCare", 4)
-    local careKeys = { "autoHeal", "redKit", "mood", "followCloseDoors" }
+    local row1H = cardPad + headerH + 4 * rowH + cardPad
+    local row2H = cardPad + headerH + 3 * rowH + cardPad
+    local doorsDescH = FONT_S + 4
+    local doorsH = cardPad + headerH + doorsDescH + 2 * rowH + cardPad
+    local followLabelH = FONT_S + 4
+    local followControlH = math.max(SLIDER_H, BTN_H)
+    local followItemH = followLabelH + followControlH + 2
+    local followH = cardPad + headerH + 2 * followItemH + cardPad
+    local row3H = math.max(doorsH, followH)
+
+    local row1Y = top
+    local careRow = addCard(leftX, row1Y, colW, "SettingsCare", 4)
+    local careKeys = { "autoHeal", "redKit", "mood" }
     for i, key in ipairs(careKeys) do
         local entry = byKey[key]
         if entry ~= nil then addTick(leftX + cardPad, careRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
     end
-
-    local socialY = careY + (cardPad + headerH + 4 * rowH + cardPad) + gap
-    local socialRow = addCard(leftX, socialY, colW, "SettingsSocial", 4)
+    local socialRow = addCard(rightX, row1Y, colW, "SettingsSocial", 4)
     local socialKeys = { "gifts", "romance", "sitWithRed", "exerciseWithMe" }
     for i, key in ipairs(socialKeys) do
         local entry = byKey[key]
-        if entry ~= nil then addTick(leftX + cardPad, socialRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
+        if entry ~= nil then addTick(rightX + cardPad, socialRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
     end
 
-    local feedbackY = top
-    local feedbackRow = addCard(rightX, feedbackY, colW, "SettingsFeedback", 3)
-    local feedbackKeys = { "xpPopups", "relPopups", "fatigueBar" }
-    for i, key in ipairs(feedbackKeys) do
-        local entry = byKey[key]
-        if entry ~= nil then addTick(rightX + cardPad, feedbackRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
-    end
+    local dropLabelW = math.max(
+        textW(FONT_BODY, tr("OptUIScale")),
+        textW(FONT_BODY, tr("OptAimSense")),
+        textW(FONT_BODY, tr("OptDoorFollow")),
+        textW(FONT_BODY, tr("OptDoorWork"))) + PAD
+    local dropComboX = leftX + cardPad + dropLabelW
+    local dropComboW = colW - cardPad * 2 - dropLabelW
+    if dropComboW < 40 then dropComboW = 40 end
+    local comboYOff = math.floor((rowH - COMBO_H) / 2)
+    local labelYOff = comboYOff + math.floor((COMBO_H - FONT_S) / 2)
 
-    local interfaceY = feedbackY + (cardPad + headerH + 3 * rowH + cardPad) + gap
-    local interfaceRow = addCard(rightX, interfaceY, colW, "SettingsInterface", 2)
-    local labelW = math.max(textW(FONT_BODY, tr("OptUIScale")), textW(FONT_BODY, tr("OptAimSense"))) + PAD
-    local comboX = rightX + cardPad + labelW
-    local comboW = colW - cardPad * 2 - labelW
-    if comboW < 40 then comboW = 40 end
-    self.scaleLabelX = rightX + cardPad
-    self.scaleLabelY = interfaceRow + math.floor((BTN_H - FONT_S) / 2)
-    self.scaleCombo = ISComboBox:new(comboX, interfaceRow, comboW, BTN_H, self, BridgeWindowSettings.onUIScale)
+    local row2Y = row1Y + row1H + gap
+    local interfaceRow = addCard(leftX, row2Y, colW, "SettingsInterface", 3)
+    self.scaleLabelX = leftX + cardPad
+    self.scaleLabelY = interfaceRow + labelYOff
+    self.scaleCombo = ISComboBox:new(dropComboX, interfaceRow + comboYOff, dropComboW, COMBO_H, self, BridgeWindowSettings.onUIScale)
     self.scaleCombo:initialise()
     self.scaleCombo:addOptionWithData(tr("OptUIScaleAuto"), 0)
     self.scaleCombo:addOptionWithData("100%", 1.0)
@@ -953,14 +970,115 @@ function BridgeWindowSettings:createChildren()
     self.scaleCombo:addOptionWithData("175%", 1.75)
     self.scaleCombo:addOptionWithData("200%", 2.0)
     self:addChild(self.scaleCombo)
-    self.aimLabelX = rightX + cardPad
-    self.aimLabelY = interfaceRow + rowH + math.floor((BTN_H - FONT_S) / 2)
-    self.aimCombo = ISComboBox:new(comboX, interfaceRow + rowH, comboW, BTN_H, self, BridgeWindowSettings.onAimSense)
+    self.aimLabelX = leftX + cardPad
+    self.aimLabelY = interfaceRow + rowH + labelYOff
+    self.aimCombo = ISComboBox:new(dropComboX, interfaceRow + rowH + comboYOff, dropComboW, COMBO_H, self, BridgeWindowSettings.onAimSense)
     self.aimCombo:initialise()
     for _, lvl in ipairs(BridgeData.AIM_LEVELS) do
         self.aimCombo:addOptionWithData(tr(lvl.label), lvl.value, tr(lvl.tip))
     end
     self:addChild(self.aimCombo)
+
+    local feedbackRow = addCard(rightX, row2Y, colW, "SettingsFeedback", 3)
+    local feedbackKeys = { "xpPopups", "relPopups", "fatigueBar" }
+    for i, key in ipairs(feedbackKeys) do
+        local entry = byKey[key]
+        if entry ~= nil then addTick(rightX + cardPad, feedbackRow + (i - 1) * rowH, colW - cardPad * 2, entry) end
+    end
+
+    local row3Y = row2Y + row2H + gap
+    local doorsRow = addCard(leftX, row3Y, colW, "SettingsDoors", 2, rowH, row3H)
+    self.doorsCardInnerW = colW - cardPad * 2
+    self.doorsDescX = leftX + cardPad
+    self.doorsDescY = doorsRow + math.floor((doorsDescH - FONT_S) / 2)
+    local doorsControlsRow = doorsRow + doorsDescH
+    self.doorFollowLabelX = leftX + cardPad
+    self.doorFollowLabelY = doorsControlsRow + labelYOff
+    self.followDoorCombo = ISComboBox:new(dropComboX, doorsControlsRow + comboYOff, dropComboW, COMBO_H, self, BridgeWindowSettings.onFollowDoorMode)
+    self.followDoorCombo:initialise()
+    for _, entry in ipairs(BridgeWindow.DOOR_MODES) do
+        self.followDoorCombo:addOptionWithData(tr(entry.label), entry.value, tr(entry.tip))
+    end
+    self:addChild(self.followDoorCombo)
+    self.followDoorCombo:selectData(BridgeData.DEFAULT_FOLLOW_DOOR_MODE)
+    self.doorWorkLabelX = leftX + cardPad
+    self.doorWorkLabelY = doorsControlsRow + rowH + labelYOff
+    self.workDoorCombo = ISComboBox:new(dropComboX, doorsControlsRow + rowH + comboYOff, dropComboW, COMBO_H, self, BridgeWindowSettings.onWorkDoorMode)
+    self.workDoorCombo:initialise()
+    for _, entry in ipairs(BridgeWindow.DOOR_MODES) do
+        self.workDoorCombo:addOptionWithData(tr(entry.label), entry.value, tr(entry.tip))
+    end
+    self:addChild(self.workDoorCombo)
+    self.workDoorCombo:selectData(BridgeData.DEFAULT_WORK_DOOR_MODE)
+
+    local followRow = addCard(rightX, row3Y, colW, "SettingsFollowing", 2, followItemH, row3H)
+    local followInnerX = rightX + cardPad
+    local followInnerW = colW - cardPad * 2
+    local followEntryW = math.max(52, textW(FONT_BODY, "5.0") + PAD * 2)
+    local followUnitW = textW(FONT_BODY, "tiles") + PAD
+    local followSliderW = followInnerW - followEntryW - followUnitW - PAD * 2
+    if followSliderW < 60 then followSliderW = 60 end
+    local followEntryX = followInnerX + followSliderW + PAD
+    local followUnitX = followEntryX + followEntryW + PAD
+    local function followPositions(index)
+        local labelY = followRow + index * followItemH + math.floor((followLabelH - FONT_S) / 2)
+        local controlY = followRow + index * followItemH + followLabelH
+        local sliderY = controlY + math.floor((followControlH - SLIDER_H) / 2)
+        local entryY = controlY + math.floor((followControlH - BTN_H) / 2)
+        return labelY, sliderY, entryY
+    end
+    local closeLabelY, closeSliderY, closeEntryY = followPositions(0)
+    local farLabelY, farSliderY, farEntryY = followPositions(1)
+    self.followCardInnerW = followInnerW
+    self.followCloseLabelX = followInnerX
+    self.followCloseLabelY = closeLabelY
+    self.followCloseUnitX = followUnitX
+    self.followCloseUnitY = closeLabelY
+    self.followFarLabelX = followInnerX
+    self.followFarLabelY = farLabelY
+    self.followFarUnitX = followUnitX
+    self.followFarUnitY = farLabelY
+    local sliderClass = BridgeAppearanceSlider or ISSliderPanel
+    if sliderClass ~= nil then
+        self.followCloseSlider = sliderClass:new(followInnerX, closeSliderY, followSliderW, SLIDER_H, self, BridgeWindowSettings.onFollowCloseDist)
+        self.followCloseSlider:initialise()
+        self.followCloseSlider:instantiate()
+        self.followCloseSlider:setValues(BridgeData.FOLLOW_CLOSE_MIN, BridgeData.FOLLOW_CLOSE_MAX, BridgeData.FOLLOW_DIST_STEP, BridgeData.DEFAULT_FOLLOW_CLOSE_DIST, true)
+        self.followCloseSlider.onRelease = function(slider)
+            local v = self.followClosePending
+            pcall(function() local cur = slider:getCurrentValue() if cur ~= nil then v = cur end end)
+            self.followCloseDragging = false
+            if v ~= nil and Bridge ~= nil and type(Bridge.setFollowDist) == "function" then Bridge.setFollowDist("close", v) end
+            self:syncFollowDistUI()
+        end
+        self:addChild(self.followCloseSlider)
+        self.followFarSlider = sliderClass:new(followInnerX, farSliderY, followSliderW, SLIDER_H, self, BridgeWindowSettings.onFollowFarDist)
+        self.followFarSlider:initialise()
+        self.followFarSlider:instantiate()
+        self.followFarSlider:setValues(BridgeData.FOLLOW_FAR_MIN, BridgeData.FOLLOW_FAR_MAX, BridgeData.FOLLOW_DIST_STEP, BridgeData.DEFAULT_FOLLOW_FAR_DIST, true)
+        self.followFarSlider.onRelease = function(slider)
+            local v = self.followFarPending
+            pcall(function() local cur = slider:getCurrentValue() if cur ~= nil then v = cur end end)
+            self.followFarDragging = false
+            if v ~= nil and Bridge ~= nil and type(Bridge.setFollowDist) == "function" then Bridge.setFollowDist("far", v) end
+            self:syncFollowDistUI()
+        end
+        self:addChild(self.followFarSlider)
+    end
+    local function makeFollowEntry(y, which)
+        local box = ISTextEntryBox:new("", followEntryX, y, followEntryW, BTN_H)
+        box:initialise()
+        box:instantiate()
+        box:setMaxTextLength(5)
+        box.target = self
+        box.onTextChangeFunction = function(form, entry) form:onFollowDistText(which, entry) end
+        box.onCommandEntered = function(entry) self:commitFollowDistText(which, entry) end
+        box.onLostFocus = function(entry) self:commitFollowDistText(which, entry) end
+        self:addChild(box)
+        return box
+    end
+    self.followCloseEntry = makeFollowEntry(closeEntryY, "close")
+    self.followFarEntry = makeFollowEntry(farEntryY, "far")
 end
 
 function BridgeWindowSettings:prerender()
@@ -982,6 +1100,15 @@ function BridgeWindowSettings:prerender()
         local s = BridgeData.aimSense(Bridge.store)
         if self.aimCombo:getSelectedData() ~= s then self.aimCombo:selectData(s) end
     end
+    if self.followDoorCombo ~= nil then
+        local fm = BridgeData.followDoorModeOf(Bridge.store)
+        if self.followDoorCombo:getSelectedData() ~= fm then self.followDoorCombo:selectData(fm) end
+    end
+    if self.workDoorCombo ~= nil then
+        local wm = BridgeData.workDoorModeOf(Bridge.store)
+        if self.workDoorCombo:getSelectedData() ~= wm then self.workDoorCombo:selectData(wm) end
+    end
+    self:syncFollowDistUI()
 
     local g = BridgeData.genderOf(Bridge.store)
     if self.lastGender ~= g then
@@ -1016,6 +1143,23 @@ function BridgeWindowSettings:render()
     if self.aimCombo ~= nil then
         self:drawText(fitText(FONT_BODY, tr("OptAimSense"), self.aimCombo:getX() - self.aimLabelX - PAD), self.aimLabelX, self.aimLabelY, 1, 1, 1, 1, FONT_BODY)
     end
+    if self.followDoorCombo ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptDoorFollow"), self.followDoorCombo:getX() - self.doorFollowLabelX - PAD), self.doorFollowLabelX, self.doorFollowLabelY, 1, 1, 1, 1, FONT_BODY)
+    end
+    if self.workDoorCombo ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptDoorWork"), self.workDoorCombo:getX() - self.doorWorkLabelX - PAD), self.doorWorkLabelX, self.doorWorkLabelY, 1, 1, 1, 1, FONT_BODY)
+    end
+    if self.doorsDescX ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("SettingsDoorsDesc"), self.doorsCardInnerW or 0), self.doorsDescX, self.doorsDescY, 0.8, 0.8, 0.8, 1, FONT_BODY)
+    end
+    if self.followCloseSlider ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptFollowCloseDist"), self.followCardInnerW or 0), self.followCloseLabelX, self.followCloseLabelY, 1, 1, 1, 1, FONT_BODY)
+        self:drawText("tiles", self.followCloseUnitX, self.followCloseUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
+    end
+    if self.followFarSlider ~= nil then
+        self:drawText(fitText(FONT_BODY, tr("OptFollowFarDist"), self.followCardInnerW or 0), self.followFarLabelX, self.followFarLabelY, 1, 1, 1, 1, FONT_BODY)
+        self:drawText("tiles", self.followFarUnitX, self.followFarUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
+    end
 end
 
 function BridgeWindowSettings:onTick(index, selected, key)
@@ -1026,6 +1170,116 @@ function BridgeWindowSettings:onAimSense(combo)
     if combo == nil then return end
     local v = combo:getSelectedData()
     if v ~= nil and Bridge ~= nil and type(Bridge.setAimSense) == "function" then Bridge.setAimSense(v) end
+end
+
+function BridgeWindowSettings:onFollowDoorMode(combo)
+    if combo == nil then return end
+    local mode = combo:getSelectedData()
+    if mode ~= nil and Bridge ~= nil and type(Bridge.setDoorMode) == "function" then Bridge.setDoorMode("follow", mode) end
+end
+
+function BridgeWindowSettings:onWorkDoorMode(combo)
+    if combo == nil then return end
+    local mode = combo:getSelectedData()
+    if mode ~= nil and Bridge ~= nil and type(Bridge.setDoorMode) == "function" then Bridge.setDoorMode("work", mode) end
+end
+
+function BridgeWindowSettings:syncFollowDistUI()
+    if Bridge == nil or Bridge.store == nil then return end
+    if self.followCloseSlider ~= nil and not self.followCloseDragging and not self.followCloseEditing then
+        local v = BridgeData.followCloseDistOf(Bridge.store)
+        local cur = nil
+        pcall(function() cur = self.followCloseSlider:getCurrentValue() end)
+        if cur == nil or math.abs(cur - v) > 0.001 then
+            self.followSyncing = true
+            pcall(function() self.followCloseSlider:setCurrentValue(v, true) end)
+            self.followSyncing = false
+        end
+    end
+    if self.followFarSlider ~= nil and not self.followFarDragging and not self.followFarEditing then
+        local v = BridgeData.followFarDistOf(Bridge.store)
+        local cur = nil
+        pcall(function() cur = self.followFarSlider:getCurrentValue() end)
+        if cur == nil or math.abs(cur - v) > 0.001 then
+            self.followSyncing = true
+            pcall(function() self.followFarSlider:setCurrentValue(v, true) end)
+            self.followSyncing = false
+        end
+    end
+    if self.followCloseEntry ~= nil and not self.followCloseEditing then
+        local text = string.format("%.1f", BridgeData.followCloseDistOf(Bridge.store))
+        local cur = nil
+        pcall(function() cur = self.followCloseEntry:getText() end)
+        if cur ~= text then
+            self.followSyncing = true
+            pcall(function() self.followCloseEntry:setText(text) end)
+            self.followSyncing = false
+        end
+    end
+    if self.followFarEntry ~= nil and not self.followFarEditing then
+        local text = string.format("%.1f", BridgeData.followFarDistOf(Bridge.store))
+        local cur = nil
+        pcall(function() cur = self.followFarEntry:getText() end)
+        if cur ~= text then
+            self.followSyncing = true
+            pcall(function() self.followFarEntry:setText(text) end)
+            self.followSyncing = false
+        end
+    end
+end
+
+function BridgeWindowSettings:onFollowCloseDist(value)
+    if self.followSyncing then return end
+    local v = tonumber(value)
+    if v == nil then return end
+    self.followCloseDragging = true
+    self.followClosePending = v
+    if self.followCloseEntry ~= nil and not self.followCloseEditing then
+        self.followSyncing = true
+        pcall(function() self.followCloseEntry:setText(string.format("%.1f", v)) end)
+        self.followSyncing = false
+    end
+end
+
+function BridgeWindowSettings:onFollowFarDist(value)
+    if self.followSyncing then return end
+    local v = tonumber(value)
+    if v == nil then return end
+    self.followFarDragging = true
+    self.followFarPending = v
+    if self.followFarEntry ~= nil and not self.followFarEditing then
+        self.followSyncing = true
+        pcall(function() self.followFarEntry:setText(string.format("%.1f", v)) end)
+        self.followSyncing = false
+    end
+end
+
+function BridgeWindowSettings:onFollowDistText(which, entry)
+    if entry == nil or self.followSyncing then return end
+    if which == "close" then self.followCloseEditing = true else self.followFarEditing = true end
+    local n = tonumber(entry:getText())
+    if n == nil then return end
+    local min = which == "close" and BridgeData.FOLLOW_CLOSE_MIN or BridgeData.FOLLOW_FAR_MIN
+    local max = which == "close" and BridgeData.FOLLOW_CLOSE_MAX or BridgeData.FOLLOW_FAR_MAX
+    local fallback = which == "close" and BridgeData.DEFAULT_FOLLOW_CLOSE_DIST or BridgeData.DEFAULT_FOLLOW_FAR_DIST
+    local v = BridgeData.cleanFollowDist(n, min, max, fallback)
+    local slider = which == "close" and self.followCloseSlider or self.followFarSlider
+    if slider ~= nil then
+        self.followSyncing = true
+        pcall(function() slider:setCurrentValue(v, true) end)
+        self.followSyncing = false
+    end
+    if which == "close" then self.followClosePending = v else self.followFarPending = v end
+end
+
+function BridgeWindowSettings:commitFollowDistText(which, entry)
+    if entry == nil then return end
+    if which == "close" then self.followCloseEditing = false else self.followFarEditing = false end
+    local n = tonumber(entry:getText())
+    if n ~= nil and Bridge ~= nil and type(Bridge.setFollowDist) == "function" then
+        Bridge.setFollowDist(which, n)
+    end
+    self:syncFollowDistUI()
 end
 
 function BridgeWindowSettings:onUIScale(combo)
@@ -2507,13 +2761,16 @@ function BridgeWindow.settingsHeight(width)
     local rowH = BTN_H + 2
     local cardPad = BOX
     local gap = PAD
-    local careH = cardPad + headerH + 4 * rowH + cardPad
-    local socialH = cardPad + headerH + 4 * rowH + cardPad
-    local feedbackH = cardPad + headerH + 3 * rowH + cardPad
-    local interfaceH = cardPad + headerH + 2 * rowH + cardPad
-    local leftH = careH + gap + socialH
-    local rightH = feedbackH + gap + interfaceH
-    return PAD + hintH + PAD + math.max(leftH, rightH) + PAD
+    local row1H = cardPad + headerH + 4 * rowH + cardPad
+    local row2H = cardPad + headerH + 3 * rowH + cardPad
+    local doorsDescH = FONT_S + 4
+    local doorsH = cardPad + headerH + doorsDescH + 2 * rowH + cardPad
+    local followLabelH = FONT_S + 4
+    local followControlH = math.max(SLIDER_H, BTN_H)
+    local followItemH = followLabelH + followControlH + 2
+    local followH = cardPad + headerH + 2 * followItemH + cardPad
+    local row3H = math.max(doorsH, followH)
+    return PAD + hintH + PAD + row1H + gap + row2H + gap + row3H + PAD
 end
 
 function BridgeWindow.contentHeight(kind, width)
@@ -2572,11 +2829,23 @@ function BridgeWindow.neededSize()
     for _, entry in ipairs(BridgeWindow.TICKS) do
         settingsLabelW = math.max(settingsLabelW, textW(FONT_BODY, tr(entry.label)))
     end
+    settingsLabelW = math.max(settingsLabelW,
+        textW(FONT_BODY, tr("OptUIScale")),
+        textW(FONT_BODY, tr("OptAimSense")),
+        textW(FONT_BODY, tr("OptDoorFollow")),
+        textW(FONT_BODY, tr("OptDoorWork")))
     local settingsColW = settingsLabelW + 28
     w = math.max(w, PAD * 2 + settingsColW * 2 + PAD + BOX * 4)
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("OptAimSense")) + PAD * 4 + textW(FONT_BODY, tr("AimSensNormal")))
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowName") .. " " .. name()))
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("OptUIScale")) + PAD * 2 + textW(FONT_BODY, "200%") + PAD * 4)
+    local followLabelW = math.max(textW(FONT_BODY, tr("OptFollowCloseDist")), textW(FONT_BODY, tr("OptFollowFarDist")))
+    local followEntryW = math.max(52, textW(FONT_BODY, "5.0") + PAD * 2)
+    local followUnitW = textW(FONT_BODY, "tiles") + PAD
+    local followColW = math.max(followLabelW + BOX * 2, BOX * 2 + 60 + followEntryW + followUnitW + PAD * 2)
+    w = math.max(w, PAD * 2 + followColW * 2 + PAD)
+    local doorsDescW = textW(FONT_BODY, tr("SettingsDoorsDesc")) + BOX * 2
+    w = math.max(w, PAD * 2 + doorsDescW * 2 + PAD)
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("WindowReport")))
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("NewsButton")))
     if BridgeWindow.STATSMENU_ENABLE == 1 then

@@ -1108,6 +1108,20 @@ function BridgeMove.keepFar()
     return far
 end
 
+function BridgeMove.followDist()
+    local dist = nil
+    pcall(function()
+        if BridgeData == nil then return end
+        if BridgeMove.keepFar() then
+            dist = BridgeData.followFarDistOf(Bridge.store)
+        else
+            dist = BridgeData.followCloseDistOf(Bridge.store)
+        end
+    end)
+    if type(dist) ~= "number" then dist = BridgeMove.keepFar() and (SPOT.SIDE + SPOT.FAR) or SPOT.SIDE end
+    return dist
+end
+
 
 
 function BridgeMove.redDragsCorpse()
@@ -1125,7 +1139,14 @@ end
 
 
 local function keepExtra()
-    if BridgeMove.keepFar() then return SPOT.FAR end
+    if BridgeMove.keepFar() then
+        if BridgeData ~= nil then
+            local close = BridgeData.followCloseDistOf(Bridge.store)
+            local far = BridgeData.followFarDistOf(Bridge.store)
+            return math.max(0, far - close)
+        end
+        return SPOT.FAR
+    end
     return BridgeMove.redDragsCorpse() and CORPSE_EXTRA or 0
 end
 
@@ -1156,11 +1177,18 @@ function BridgeMove.spotPoint(red, keep, far, F, redGoes)
     end
     local hx, hy = F.spotHx, F.spotHy
     if hx == nil then return nil end
-    local extra = far and SPOT.FAR or 0
     local rx, ry = red:getX(), red:getY()
 
     local sgn = (keep == "right") and 1 or -1
-    local side = SPOT.SIDE + extra
+    local side = nil
+    if BridgeData ~= nil then
+        if far then
+            side = BridgeData.followFarDistOf(Bridge.store)
+        else
+            side = BridgeData.followCloseDistOf(Bridge.store)
+        end
+    end
+    if type(side) ~= "number" then side = far and (SPOT.SIDE + SPOT.FAR) or SPOT.SIDE end
     return rx - hy * side * sgn - hx * SPOT.BACK, ry + hx * side * sgn - hy * SPOT.BACK, hx, hy
 end
 
@@ -3571,9 +3599,16 @@ function BridgeMove.doorIgnored(door)
 end
 
 
-function BridgeMove.rememberDoor(body, door, kind, cells, north)
+function BridgeMove.doorCloseMode()
+    if BridgeData == nil then return "all" end
+    if Bridge ~= nil and Bridge.follow == true then return BridgeData.followDoorModeOf(Bridge.store) end
+    return BridgeData.workDoorModeOf(Bridge.store)
+end
+
+
+function BridgeMove.rememberDoor(body, door, kind, cells, north, byHer)
     if #cells == 0 then return end
-    local rec = { door = door, kind = kind, cells = cells, north = north, tick = Bridge.time }
+    local rec = { door = door, kind = kind, cells = cells, north = north, tick = Bridge.time, byHer = byHer == true }
     local use = BridgeMove.doorUse[door]
     if use ~= nil and Bridge.time - (use.at or 0) <= 600 then
         use.n = (use.n or 0) + 1
@@ -3618,8 +3653,8 @@ function BridgeMove.rememberDoorNear(body)
     if cur == nil then return end
     local cell = getCell()
     local cx, cy, cz = cur:getX(), cur:getY(), cur:getZ()
-    for dx = -1, 1 do
-        for dy = -1, 1 do
+    for dx = 0, 0 do
+        for dy = 0, 0 do
             local sq = cell:getGridSquare(cx + dx, cy + dy, cz)
             if sq ~= nil then
                 local objects = sq:getObjects()
@@ -3639,7 +3674,7 @@ function BridgeMove.rememberDoorNear(body)
                                     local kind = DOOR.doorKind(object)
                                     local cells, north = DOOR.doorCells(object, kind)
                                     local anchor = DOOR.doorAnchor(object, kind)
-                                    BridgeMove.rememberDoor(body, anchor, kind, cells, north)
+                                    BridgeMove.rememberDoor(body, anchor, kind, cells, north, false)
                                     adopted = true
                                 end)
                                 if adopted then
@@ -3827,9 +3862,9 @@ end
 
 function BridgeMove.doorSealsHerIn(rec, body)
     if rec == nil or rec.door == nil or body == nil then return false end
-    if BridgeTask == nil or type(BridgeTask.roomExitCount) ~= "function" then return false end
+    if BridgeAreaScan == nil or type(BridgeAreaScan.roomExitCount) ~= "function" then return false end
     local exits = -1
-    pcall(function() exits = BridgeTask.roomExitCount(body, rec.door) end)
+    pcall(function() exits = BridgeAreaScan.roomExitCount(body, rec.door) end)
     if type(exits) ~= "number" or exits < 0 then return false end
     return exits == 0
 end
@@ -3837,11 +3872,15 @@ end
 
 function BridgeMove.closeBehind(body)
     if body == nil then return end
-    if Bridge ~= nil and Bridge.follow == true
-            and (BridgeData == nil or BridgeData.optionOf(Bridge.store, "followCloseDoors") ~= true) then
+    local mode = BridgeMove.doorCloseMode()
+    if mode == "off" then
+        BridgeMove.opened = {}
+        BridgeMove.doorUse = {}
+        BridgeMove.doorLoopDoor = nil
+        BridgeMove.doorLoopUntil = nil
         return
     end
-    BridgeMove.rememberDoorNear(body)
+    if mode == "all" then BridgeMove.rememberDoorNear(body) end
     local list = BridgeMove.opened
     local st = BridgeMove.closeStats
     if st == nil then
@@ -3862,6 +3901,18 @@ function BridgeMove.closeBehind(body)
                 st.other = st.other + 1
                 BridgeMove.doorLast = sformat("left open: ignored %s at %d,%d", tostring(rec.kind),
                     rec.cells[1].x, rec.cells[1].y)
+                log("door " .. BridgeMove.doorLast)
+            end
+        end
+    end
+    if #list == 0 then return end
+    if mode == "opened" then
+        for i = #list, 1, -1 do
+            local rec = list[i]
+            if rec.byHer ~= true then
+                table.remove(list, i)
+                st.other = st.other + 1
+                BridgeMove.doorLast = sformat("left open: not her open %s at %d,%d", tostring(rec.kind), rec.cells[1].x, rec.cells[1].y)
                 log("door " .. BridgeMove.doorLast)
             end
         end
@@ -3903,7 +3954,14 @@ function BridgeMove.closeBehind(body)
                     tostring(rec.kind), rec.cells[1].x, rec.cells[1].y, DOOR.doorReach(rec, bx, by), DOOR.REACH))
             end
         else
-            local back = side == rec.side and off >= DOOR.BACK_OFF and (Bridge.time - rec.tick) >= DOOR.BACK
+            local back = false
+            if side == rec.side and off >= DOOR.BACK_OFF then
+                if rec.byHer == true then
+                    back = (Bridge.time - rec.tick) >= DOOR.BACK
+                else
+                    back = mode == "all"
+                end
+            end
             if (passed or back) and BridgeMove.doorAct == nil and Bridge.time >= (rec.retryAt or 0)
                 and not BridgeMove.holdDoors then
                 local alone = false
@@ -3918,7 +3976,7 @@ function BridgeMove.closeBehind(body)
                 if alone then
                     log(sformat("door close skip alone inside %s at %d,%d", tostring(rec.kind), rec.cells[1].x, rec.cells[1].y))
                     why = "left open: alone inside"
-                elseif BridgeMove.doorSealsHerIn(rec, body) then
+                elseif (Bridge == nil or Bridge.follow ~= true) and BridgeMove.doorSealsHerIn(rec, body) then
                     log(sformat("door close skip last exit %s at %d,%d", tostring(rec.kind), rec.cells[1].x, rec.cells[1].y))
                     why = "left open: last exit"
                 else
@@ -4223,10 +4281,20 @@ end
 BridgeMove.openWindows = BridgeMove.openWindows or {}
 local WINDOW_CLOSE_MS = 900
 
-function BridgeMove.noteWindowOpened(body, object, behind)
+function BridgeMove.noteWindowOpened(body, object, behind, byHer)
     if object == nil then return end
-    local tracked = BridgeTask ~= nil and BridgeTask.active
-    if not tracked and (Bridge == nil or Bridge.mode ~= "home") then return end
+    local mine = byHer == true
+    local explicit = BridgeTask ~= nil and BridgeTask.active and BridgeTask.kind == "closeWindows"
+    if not explicit then
+        local mode = "all"
+        if type(BridgeMove.doorCloseMode) == "function" then mode = BridgeMove.doorCloseMode() end
+        if mode == "off" then return end
+        if mode == "opened" and not mine then return end
+        local tracked = BridgeTask ~= nil and BridgeTask.active
+        local home = Bridge ~= nil and Bridge.mode == "home"
+        local follow = Bridge ~= nil and Bridge.follow == true
+        if not tracked and not home and not follow then return end
+    end
     local x, y, z, fx, fy = nil, nil, nil, nil, nil
     pcall(function()
         local a, b = object:getSquare(), object:getOppositeSquare()
@@ -4248,12 +4316,13 @@ function BridgeMove.noteWindowOpened(body, object, behind)
     for _, rec in ipairs(BridgeMove.openWindows) do
         if rec.obj == object then
             rec.tick = Bridge.time
-            rec.behind = flag
+            rec.behind = rec.behind == true or flag
+            rec.byHer = rec.byHer == true or mine
             return
         end
     end
     BridgeMove.openWindows[#BridgeMove.openWindows + 1] =
-        { obj = object, x = x, y = y, z = z, farX = fx, farY = fy, tick = Bridge.time, behind = flag }
+        { obj = object, x = x, y = y, z = z, farX = fx, farY = fy, tick = Bridge.time, behind = flag, byHer = mine }
 end
 
 
@@ -4299,12 +4368,21 @@ function BridgeMove.closeWindows(body)
     local list = BridgeMove.openWindows
     if list == nil or #list == 0 then return end
     if body == nil then return end
+    local explicit = BridgeTask ~= nil and BridgeTask.active and BridgeTask.kind == "closeWindows"
+    local mode = "all"
+    if not explicit and type(BridgeMove.doorCloseMode) == "function" then mode = BridgeMove.doorCloseMode() end
+    if mode == "off" and not explicit then
+        BridgeMove.openWindows = {}
+        return
+    end
     local bx, by, bz = body:getX(), body:getY(), body:getZ()
     for i = #list, 1, -1 do
         local rec = list[i]
         local obj = rec.obj
         local done = false
-        if obj == nil then
+        if not explicit and mode == "opened" and rec.byHer ~= true then
+            done = true
+        elseif obj == nil then
             done = true
         else
             local ok, open, smashed = true, false, false
@@ -4535,7 +4613,7 @@ function BridgeMove.climbStep(body)
     if asn == "climbwindow" or asn == "climbfence" then
         if asn == "climbwindow" and c.kind == "window" and c.object ~= nil
                 and BridgeTask ~= nil and BridgeTask.active and BridgeTask.kind == "closeWindows" then
-            pcall(function() BridgeMove.noteWindowOpened(body, c.object, true) end)
+            pcall(function() BridgeMove.noteWindowOpened(body, c.object, true, false) end)
         end
         BridgeMove.pendingClimb = nil
         BridgeMove.climbUntil = Bridge.time + 150
@@ -5693,7 +5771,9 @@ function BridgeMove.openDoor(body, object)
             DOOR.blacklistDoor(body, object, "locked")
             return false
         end
-        BridgeMove.rememberDoor(body, anchor, kind, cells, north)
+        if BridgeMove.doorCloseMode() ~= "off" then
+            BridgeMove.rememberDoor(body, anchor, kind, cells, north, true)
+        end
         BridgeMove.obstacle = "door opened"
     end
     if key ~= nil then BridgeMove.badDoors[key] = nil end
@@ -5955,7 +6035,7 @@ BridgeMove.window = nil
 BridgeMove.noClimb = false
                 return false
             end
-            if window ~= nil and opened then BridgeMove.noteWindowOpened(body, window) end
+            if window ~= nil and opened then BridgeMove.noteWindowOpened(body, window, nil, true) end
             BridgeMove.window = nil
             BridgeMove.obstacle = "window opened"
             return false
@@ -6112,6 +6192,7 @@ BridgeMove.noClimb = false
                             obstacleEv(body, object, "window", nil, false, BridgeMove.obstacle)
                             return false
                         end
+                        BridgeMove.noteWindowOpened(body, object, nil, false)
                         if not BridgeMove.askClimb(body, "window", object) then
                             obstacleEv(body, object, "window", nil, false, BridgeMove.obstacle)
                             return false

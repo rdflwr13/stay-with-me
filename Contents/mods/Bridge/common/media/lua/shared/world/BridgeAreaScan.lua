@@ -247,6 +247,48 @@ function S.devices(room, z)
     return d.tv == true, d.radio == true
 end
 
+function S.roomExitCount(body, skipDoor)
+    if body == nil then return -1 end
+    local sq = nil
+    pcall(function() sq = body:getCurrentSquare() end)
+    if sq == nil then return -1 end
+    local room = nil
+    pcall(function() room = sq:getRoom() end)
+    if room == nil then return -1 end
+    local exits = nil
+    pcall(function() exits = room.exits end)
+    if exits == nil then return -1 end
+    local cell = nil
+    pcall(function() cell = getCell() end)
+    local n = 0
+    pcall(function() n = exits:size() end)
+    local count = 0
+    for i = 0, n - 1 do
+        local e = nil
+        pcall(function() e = exits:get(i) end)
+        if e ~= nil then
+            local same = false
+            if skipDoor ~= nil then
+                if cell ~= nil then
+                    local door = nil
+                    pcall(function() door = e:getDoor(cell) end)
+                    if door == skipDoor then same = true end
+                end
+                if not same then
+                    local ex, ey, ez = nil, nil, nil
+                    pcall(function() ex, ey, ez = e.x, e.y, e.layer end)
+                    local dsq, osq = nil, nil
+                    pcall(function() dsq = skipDoor:getSquare(); osq = skipDoor:getOppositeSquare() end)
+                    if dsq ~= nil and ex == dsq:getX() and ey == dsq:getY() and ez == dsq:getZ() then same = true end
+                    if osq ~= nil and ex == osq:getX() and ey == osq:getY() and ez == osq:getZ() then same = true end
+                end
+            end
+            if not same then count = count + 1 end
+        end
+    end
+    return count
+end
+
 local function waterKind(o, rank)
     if rank == 2 then return "a well" end
     if rank == 3 then

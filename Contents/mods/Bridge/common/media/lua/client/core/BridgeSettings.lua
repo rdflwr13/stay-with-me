@@ -134,6 +134,22 @@ function Bridge.setFar(far)
     return "far=" .. tostring(far)
 end
 
+function Bridge.setFollowDist(which, value)
+    if which ~= "close" and which ~= "far" then return "unknown follow distance " .. tostring(which) end
+    local key = which == "close" and "followCloseDist" or "followFarDist"
+    local min = which == "close" and BridgeData.FOLLOW_CLOSE_MIN or BridgeData.FOLLOW_FAR_MIN
+    local max = which == "close" and BridgeData.FOLLOW_CLOSE_MAX or BridgeData.FOLLOW_FAR_MAX
+    local fallback = which == "close" and BridgeData.DEFAULT_FOLLOW_CLOSE_DIST or BridgeData.DEFAULT_FOLLOW_FAR_DIST
+    local v = BridgeData.cleanFollowDist(value, min, max, fallback)
+    if Bridge.store ~= nil then Bridge.store[key] = v end
+    pcall(function() BridgeMove.spotReset() end)
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { [key] = v }) end)
+    end
+    log(key .. "=" .. string.format("%.1f", v))
+    return key .. "=" .. string.format("%.1f", v)
+end
+
 function Bridge.setCombat(mode)
     if not BridgeData.COMBAT_MODES[mode] then return "unknown combat " .. tostring(mode) end
     local st = Bridge.store
@@ -333,6 +349,22 @@ function Bridge.setOption(key, value)
     if key == "redKit" and BridgeHeal ~= nil then BridgeHeal.emptySig = nil end
     log("option " .. tostring(key) .. "=" .. tostring(value))
     return tostring(key) .. "=" .. tostring(value)
+end
+
+function Bridge.setDoorMode(which, mode)
+    if which ~= "follow" and which ~= "work" then return "unknown door setting " .. tostring(which) end
+    mode = BridgeData.cleanDoorMode(mode)
+    if mode == nil then return "unknown door mode " .. tostring(mode) end
+    local key = which == "follow" and "followDoorMode" or "workDoorMode"
+    if Bridge.store ~= nil then
+        Bridge.store[key] = mode
+        if which == "follow" then Bridge.store.followCloseDoors = nil end
+    end
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { [key] = mode }) end)
+    end
+    log(key .. "=" .. mode)
+    return key .. "=" .. mode
 end
 
 function Bridge.setTorchMode(mode)

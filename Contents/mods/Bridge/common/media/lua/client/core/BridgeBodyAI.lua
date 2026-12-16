@@ -808,9 +808,7 @@ local function updateZombieBody(body)
     if Bridge.zombieTicks % 5 == 0 then
         local okDoor, errDoor = pcall(BridgeMove.closeBehind, body)
         if not okDoor then BridgeMove.doorLast = "error: " .. tostring(errDoor) Bridge.logError("move.door", errDoor) end
-        if BridgeTask ~= nil and BridgeTask.active then
-            pcall(BridgeMove.closeWindows, body)
-        end
+        pcall(BridgeMove.closeWindows, body)
     end
 
 

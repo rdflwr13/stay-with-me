@@ -509,6 +509,36 @@ BridgeData.KEEP_SIDES_ON = false
 
 
 BridgeData.KEEP_ON = true
+BridgeData.FOLLOW_CLOSE_MIN = 1.3
+BridgeData.FOLLOW_CLOSE_MAX = 2.3
+BridgeData.FOLLOW_FAR_MIN = 2.3
+BridgeData.FOLLOW_FAR_MAX = 5.0
+BridgeData.FOLLOW_DIST_STEP = 0.1
+BridgeData.DEFAULT_FOLLOW_CLOSE_DIST = 1.3
+BridgeData.DEFAULT_FOLLOW_FAR_DIST = 2.3
+
+function BridgeData.cleanFollowDist(value, min, max, fallback)
+    local n = tonumber(value)
+    if n == nil then return fallback end
+    if n < min then n = min end
+    if n > max then n = max end
+    local step = BridgeData.FOLLOW_DIST_STEP
+    local factor = math.floor(1 / step + 0.5)
+    n = math.floor(n * factor + 0.5) / factor
+    if n < min then n = min end
+    if n > max then n = max end
+    return n
+end
+
+function BridgeData.followCloseDistOf(rec)
+    return BridgeData.cleanFollowDist(rec ~= nil and rec.followCloseDist or nil,
+        BridgeData.FOLLOW_CLOSE_MIN, BridgeData.FOLLOW_CLOSE_MAX, BridgeData.DEFAULT_FOLLOW_CLOSE_DIST)
+end
+
+function BridgeData.followFarDistOf(rec)
+    return BridgeData.cleanFollowDist(rec ~= nil and rec.followFarDist or nil,
+        BridgeData.FOLLOW_FAR_MIN, BridgeData.FOLLOW_FAR_MAX, BridgeData.DEFAULT_FOLLOW_FAR_DIST)
+end
 
 function BridgeData.keepAllowed(side)
     if side == "behind" then return true end
@@ -569,7 +599,7 @@ BridgeData.DEFAULT_AMMO_RESERVE = "free"
 
 BridgeData.OPTIONS = { autoHeal = true, gifts = true, redKit = true, mood = true, sitWithRed = true, xpPopups = false,
     relPopups = false, romance = true, fatigueBar = false, torch = "auto", equipScale = 1, exerciseWithMe = false, homeResources = true,
-    homeAmmo = false, homeAllFloors = false, startUnarmed = false, followCloseDoors = false,
+    homeAmmo = false, homeAllFloors = false, startUnarmed = false,
     gunMelee = true, gunReloadIdle = true, gunMagCare = false, gunUse = "always",
     ammoReserve = "free", lootMenu = true,
     storeMatch = true, storeKeepTools = true, storeKeepMeds = true, storeKeepLight = true,
@@ -583,6 +613,35 @@ function BridgeData.optionOf(rec, key)
     if rec ~= nil and rec[key] ~= nil then return rec[key] == true end
     if key == "romance" then return not BridgeData.sameSex(rec) end
     return BridgeData.OPTIONS[key] == true
+end
+
+
+BridgeData.DOOR_MODES = { off = true, opened = true, all = true }
+BridgeData.DEFAULT_FOLLOW_DOOR_MODE = "opened"
+BridgeData.DEFAULT_WORK_DOOR_MODE = "all"
+
+function BridgeData.cleanDoorMode(value)
+    if type(value) == "string" then value = string.lower(value) end
+    if BridgeData.DOOR_MODES[value] then return value end
+    return nil
+end
+
+function BridgeData.followDoorModeOf(rec)
+    if rec ~= nil then
+        local mode = BridgeData.cleanDoorMode(rec.followDoorMode)
+        if mode ~= nil then return mode end
+        if rec.followCloseDoors == true then return "opened" end
+        if rec.followCloseDoors == false then return "off" end
+    end
+    return BridgeData.DEFAULT_FOLLOW_DOOR_MODE
+end
+
+function BridgeData.workDoorModeOf(rec)
+    if rec ~= nil then
+        local mode = BridgeData.cleanDoorMode(rec.workDoorMode)
+        if mode ~= nil then return mode end
+    end
+    return BridgeData.DEFAULT_WORK_DOOR_MODE
 end
 
 

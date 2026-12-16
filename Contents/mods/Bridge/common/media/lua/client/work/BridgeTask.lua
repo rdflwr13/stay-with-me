@@ -1236,8 +1236,12 @@ function U.openingUpdate(body, mode, spec)
         if BridgeTask.openingStandTarget == target and BridgeTask.openingStand ~= nil then
             stand = BridgeTask.openingStand
         else
-            preferOutside = (mode == "close" and spec.label == "door"
-                and U.roomExitCount(body, obj) == 0)
+            local exits = -1
+            if mode == "close" and spec.label == "door" and BridgeAreaScan ~= nil
+                    and type(BridgeAreaScan.roomExitCount) == "function" then
+                exits = BridgeAreaScan.roomExitCount(body, obj)
+            end
+            preferOutside = (mode == "close" and spec.label == "door" and exits == 0)
             stand = spec.stand(body, obj, false, preferOutside, sameSideOnly)
             BridgeTask.openingStand = stand
             BridgeTask.openingStandTarget = target
@@ -1429,60 +1433,6 @@ function U.doorPlayerInOpening(obj)
 end
 
 
-function U.roomExitCount(body, skipDoor)
-    local bs = nil
-    pcall(function() bs = body:getCurrentSquare() end)
-    if bs == nil then return -1 end
-    local room = nil
-    pcall(function() room = bs:getRoom() end)
-    if room == nil then return -1 end
-    local def = nil
-    pcall(function() def = room:getRoomDef() end)
-    if def == nil then return -1 end
-    local x1, y1, x2, y2 = nil, nil, nil, nil
-    pcall(function() x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2() end)
-    if x1 == nil or y1 == nil or x2 == nil or y2 == nil then return -1 end
-    local z = bs:getZ()
-    local cell = getCell()
-    if cell == nil then return 0 end
-    local count, seen = 0, {}
-    for x = x1 - 1, x2 + 1 do
-        for y = y1 - 1, y2 + 1 do
-            if x == x1 - 1 or x == x2 + 1 or y == y1 - 1 or y == y2 + 1 then
-                local sq = nil
-                pcall(function() sq = cell:getGridSquare(x, y, z) end)
-                if sq ~= nil then
-                    local lists = {}
-                    pcall(function() lists[#lists + 1] = sq:getObjects() end)
-                    pcall(function() lists[#lists + 1] = sq:getSpecialObjects() end)
-                    for li = 1, #lists do
-                        local list = lists[li]
-                        if list then
-                            for i = 0, list:size() - 1 do
-                                local o = list:get(i)
-                                if o ~= nil and o ~= skipDoor and not seen[o] then
-                                    local isDoor, isWin = false, false
-                                    pcall(function()
-                                        isDoor = instanceof(o, "IsoDoor")
-                                            or (instanceof(o, "IsoThumpable") and o:isDoor())
-                                    end)
-                                    pcall(function() isWin = instanceof(o, "IsoWindow") end)
-                                    if isDoor or isWin then
-                                        seen[o] = true
-                                        count = count + 1
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return count
-end
-
-
 function U.sameDoorSide(sq, dsq, osq)
     if sq == nil or dsq == nil or osq == nil then return nil end
     local dd = (sq:getX() - dsq:getX()) ^ 2 + (sq:getY() - dsq:getY()) ^ 2
@@ -1515,7 +1465,10 @@ function U.closeUnsafe(body, obj)
             end
         end
     end
-    local exits = U.roomExitCount(body, obj)
+    local exits = -1
+    if BridgeAreaScan ~= nil and type(BridgeAreaScan.roomExitCount) == "function" then
+        exits = BridgeAreaScan.roomExitCount(body, obj)
+    end
     if exits == 0 then
         local br, pr = nil, nil
         local red = BridgeData ~= nil and BridgeData.owner() or nil
@@ -1947,6 +1900,12 @@ end
 
 
 function BridgeTask.closeOpenedDoors()
+    local mode = "all"
+    if BridgeMove ~= nil and type(BridgeMove.doorCloseMode) == "function" then mode = BridgeMove.doorCloseMode() end
+    if mode == "off" then
+        if BridgeMove ~= nil then BridgeMove.opened = {} end
+        return 0
+    end
     local list = BridgeMove ~= nil and BridgeMove.opened or nil
     if type(list) ~= "table" then return 0 end
     local body = Bridge ~= nil and Bridge.body or nil
@@ -1959,7 +1918,9 @@ function BridgeTask.closeOpenedDoors()
         local rec = list[i]
         local door = rec ~= nil and rec.door or nil
         local keep = false
-        if door ~= nil then
+        if mode == "opened" and (rec == nil or rec.byHer ~= true) then
+            table.remove(list, i)
+        elseif door ~= nil then
             local open, dead, block = false, false, false
             pcall(function() open = door:IsOpen() == true end)
             pcall(function() dead = door:isDestroyed() == true or door:getObjectIndex() < 0 end)
@@ -6653,7 +6614,6 @@ BridgeTask.routeObstacle = U.routeObstacle
 BridgeTask.routeAway = U.routeAway
 BridgeTask.routeAbort = U.routeAbort
 BridgeTask.doorDebugDist = U.doorDebugDist
-BridgeTask.roomExitCount = U.roomExitCount
 BridgeTask.playerOnSquare = playerOnSquare
 
 
