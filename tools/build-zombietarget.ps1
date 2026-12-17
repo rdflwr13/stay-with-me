@@ -62,7 +62,8 @@ try {
         "swmzombietarget/Patch_AttackExecute.class",
         "swmzombietarget/Patch_NoTeeth.class",
         "swmzombietarget/Patch_AttackAnimEvent.class",
-        "swmzombietarget/Patch_Spotted.class"
+        "swmzombietarget/Patch_Spotted.class",
+        "swmzombietarget/Patch_AttackGuard.class"
     )) {
         if ($entries -notcontains $required) {
             throw "Jar is missing $required"

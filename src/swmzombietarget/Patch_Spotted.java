@@ -54,9 +54,7 @@ public final class Patch_Spotted {
             self.spottedLast = companion;
             updateTargetState(self, companion);
             if (self.allowRepathDelay <= 0.0f) {
-                self.pathToCharacter(companion);
-                SwmZombieTarget.clearPathNext(self);
-                self.allowRepathDelay = 480.0f;
+                SwmZombieTarget.pathToCompanion(self, companion);
             }
             return true;
         }
@@ -70,10 +68,7 @@ public final class Patch_Spotted {
         self.setTarget(companion);
         self.spottedLast = companion;
         updateTargetState(self, companion);
-        self.allowRepathDelay = 0.0f;
-        self.pathToCharacter(companion);
-        SwmZombieTarget.clearPathNext(self);
-        self.allowRepathDelay = 480.0f;
+        SwmZombieTarget.pathToCompanion(self, companion);
         if (self.getTarget() == companion) {
             acquiredCount++;
             long now = System.currentTimeMillis();

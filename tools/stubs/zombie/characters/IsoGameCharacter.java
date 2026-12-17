@@ -17,6 +17,9 @@ public class IsoGameCharacter extends IsoMovingObject {
     public void pathToCharacter(IsoGameCharacter target) {
     }
 
+    public void pathToLocationF(float x, float y, float z) {
+    }
+
     public StateMachine getStateMachine() {
         return null;
     }
@@ -53,6 +56,28 @@ public class IsoGameCharacter extends IsoMovingObject {
 
     public IAnimationVariableSlot setVariable(String key, boolean value) {
         return null;
+    }
+
+    public boolean getVariableBoolean(String key) {
+        return false;
+    }
+
+    public String getVariableString(String key) {
+        return "";
+    }
+
+    public void clearVariable(String key) {
+    }
+
+    public String getActionStateName() {
+        return null;
+    }
+
+    public void setZombiesDontAttack(boolean b) {
+    }
+
+    public boolean isZombiesDontAttack() {
+        return false;
     }
 
     public Stats getStats() {

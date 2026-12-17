@@ -58,9 +58,7 @@ public final class Patch_ZombieUpdate {
                 self.spottedLast = companion;
                 Patch_Spotted.updateTargetState(self, companion);
                 if (self.allowRepathDelay <= 0.0f) {
-                    self.pathToCharacter(companion);
-                    SwmZombieTarget.clearPathNext(self);
-                    self.allowRepathDelay = 480.0f;
+                    SwmZombieTarget.pathToCompanion(self, companion);
                 }
                 return;
             }

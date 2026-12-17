@@ -37,6 +37,13 @@ public final class SwmZombieTarget {
         return !self.isRemoteZombie();
     }
 
+    public static void pathToCompanion(IsoZombie self, IsoZombie companion) {
+        self.allowRepathDelay = 0.0f;
+        self.pathToLocationF(companion.getX(), companion.getY(), companion.getZ());
+        clearPathNext(self);
+        self.allowRepathDelay = 30.0f;
+    }
+
     public static void clearPathNext(IsoZombie self) {
         PathFindBehavior2 pfb = self.getPathFindBehavior2();
         if (pfb != null) {
