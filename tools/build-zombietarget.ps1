@@ -63,7 +63,15 @@ try {
         "swmzombietarget/Patch_NoTeeth.class",
         "swmzombietarget/Patch_AttackAnimEvent.class",
         "swmzombietarget/Patch_Spotted.class",
-        "swmzombietarget/Patch_AttackGuard.class"
+        "swmzombietarget/Patch_AttackGuard.class",
+        "swmzombietarget/Patch_SendZombieHit.class",
+        "swmzombietarget/Patch_HitPlayerSet.class",
+        "swmzombietarget/Patch_HitPlayerConsistent.class",
+        "swmzombietarget/Patch_HitPlayerProcess.class",
+        "swmzombietarget/Patch_HitPacketLog.class",
+        "swmzombietarget/Patch_HitPacketPlayerId.class",
+        "swmzombietarget/Patch_AntiCheatTarget.class",
+        "swmzombietarget/Patch_PathToCharacter.class"
     )) {
         if ($entries -notcontains $required) {
             throw "Jar is missing $required"

@@ -602,6 +602,8 @@ function LLMStore.writeLastPrompt(messages, meta)
         end
         if meta.tokens ~= nil then out[#out + 1] = "maxTokens " .. tostring(meta.tokens) end
         if meta.temp ~= nil then out[#out + 1] = "temperature " .. tostring(meta.temp) end
+        if meta.reasoning ~= nil then out[#out + 1] = "reasoning " .. tostring(meta.reasoning) end
+        if meta.reasoningDialect ~= nil then out[#out + 1] = "reasoningDialect " .. tostring(meta.reasoningDialect) end
         if meta.transport ~= nil then out[#out + 1] = "transport " .. tostring(meta.transport) end
     end
     out[#out + 1] = ""

@@ -24,4 +24,13 @@ public class IsoMovingObject {
     public boolean isOnFloor() {
         return false;
     }
+
+    public void setOnFloor(boolean onFloor) {
+    }
+
+    public void setCloseKilled(boolean closeKilled) {
+    }
+
+    public void setHitForce(float hitForce) {
+    }
 }

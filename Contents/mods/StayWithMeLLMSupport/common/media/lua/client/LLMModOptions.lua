@@ -108,6 +108,12 @@ local modelsStatus = options:addTextEntry("modelsStatus", "IGUI_StayWithMeLLM_Op
     "IGUI_StayWithMeLLM_OptModelsStatusTip")
 modelsStatus:setEnabled(false)
 
+local reasoningCombo = options:addComboBox("reasoning", "IGUI_StayWithMeLLM_OptReasoning",
+    "IGUI_StayWithMeLLM_OptReasoningTip")
+for i, level in ipairs(LLMConfig.REASONING_LEVELS) do
+    reasoningCombo:addItem(level.label, i == LLMConfig.defaults.reasoning)
+end
+
 local function applyProviderPreset(selected, force)
     local row = LLMConfig.PROVIDERS[selected]
     if row == nil then return end

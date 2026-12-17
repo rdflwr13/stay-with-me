@@ -61,8 +61,11 @@ function LLMTest.connection()
         return
     end
     LLMAgent.configure(true)
+    local provider = tonumber(LLMConfig.live("provider")) or 1
+    local level = LLMConfig.reasoning(LLMConfig.live("reasoning"))
+    local dialect = LLMConfig.reasoningDialect(provider)
     LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
-    LLMTest.pending = api.test()
+    LLMTest.pending = api.test(level, dialect)
     if LLMTest.pending == nil then
         local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestNoRequest"))
         report(getText("IGUI_StayWithMeLLM_TestNoRequest"), false, not visible)

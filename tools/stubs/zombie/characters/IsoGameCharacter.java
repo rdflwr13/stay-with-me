@@ -3,6 +3,7 @@ package zombie.characters;
 import zombie.ai.StateMachine;
 import zombie.ai.astar.AStarPathFinderResult;
 import zombie.core.skinnedmodel.advancedanimation.IAnimationVariableSlot;
+import zombie.inventory.InventoryItem;
 import zombie.iso.IsoMovingObject;
 import zombie.iso.Vector2;
 import zombie.pathfind.Path;
@@ -86,6 +87,30 @@ public class IsoGameCharacter extends IsoMovingObject {
 
     public Vector2 getLookVector(Vector2 v) {
         return v;
+    }
+
+    public String testDotSide(IsoMovingObject target) {
+        return "";
+    }
+
+    public int getSurroundingAttackingZombies() {
+        return 0;
+    }
+
+    public void setAttackedBy(IsoGameCharacter attackedBy) {
+    }
+
+    public InventoryItem getPrimaryHandItem() {
+        return null;
+    }
+
+    public void setFallOnFront(boolean fallOnFront) {
+    }
+
+    public void setHitFromBehind(boolean hitFromBehind) {
+    }
+
+    public void setKnockedDown(boolean knockedDown) {
     }
 
     public static class TorchInfo {

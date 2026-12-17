@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -85,16 +86,19 @@ public final class LLM {
     }
 
     @LuaMethod
-    public static String request(String system, String user, double maxTokens, double temperature) {
+    public static String request(String system, String user, double maxTokens, double temperature,
+            String reasoningLevel, String reasoningDialect) {
         String id = UUID.randomUUID().toString();
         final String sys = system == null ? "" : system;
         final String usr = user == null ? "" : user;
         final int tokens = (int) maxTokens;
         final double temp = temperature;
+        final String level = reasoningLevel;
+        final String dialect = reasoningDialect;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, call(sys, usr, tokens, temp));
+                put(id, call(sys, usr, tokens, temp, level, dialect));
             }
         });
         return id;
@@ -105,27 +109,33 @@ public final class LLM {
      * Lua owns the file and the escaping; this only rebuilds the JSON array.
      */
     @LuaMethod
-    public static String requestMessages(String packed, double maxTokens, double temperature) {
+    public static String requestMessages(String packed, double maxTokens, double temperature,
+            String reasoningLevel, String reasoningDialect) {
         String id = UUID.randomUUID().toString();
         final String body = packed == null ? "" : packed;
         final int tokens = (int) maxTokens;
         final double temp = temperature;
+        final String level = reasoningLevel;
+        final String dialect = reasoningDialect;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, callPacked(body, tokens, temp));
+                put(id, callPacked(body, tokens, temp, level, dialect));
             }
         });
         return id;
     }
 
     @LuaMethod
-    public static String test() {
+    public static String test(String reasoningLevel, String reasoningDialect) {
         String id = "test-" + UUID.randomUUID().toString();
+        final String level = reasoningLevel;
+        final String dialect = reasoningDialect;
+        final int tokens = reasoningActive(level, dialect) ? 64 : 8;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, call("You are a connection test.", "Reply with the single word OK.", 8, 0.0));
+                put(id, call("You are a connection test.", "Reply with the single word OK.", tokens, 0.0, level, dialect));
             }
         });
         return id;
@@ -174,18 +184,53 @@ public final class LLM {
         DONE.put(id, value == null ? "0|empty" : value);
     }
 
-    private static String call(String system, String user, int maxTokens, double temperature) {
+    private static boolean reasoningActive(String reasoningLevel, String reasoningDialect) {
+        String level = normalize(reasoningLevel);
+        String dialect = normalize(reasoningDialect);
+        return !level.isEmpty() && !level.equals("off")
+                && !dialect.isEmpty() && !dialect.equals("none");
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static void appendOptions(StringBuilder body, int maxTokens, double temperature,
+            String reasoningLevel, String reasoningDialect) {
+        int tokens = maxTokens > 0 ? maxTokens : 120;
+        String level = normalize(reasoningLevel);
+        String dialect = normalize(reasoningDialect);
+        boolean active = reasoningActive(level, dialect);
+        if (active && dialect.equals("openai")) {
+            body.append("\"max_completion_tokens\":").append(tokens);
+            body.append(",\"reasoning_effort\":\"").append(esc(level)).append("\"");
+        } else if (active && dialect.equals("openrouter")) {
+            body.append("\"max_tokens\":").append(tokens);
+            body.append(",\"temperature\":").append(temperature);
+            body.append(",\"reasoning\":{\"effort\":\"").append(esc(level)).append("\"}");
+        } else if (active && dialect.equals("effort")) {
+            body.append("\"max_tokens\":").append(tokens);
+            body.append(",\"temperature\":").append(temperature);
+            body.append(",\"reasoning_effort\":\"").append(esc(level)).append("\"");
+        } else {
+            body.append("\"max_tokens\":").append(tokens);
+            body.append(",\"temperature\":").append(temperature);
+        }
+    }
+
+    private static String call(String system, String user, int maxTokens, double temperature,
+            String reasoningLevel, String reasoningDialect) {
         StringBuilder body = new StringBuilder(256);
         body.append("{\"model\":\"").append(esc(model)).append("\",\"messages\":[");
         body.append("{\"role\":\"system\",\"content\":\"").append(esc(system)).append("\"},");
         body.append("{\"role\":\"user\",\"content\":\"").append(esc(user)).append("\"}],");
-        body.append("\"max_tokens\":").append(maxTokens > 0 ? maxTokens : 120);
-        body.append(",\"temperature\":").append(temperature);
+        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect);
         body.append("}");
         return post(body.toString());
     }
 
-    private static String callPacked(String packed, int maxTokens, double temperature) {
+    private static String callPacked(String packed, int maxTokens, double temperature,
+            String reasoningLevel, String reasoningDialect) {
         StringBuilder messages = new StringBuilder(512);
         int count = 0;
         for (String line : packed.split("\n")) {
@@ -214,8 +259,7 @@ public final class LLM {
         StringBuilder body = new StringBuilder(messages.length() + 128);
         body.append("{\"model\":\"").append(esc(model)).append("\",\"messages\":[")
             .append(messages).append("],");
-        body.append("\"max_tokens\":").append(maxTokens > 0 ? maxTokens : 120);
-        body.append(",\"temperature\":").append(temperature);
+        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect);
         body.append("}");
         return post(body.toString());
     }

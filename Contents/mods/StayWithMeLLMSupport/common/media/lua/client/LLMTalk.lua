@@ -72,6 +72,8 @@ function LLMTalk.request(id, pool, text)
         .. "\". Reword it in her voice with the same meaning and tone. Reply with only the line."
     local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
     local temp = tonumber(LLMConfig.get("temperature")) or 0.8
+    local level = LLMConfig.reasoning()
+    local dialect = LLMConfig.reasoningDialect(LLMConfig.get("provider"))
     local packed = nil
     if LLMStore ~= nil and type(LLMStore.packMessages) == "function" and LLMStore.dir ~= nil then
         local lines = 50
@@ -89,19 +91,21 @@ function LLMTalk.request(id, pool, text)
         model = LLMConfig.get("model"),
         tokens = tokens,
         temp = temp,
+        reasoning = level,
+        reasoningDialect = dialect,
     }
     local pending = nil
     if packed ~= nil and type(api.requestMessages) == "function" then
         meta.transport = "requestMessages"
         pcall(LLMStore.writeLastPromptPacked, packed, meta)
-        pending = api.requestMessages(packed, tokens, temp)
+        pending = api.requestMessages(packed, tokens, temp, level, dialect)
     elseif type(api.request) == "function" then
         meta.transport = "request"
         pcall(LLMStore.writeLastPrompt, {
             { role = "system", text = system },
             { role = "user", text = user },
         }, meta)
-        pending = api.request(system, user, tokens, temp)
+        pending = api.request(system, user, tokens, temp, level, dialect)
     end
     if pending == nil then
         speak(text)

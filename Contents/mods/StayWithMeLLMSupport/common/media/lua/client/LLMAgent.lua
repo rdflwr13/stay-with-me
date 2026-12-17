@@ -233,15 +233,19 @@ function LLMAgent.tick()
             end
             local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
             local temp = tonumber(LLMConfig.get("temperature")) or 0.8
+            local level = LLMConfig.reasoning()
+            local dialect = LLMConfig.reasoningDialect(LLMConfig.get("provider"))
             local meta = {
                 model = LLMConfig.get("model"),
                 tokens = tokens,
                 temp = temp,
+                reasoning = level,
+                reasoningDialect = dialect,
             }
             if packed ~= nil and type(api.requestMessages) == "function" then
                 meta.transport = "requestMessages"
                 pcall(LLMStore.writeLastPromptPacked, packed, meta)
-                LLMAgent.pending = api.requestMessages(packed, tokens, temp)
+                LLMAgent.pending = api.requestMessages(packed, tokens, temp, level, dialect)
                 if LLMAgent.pending == nil then
                     LLMAgent.speakError("requestMessages returned nil")
                     return
@@ -254,7 +258,7 @@ function LLMAgent.tick()
                     { role = "system", text = systemPrompt(name) },
                     { role = "user", text = user },
                 }, meta)
-                LLMAgent.pending = api.request(systemPrompt(name), user, tokens, temp)
+                LLMAgent.pending = api.request(systemPrompt(name), user, tokens, temp, level, dialect)
                 if LLMAgent.pending == nil then
                     LLMAgent.speakError("request returned nil")
                     return

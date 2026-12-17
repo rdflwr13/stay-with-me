@@ -5,6 +5,7 @@ import zombie.iso.Vector2;
 
 public class IsoZombie extends IsoGameCharacter {
     public boolean ghost;
+    public boolean crawling;
     public float timeSinceSeenFlesh = 100000.0f;
     public IsoMovingObject spottedLast;
     public int lastTargetSeenX = -1;
@@ -55,5 +56,15 @@ public class IsoZombie extends IsoGameCharacter {
 
     public boolean isReanimatedForGrappleOnly() {
         return false;
+    }
+
+    public void setStaggerBack(boolean bStaggerBack) {
+    }
+
+    public void setPlayerAttackPosition(String playerAttackPosition) {
+    }
+
+    public short getOnlineID() {
+        return 0;
     }
 }

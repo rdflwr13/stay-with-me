@@ -598,8 +598,8 @@ end
 
 
 
-function BridgeSkills.add(perk, amount, reason, skipMultiplier)
-    if BridgeMeet ~= nil and type(BridgeMeet.quietCombat) == "function" and BridgeMeet.quietCombat() then return 0 end
+function BridgeSkills.add(perk, amount, reason, skipMultiplier, force)
+    if not force and BridgeMeet ~= nil and type(BridgeMeet.quietCombat) == "function" and BridgeMeet.quietCombat() then return 0 end
     local s = BridgeSkills.store()
     if s == nil or s[perk] == nil then return 0 end
     amount = tonumber(amount)

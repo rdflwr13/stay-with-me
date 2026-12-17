@@ -1348,6 +1348,7 @@ do
     end
 
     local function patch(body)
+        if not efzActive() then return false end
         if installed or body == nil then return installed end
         local zombie = false
         pcall(function() zombie = instanceof(body, "IsoZombie") == true end)
@@ -1382,6 +1383,7 @@ do
     end
 
     Events.OnGameStart.Add(function()
+        if not efzActive() then return end
         pcall(fromWorld)
         pcall(function() patch(Bridge ~= nil and Bridge.body or nil) end)
     end)
@@ -1408,6 +1410,7 @@ do
     end
 
     Events.OnTick.Add(function()
+        if not efzActive() then return end
         scanTicks = scanTicks + 1
         if scanTicks >= 30 then
             scanTicks = 0
@@ -1592,6 +1595,73 @@ do
     end
 
     Events.OnGameStart.Add(swmInstallAutoAll)
+end
+
+do
+BridgeCompatTcherno = BridgeCompatTcherno or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+
+local function active()
+    if type(PlaVar) == "table" then return true end
+    if getActivatedMods == nil then return true end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("TchernoLib") or mods:contains("\\TchernoLib")
+    end)
+    if not ok or on == nil then return true end
+    return on == true
+end
+
+function BridgeCompatTcherno.patchDontAttack()
+    if type(PlaVar) ~= "table" or type(PlaVar.onZombieUpdateDontAttack) ~= "function" then return false end
+    if PlaVar._swmDontAttackWrapped == PlaVar.onZombieUpdateDontAttack then return true end
+    local orig = PlaVar.onZombieUpdateDontAttack
+    if type(PlaVar._swmDontAttackWrapped) == "function" then
+        pcall(function() Events.OnZombieUpdate.Remove(PlaVar._swmDontAttackWrapped) end)
+    end
+    pcall(function() Events.OnZombieUpdate.Remove(orig) end)
+    local function wrapper(isoZombie)
+        if isoZombie == nil then return end
+        local target = nil
+        local ok = pcall(function() target = isoZombie:getTarget() end)
+        if not ok or target == nil then return end
+        local isPlayer = false
+        pcall(function() isPlayer = instanceof(target, "IsoPlayer") == true end)
+        if not isPlayer then return end
+        return orig(isoZombie)
+    end
+    PlaVar.onZombieUpdateDontAttack = wrapper
+    PlaVar._swmDontAttackWrapped = wrapper
+    pcall(function() Events.OnZombieUpdate.Add(wrapper) end)
+    print("[BridgeCompat] guarded TchernoLib don't-attack target type")
+    return true
+end
+
+Events.OnGameStart.Add(function()
+    retryTick = 0
+    installed = false
+    pcall(function()
+        if BridgeCompatTcherno.patchDontAttack() then installed = true end
+    end)
+end)
+
+Events.OnTick.Add(function()
+    if installed then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    if not active() then
+        installed = true
+        return
+    end
+    pcall(function()
+        if BridgeCompatTcherno.patchDontAttack() then installed = true end
+    end)
+end)
 end
 
 do

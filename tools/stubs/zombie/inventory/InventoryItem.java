@@ -16,4 +16,8 @@ public class InventoryItem {
     public float getTorchDot() {
         return 0f;
     }
+
+    public String getSwingAnim() {
+        return "";
+    }
 }

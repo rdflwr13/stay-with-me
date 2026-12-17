@@ -278,6 +278,9 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `chores` | Housework status and controls. `chores` alone prints the options. |
 | `shower start\|stop` / `bath start\|stop` | Wash at the nearest shower or bath. |
 | `exercise` / `exercise stop` | Work out. |
+| `skills [Perk...]` | Show levels and raw XP (`Fitness` and `Strength` by default). |
+| `skills add <Perk> <xp>` | Give the companion raw XP for any tracked skill (for example `skills add Fitness 1000`). |
+| `skills set <Perk> <xp>` | Set a tracked skill's raw XP, clamped to its cap. |
 | `read status\|books\|start\|stop` | Reading. |
 
 `Type` is the item type as the game names it, like `Base.Apple` or just `Apple`.
