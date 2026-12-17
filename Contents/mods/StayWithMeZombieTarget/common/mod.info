@@ -1,0 +1,10 @@
+name=Stay With Me - Zombie Target (Optional)
+id=BridgeZombieTarget
+author=Albrecht
+description=Optional ZombieBuddy plugin: lets zombies target, chase, and attack the companion without damage; she plays a hit reaction. Requires ZombieBuddy and Stay With Me.
+modversion=1.0
+versionMin=42.23
+require=\ZombieBuddy,\Bridge
+ZBVersionMin=2.3.0
+javaJarFile=media/java/client/StayWithMeZombieTarget.jar
+javaPkgName=swmzombietarget

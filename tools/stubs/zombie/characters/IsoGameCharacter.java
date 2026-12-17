@@ -1,7 +1,12 @@
 package zombie.characters;
 
+import zombie.ai.StateMachine;
+import zombie.ai.astar.AStarPathFinderResult;
+import zombie.core.skinnedmodel.advancedanimation.IAnimationVariableSlot;
 import zombie.iso.IsoMovingObject;
 import zombie.iso.Vector2;
+import zombie.pathfind.Path;
+import zombie.pathfind.PathFindBehavior2;
 
 public class IsoGameCharacter extends IsoMovingObject {
     private boolean updateModelTextures;
@@ -9,8 +14,45 @@ public class IsoGameCharacter extends IsoMovingObject {
     public void checkUpdateModelTextures() {
     }
 
+    public void pathToCharacter(IsoGameCharacter target) {
+    }
+
+    public StateMachine getStateMachine() {
+        return null;
+    }
+
+    public AStarPathFinderResult getFinder() {
+        return null;
+    }
+
+    public PathFindBehavior2 getPathFindBehavior2() {
+        return null;
+    }
+
+    public void setPath2(Path path) {
+    }
+
     public boolean isDead() {
         return false;
+    }
+
+    public void setHitReaction(String hitReaction) {
+    }
+
+    public boolean hasHitReaction() {
+        return false;
+    }
+
+    public String getHitReaction() {
+        return null;
+    }
+
+    public IAnimationVariableSlot setVariable(String key, String value) {
+        return null;
+    }
+
+    public IAnimationVariableSlot setVariable(String key, boolean value) {
+        return null;
     }
 
     public Stats getStats() {

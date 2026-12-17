@@ -560,7 +560,6 @@ LLM Integration:
 - Includes 18 provider presets, a model picker, system prompt, long-term memory, awareness of her surroundings and recent events, reworded talk actions, quiet mode, chat restore, and the `memory` command.
 - Configure it via the Esc > Config menu (not Sandbox Settings) > Stay With Me LLM, then press T to chat with her in single-player.
 - Chats are stored per single-player/multi-player session.
-- Source code is included in the mod folder.
 
 Custom Lines Plugin:
 - Added a new optional Stay With Me - Custom Lines plugin: the mod supports replacing the companion's speech lines with your own text. See README.md inside the mod folder for how to implement your own speech lines.
@@ -570,6 +569,7 @@ Sleep Scan Fix Plugin:
 - Only install if you are getting "not safe to sleep" errors and don't want to remove other sleep mods.
 
 General:
+- Rin's meet spawn now avoids water, trees, and vehicles, and you can right-click her sidebar icon to find or respawn her if the meet spot is unreachable once you are close.
 - You can now set the NPCs' follow distance in the Settings tab of the main menu.
 - You can now change the companion's door-closing behavior for follow/work in the Settings tab of the main menu.
 - Rin can now fill gasoline containers.
