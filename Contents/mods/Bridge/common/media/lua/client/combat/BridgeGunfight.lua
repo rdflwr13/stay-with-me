@@ -4067,8 +4067,12 @@ end
 local function forceMeleeFallback(body)
     local announce = BridgeGunfight.meleeFallback ~= true
     if announce and BridgeFight ~= nil then
-        BridgeFight.target = nil
-        BridgeFight.state = "idle"
+        if type(BridgeFight.handoffMelee) == "function" then
+            pcall(BridgeFight.handoffMelee, body, "gun melee fallback")
+        else
+            BridgeFight.target = nil
+            BridgeFight.state = "idle"
+        end
     end
     BridgeGunfight.stance = "melee"
     BridgeGunfight.meleeFallback = true
@@ -5723,7 +5727,11 @@ function BridgeGunfight.update(body, S)
             and (BridgeFight == nil or BridgeFight.state ~= "swing") then
         BridgeGunfight.gunShoveAt = nil
         BridgeGunfight.gunShoveRetargetAt = nil
-        if BridgeFight ~= nil then BridgeFight.gunShoveSwing = false end
+        if BridgeMelee ~= nil and type(BridgeMelee.setGunShoveSwing) == "function" then
+            pcall(BridgeMelee.setGunShoveSwing, false)
+        elseif BridgeFight ~= nil then
+            BridgeFight.gunShoveSwing = false
+        end
         BridgeGunfight.target = nil
         BridgeGunfight.aimUntil = nil
         BridgeGunfight.nextShotAt = nil
@@ -5737,7 +5745,11 @@ function BridgeGunfight.update(body, S)
     end
     if BridgeGunfight.gunShoveAt ~= nil then
         BridgeGunfight.gunShoveAt = nil
-        BridgeFight.gunShoveSwing = false
+        if BridgeMelee ~= nil and type(BridgeMelee.setGunShoveSwing) == "function" then
+            pcall(BridgeMelee.setGunShoveSwing, false)
+        else
+            BridgeFight.gunShoveSwing = false
+        end
         BridgeGunfight.plantRequired = true
         BridgeGunfight.stationarySince = Bridge.time or 0
         local aim = BridgeGunRules.aimTicks(BridgeGunfight.gun, M.aimingLevel())
@@ -5774,7 +5786,13 @@ function BridgeGunfight.update(body, S)
             pcall(BridgeFight.endGunStep, body)
         end
         BridgeGunfight.target = nil
-        if BridgeFight ~= nil then BridgeFight.target = nil end
+        if BridgeFight ~= nil then
+            if type(BridgeFight.handoffMelee) == "function" then
+                pcall(BridgeFight.handoffMelee, body, "gun reload flee")
+            else
+                BridgeFight.target = nil
+            end
+        end
         if BridgeLog ~= nil and BridgeLog.on() then
             U.logf("reload flee start player=%.1f speed=%.2f threat=%.1f rounds=%d ammo=%s",
                 U.dist(body, red), tonumber(BridgeMove.redSpeed) or 0,
