@@ -13,6 +13,11 @@ local SHOVE = {}
 local FOOT = {}
 local FLEE = {}
 
+local AIM_BUMPS = {
+    NA_Aim1H = true, NA_Aim2H = true, NA_AimHeavy = true, NA_AimSpear = true,
+    NA_AimWalk1H = true, NA_AimWalk2H = true, NA_AimWalkHeavy = true, NA_AimWalkSpear = true,
+}
+
 local PRONE_BONUS = 2.0
 local PRONE_BONUS_RANGE = 4.0
 local FENCE_HOP_PENALTY = 1.5
@@ -101,12 +106,24 @@ local HIT_FALLBACK_MAX = 50
 
 
 local SWING_BY_ANIM = { Stab = 40, Bat = 55, Heavy = 75, Spear = 60, Shove = 45 }
+local CLIP_FRAMES = {
+    Attack1H1 = 60, Attack1H2 = 60, Attack1H3 = 60, Attack1H4 = 60, Attack1H5 = 60,
+    Attack1HFloor = 60, Attack1HFloorB = 60,
+    Attack2H1 = 60, Attack2H2 = 60, Attack2H3 = 60, Attack2H4 = 60,
+    Attack2HFloor = 60, Attack2HFloorB = 60,
+    AttackHeavy1 = 150, AttackHeavy2 = 132, AttackHeavy3 = 150, AttackHeavyFloor = 120,
+    AttackKnife = 60, AttackKnifeB = 60, AttackKnifeFloor = 82, AttackKnifeFloorB = 82,
+    AttackS1 = 60, AttackS1B = 60, AttackS2 = 94, AttackS2B = 94,
+    AttackS1Floor = 66, AttackS1FloorB = 66,
+    AttackStomp = 74, AttackStompB = 74,
+}
 
 
 
 
 local HIT_REACTION = {
     Attack2H1 = "HeadLeft", Attack2H2 = "HeadTop", Attack2H3 = "Uppercut", Attack2H4 = "HeadLeft", Attack2HFloor = "Floor",
+    AttackHeavy1 = "HeadLeft", AttackHeavy2 = "HeadTop", AttackHeavy3 = "HeadLeft", AttackHeavyFloor = "Floor",
     Attack1H1 = "HeadLeft", Attack1H2 = "HeadTop", Attack1H3 = "Uppercut", Attack1H4 = "HeadLeft", Attack1H5 = "HeadTop",
     Attack1HFloor = "Floor", AttackS1 = "HeadRight", AttackS2 = "HeadRight", AttackS1Floor = "Floor",
     AttackKnife = "Uppercut", AttackKnifeFloor = "Floor", AttackStomp = "Floor",
@@ -147,6 +164,7 @@ local HIT_VAR = "NotAloneHitNow"
 
 local ATTACK_NODES = {}
 for _, n in ipairs({ "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4", "Attack2HFloor", "Attack2HFloorB",
+    "AttackHeavy1", "AttackHeavy2", "AttackHeavy3", "AttackHeavyFloor",
     "Attack1H1", "Attack1H2", "Attack1H3", "Attack1H4", "Attack1H5", "Attack1HFloor", "Attack1HFloorB",
     "AttackS1", "AttackS2", "AttackS1B", "AttackS2B", "AttackS1Floor", "AttackS1FloorB", "AttackKnife", "AttackKnifeB", "AttackKnifeFloor",
     "AttackKnifeFloorB", "AttackStomp", "AttackStompB", "AttackBareHands1", "AttackBareHands2", "AttackBareHands3",
@@ -277,8 +295,8 @@ SHOVE.RANGE         = 1.3
 SHOVE.DOT           = 0.5
 SHOVE.MAX           = 3
 SHOVE.MIN_CROWD     = 2
-SHOVE.PANIC_RANGE   = 0.85
-SHOVE.COOLDOWN      = 120
+SHOVE.PANIC_RANGE   = 1.30
+SHOVE.COOLDOWN      = 0
 SHOVE.FORCE_MULT    = 1.0
 SHOVE.KNOCKDOWN     = 1
 SHOVE.BEHIND_BONUS  = 5
@@ -457,18 +475,24 @@ local function weapon(body)
     return BridgeFight.bareHands
 end
 
+local function weaponKind(item)
+    return WeaponType.getWeaponType(item)
+end
+
 local function attackAnims(item, prone, crit)
-    local kind = WeaponType.getWeaponType(item)
+    local kind = weaponKind(item)
     if item:getFullType() == "Base.BareHands" or kind == WeaponType.UNARMED then
         if prone then return { "AttackStomp" }, "AttackStomp" end
         return { "AttackBareHands1", "AttackBareHands2", "AttackBareHands3",
                  "AttackBareHands4", "AttackBareHands5", "AttackBareHands6" }, item:getSwingSound()
     elseif kind == WeaponType.TWO_HANDED or kind == WeaponType.HEAVY then
         if prone then return { "Attack2HFloor" }, item:getSwingSound() end
-        return { "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4" }, item:getSwingSound()
+        if crit then return { "Attack2H4" }, item:getSwingSound() end
+        return { "Attack2H1", "Attack2H2", "Attack2H3" }, item:getSwingSound()
     elseif kind == WeaponType.ONE_HANDED then
         if prone then return { "Attack1HFloor" }, item:getSwingSound() end
-        return { "Attack1H1", "Attack1H2", "Attack1H3", "Attack1H4", "Attack1H5" }, item:getSwingSound()
+        if crit then return { "Attack1H4", "Attack1H5" }, item:getSwingSound() end
+        return { "Attack1H1", "Attack1H2", "Attack1H3" }, item:getSwingSound()
     elseif kind == WeaponType.SPEAR then
         if prone then return { "AttackS1Floor" }, item:getSwingSound() end
         if crit then return { "AttackS2" }, item:getSwingSound() end
@@ -481,6 +505,54 @@ local function attackAnims(item, prone, crit)
     return { "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4" }, item:getSwingSound()
 end
 BridgeFight.attackAnims = attackAnims
+
+local function aimBump(item, moving)
+    if item == nil then return nil end
+    local kind = weaponKind(item)
+    if item:getFullType() == "Base.BareHands" or kind == WeaponType.UNARMED then return nil end
+    local suffix = nil
+    if kind == WeaponType.ONE_HANDED or kind == WeaponType.KNIFE then suffix = "1H"
+    elseif kind == WeaponType.HEAVY then suffix = "Heavy"
+    elseif kind == WeaponType.SPEAR then suffix = "Spear"
+    else suffix = "2H" end
+    return (moving and "NA_AimWalk" or "NA_Aim") .. suffix
+end
+
+local function plantAimBump(body, name, moving, d)
+    if body == nil or name == nil then return end
+    local cur = ""
+    pcall(function() cur = tostring(body:getBumpType()) end)
+    if cur ~= name then pcall(function() body:setBumpType(name) end) end
+    if BridgeFight.aimBump ~= name then
+        BridgeFight.aimBump = name
+        log(string.format("aim stance start %s %s d=%.2f", tostring(name), moving and "walk" or "idle", tonumber(d) or -1))
+    end
+end
+
+local function clearAimBump(body, reason)
+    local cur = ""
+    if body ~= nil then pcall(function() cur = tostring(body:getBumpType()) end) end
+    if body ~= nil and AIM_BUMPS[cur] then pcall(function() body:setBumpType("") end) end
+    local was = BridgeFight.aimBump
+    if was ~= nil then
+        BridgeFight.aimBump = nil
+        log(string.format("aim stance end %s %s", tostring(was), tostring(reason or "")))
+    end
+end
+
+local function actionBusy()
+    return BridgeMove ~= nil and (BridgeMove.doorAct ~= nil or BridgeMove.window ~= nil
+        or BridgeMove.cross ~= nil or BridgeMove.pendingClimb ~= nil)
+end
+
+local function plantWalkAim(body, name, d)
+    if actionBusy() then return false end
+    local cur = ""
+    pcall(function() cur = tostring(body:getBumpType()) end)
+    if cur ~= "" and cur ~= "StartMove" and not AIM_BUMPS[cur] then return false end
+    plantAimBump(body, name, true, d)
+    return true
+end
 
 local function actionStateImpl(z)
     return z:getActionStateName()
@@ -548,7 +620,7 @@ BridgeFight.wallBetween = wallBetween
 
 
 
-local function swingFrames(item)
+local function swingFrames(body, item, anim, crit)
     local t = nil
     pcall(function() t = item:getSwingTime() end)
     local kind = "?"
@@ -561,27 +633,56 @@ local function swingFrames(item)
             " minSwing=" .. tostring(mn) .. " dmg=" .. tostring(item:getMinDamage()) ..
             ".." .. tostring(item:getMaxDamage()))
     end
-    local anim, speed = nil, 1.0
-    pcall(function() anim = item:getSwingAnim() end)
-    pcall(function() speed = item:getBaseSpeed() end)
-    if type(speed) ~= "number" or speed <= 0 then speed = 1.0 end
-    local _, _, eff = weaponSkill(item)
-    speed = speed + SKILL_SPEED_PER_LEVEL * (eff or 0)
-    speed = speed + fitnessSpeedAdd(fitnessLevel())
-    local len = math.floor((SWING_BY_ANIM[anim] or SWING.DEFAULT) / speed + 0.5)
-    if len < SWING.MIN then len = SWING.MIN end
-    if len > SWING.MAX then len = SWING.MAX end
-
-    local prof = BridgeFight.profile()
-    if prof.swingMode == "level" then
-        local f = 1 / math.max(0.80, 1 - 0.07 * BridgeFight.exhaustionLevel())
-        len = math.floor(len * f + 0.5)
-    else
-        len = math.floor(len * (1 + TIRED_SWING * BridgeFight.fatigue) + 0.5)
+    anim = tostring(anim or "")
+    if string.sub(anim, -3) == "Bwd" then
+        local swingAnim, speed = nil, 1.0
+        pcall(function() swingAnim = item:getSwingAnim() end)
+        pcall(function() speed = item:getBaseSpeed() end)
+        if type(speed) ~= "number" or speed <= 0 then speed = 1.0 end
+        local _, _, eff = weaponSkill(item)
+        speed = speed + SKILL_SPEED_PER_LEVEL * (eff or 0)
+        speed = speed + fitnessSpeedAdd(fitnessLevel())
+        local len = math.floor((SWING_BY_ANIM[swingAnim] or SWING.DEFAULT) / speed + 0.5)
+        if len < SWING.MIN then len = SWING.MIN end
+        if len > SWING.MAX then len = SWING.MAX end
+        local prof = BridgeFight.profile()
+        if prof.swingMode == "level" then
+            local f = 1 / math.max(0.80, 1 - 0.07 * BridgeFight.exhaustionLevel())
+            len = math.floor(len * f + 0.5)
+        else
+            len = math.floor(len * (1 + TIRED_SWING * BridgeFight.fatigue) + 0.5)
+        end
+        return len, math.min(math.floor(len * 0.45 + 0.5), HIT_FALLBACK_MAX)
     end
-
-
-    return len, math.min(math.floor(len * 0.45 + 0.5), HIT_FALLBACK_MAX)
+    if anim == "Shove" then return 50, 9 end
+    if anim == "ShoveRifle" then return 45, 6 end
+    if string.sub(anim, 1, 15) == "AttackBareHands" then return 75, 24 end
+    if string.sub(anim, 1, 11) == "AttackStomp" then return 58, 20 end
+    if string.find(anim, "Floor", 1, true) ~= nil then
+        local frames = CLIP_FRAMES[anim] or 60
+        return frames, math.min(math.floor(frames * 0.25 + 0.5) + 1, HIT_FALLBACK_MAX)
+    end
+    local base = 1.0
+    pcall(function() base = item:getBaseSpeed() end)
+    if type(base) ~= "number" or base <= 0 then base = 1.0 end
+    local speed = 0.8 * base
+    local two = false
+    pcall(function() two = item:isTwoHandWeapon() == true end)
+    if two then
+        local sec = nil
+        pcall(function() sec = body:getSecondaryHandItem() end)
+        if sec ~= item then speed = speed * 0.77 end
+    end
+    local cat, raw = weaponSkill(item)
+    if cat == "Axe" then speed = speed * 0.8 end
+    speed = speed + SKILL_SPEED_PER_LEVEL * (raw or 0) + fitnessSpeedAdd(fitnessLevel())
+    speed = speed * ZombRandFloat(1.1, 1.2)
+    if speed < 0.8 then speed = 0.8 elseif speed > 1.6 then speed = 1.6 end
+    if weaponKind(item) == WeaponType.HEAVY and two then speed = speed * 1.2 end
+    if crit then speed = speed * 1.1 end
+    local frames = CLIP_FRAMES[anim] or 60
+    local len = math.max(1, math.floor(frames / speed + 0.5))
+    return len, math.min(math.floor(len * 0.25 + 0.5) + 1, HIT_FALLBACK_MAX), speed
 end
 BridgeFight.swingFrames = swingFrames
 
@@ -1155,7 +1256,7 @@ function BridgeFight.threat(z, body, red, mode)
     local down = false
     pcall(function() down = isKnockedDown(z) end)
     if down and d > PRONE_BONUS_RANGE then down = false end
-    local score = d - (down and PRONE_BONUS or 0)
+    local score = d + (down and PRONE_BONUS or 0)
 
 
 
@@ -1761,8 +1862,10 @@ BridgeFight.footState.add = function(st, z, zx, zy)
         out.nearN = out.nearN + 1
         if z ~= st.target then out.otherNear = out.otherNear + 1 end
     end
-    if d <= 2.0 then out.g2 = out.g2 + 1 end
-    if d <= 2.5 then out.g25 = out.g25 + 1 end
+    if not downed then
+        if d <= 2.0 then out.g2 = out.g2 + 1 end
+        if d <= 2.5 then out.g25 = out.g25 + 1 end
+    end
     if idx ~= nil and d <= FLEE.SECTOR_R then
         local bit = 2 ^ idx
         if math.floor(out.sectorMask / bit) % 2 < 1 then
@@ -1770,15 +1873,17 @@ BridgeFight.footState.add = function(st, z, zx, zy)
             out.sectorN = out.sectorN + 1
         end
     end
-    local sx, sy = bx - zx, by - zy
-    local len = math.sqrt(sx * sx + sy * sy)
-    if len > 0.001 then
-        local w = 1 / math.max(d, 0.5)
-        out.pushX = out.pushX + (sx / math.max(d, 0.1)) * w
-        out.pushY = out.pushY + (sy / math.max(d, 0.1)) * w
-    end
-    if d <= FOOT.AROUND then
-        st.cx, st.cy, st.cn = st.cx + zx, st.cy + zy, st.cn + 1
+    if not downed then
+        local sx, sy = bx - zx, by - zy
+        local len = math.sqrt(sx * sx + sy * sy)
+        if len > 0.001 then
+            local w = 1 / math.max(d, 0.5)
+            out.pushX = out.pushX + (sx / math.max(d, 0.1)) * w
+            out.pushY = out.pushY + (sy / math.max(d, 0.1)) * w
+        end
+        if d <= FOOT.AROUND then
+            st.cx, st.cy, st.cn = st.cx + zx, st.cy + zy, st.cn + 1
+        end
     end
     if d < out.threatD then
         out.threatD, out.threat = d, z
@@ -2135,7 +2240,7 @@ function FOOT.footStart(body, red, t, mode, range, opts, scan)
     local S = scan or footScan(body, red)
     BridgeFight.stepScan, BridgeFight.stepScanBody, BridgeFight.stepScanAt = S, body, Bridge.time
     local d = (t ~= nil) and dist(body, t) or math.huge
-    local tooClose = t ~= nil and d < (range - FOOT.REACH)
+    local tooClose = t ~= nil and not isKnockedDown(t) and d < (range - FOOT.REACH)
     local crowded = S.otherNear >= 1 or (S.nearN >= 1 and S.pressN >= 2)
     local danger = false
     if gun then
@@ -2734,6 +2839,8 @@ end
 
 function BridgeFight.reset(body)
     if body ~= nil and BridgeMove ~= nil then pcall(BridgeMove.releaseBump, body) end
+    BridgeFight.aimBump = nil
+    BridgeFight.attackReadyAt = nil
     BridgeFight.target = nil
     BridgeFight.state = "idle"
     BridgeFight.hit = false
@@ -2992,7 +3099,7 @@ local function wantShove(body, t, item)
     if isProne(t) then return false end
     if Bridge.time < (BridgeFight.shoveReadyAt or 0) then return false end
     local d = dist(body, t)
-    if d > SHOVE.RANGE - 0.25 then return false end
+    if d > SHOVE.RANGE then return false end
     if SHOVE.UNARMED == 1 and isUnarmed(item) then return true end
     if SHOVE.DEFENSIVE == 1 then
         local crowd = crowdAround(body)
@@ -3034,7 +3141,11 @@ local function startShove(body, t, anim)
     end
     BridgeFight.state = "swing"
     BridgeFight.swingStart = Bridge.time
-    BridgeFight.swingLen, BridgeFight.attackAt = swingFrames(bareHands())
+    if anim == BridgeFight.BUTTSTROKE_ANIM then
+        BridgeFight.swingLen, BridgeFight.attackAt = 45, 5
+    else
+        BridgeFight.swingLen, BridgeFight.attackAt = 50, 8
+    end
     BridgeFight.hit = false
     BridgeFight.swingStartX, BridgeFight.swingStartY = body:getX(), body:getY()
     BridgeFight.swingDriftApplied = 0
@@ -3102,6 +3213,7 @@ function BridgeFight.releaseForFollow(body, why)
     FOOT.escapeReset()
     if body ~= nil then
         pcall(FOOT.footEnd, body)
+        clearAimBump(body, "follow")
         if BridgeMove ~= nil and not wasHold
                 and BridgeMove.pendingClimb == nil and BridgeMove.cross == nil then
             pcall(function() BridgeMove.stopPath(body) end)
@@ -3219,9 +3331,9 @@ local function engagedHold(body, red, mode)
 end
 
 function BridgeFight.update(body)
-    if not BridgeFight.enabled then rest(false) return false end
+    if not BridgeFight.enabled then clearAimBump(body, "disabled") rest(false) return false end
     local red = BridgeData.owner()
-    if red == nil then return false end
+    if red == nil then clearAimBump(body, "no owner") return false end
 
     if BridgeFight.stepBump ~= nil
             and (BridgeFight.state ~= "step"
@@ -3255,6 +3367,7 @@ function BridgeFight.update(body)
         local panic = gunMode and (S.g2 or 0) >= 2 and (S.pressN or 0) >= 2
         if not mode.passive then
             if BridgeFight.flee then
+                clearAimBump(body, "flee")
                 return FOOT.fleeTick(body, red, mode, S, gunMode)
             end
             local reloadFlee = BridgeGunfight ~= nil and BridgeGunfight.reloadFlee == true
@@ -3268,6 +3381,7 @@ function BridgeFight.update(body)
                 FOOT.escapeReset()
                 FOOT.footEnd(body)
                 pcall(function() BridgeMove.stopPath(body) end)
+                clearAimBump(body, "flee")
                 BridgeFight.flee = true
                 BridgeFight.fleeClearAt = nil
                 BridgeFight.fleeNext = 0
@@ -3297,6 +3411,7 @@ function BridgeFight.update(body)
             and (Bridge.mode ~= "follow"
                  or BridgeAim.inCone(body:getX(), body:getY(), body:getZ()))
             and BridgeAim.step(body, red) then
+            clearAimBump(body, "player aim")
             return true
         end
     end
@@ -3306,14 +3421,17 @@ function BridgeFight.update(body)
         if not ok then
             BridgeFight.info = "gun error: " .. tostring(busy)
             Bridge.logError("gun", busy)
+            clearAimBump(body, "gun")
             return false
         end
         if busy == true then
             if BridgeFight.state ~= "step" then BridgeFight.state = "gun" end
+            clearAimBump(body, "gun")
             return true
         end
         if BridgeGunfight.canMelee ~= true and BridgeFight.state ~= "swing" then
             BridgeFight.state = "idle"
+            clearAimBump(body, "gun")
             if BridgeFight.target == nil then rest(false) end
             return false
         end
@@ -3324,6 +3442,7 @@ function BridgeFight.update(body)
     if mode.passive then
         BridgeFight.target = nil
         BridgeFight.state = "idle"
+        clearAimBump(body, "passive")
         rest(false)
         return false
     end
@@ -3345,6 +3464,7 @@ function BridgeFight.update(body)
         BridgeFight.target = nil
         BridgeFight.state = "idle"
         FOOT.escapeReset()
+        clearAimBump(body, "leash")
         return false
     end
 
@@ -3436,6 +3556,7 @@ function BridgeFight.update(body)
         end
         if age >= swingLen then
             BridgeFight.gunShoveSwing = false
+            BridgeFight.attackReadyAt = Bridge.time + ((BridgeFight.kind == "shove") and 0 or 19)
             if Bridge.verbose then
                 local sx = BridgeFight.swingStartX or body:getX()
                 local sy = BridgeFight.swingStartY or body:getY()
@@ -3478,10 +3599,11 @@ function BridgeFight.update(body)
         if (Bridge.time - BridgeFight.lastPick) < PICK_EVERY then return false end
         BridgeFight.lastPick = Bridge.time
         local ok, z = pcall(pickTarget, body, red, mode)
-        if not ok then BridgeFight.info = "pick error: " .. tostring(z); return false end
+        if not ok then BridgeFight.info = "pick error: " .. tostring(z); clearAimBump(body, "pick error"); return false end
         BridgeFight.target = z
         if z == nil then
             if BridgeFight.escapeOn then FOOT.escapeReset() end
+            clearAimBump(body, "no target")
             return false
         end
         BridgeFight.info = "target picked"
@@ -3512,6 +3634,13 @@ function BridgeFight.update(body)
     drawing = okDraw and drawNow == true
     if drawing then
         pcall(function() body:faceLocationF(t:getX(), t:getY()) end)
+        local drawItem = weapon(body)
+        local drawAim = aimBump(drawItem, false)
+        if drawAim ~= nil then
+            if not actionBusy() then plantAimBump(body, drawAim, false, dist(body, t)) end
+        else
+            clearAimBump(body, "weapon")
+        end
         BridgeFight.info = "drawing weapon"
         return true
     end
@@ -3545,6 +3674,7 @@ function BridgeFight.update(body)
         BridgeFight.target = nil
         BridgeFight.state = "idle"
         BridgeFight.info = "target too far, waiting"
+        clearAimBump(body, "too far")
         return false
     end
 
@@ -3589,6 +3719,7 @@ function BridgeFight.update(body)
             BridgeFight.state = "idle"
             FOOT.escapeReset()
             BridgeMove.stopPath(body)
+            clearAimBump(body, "approach timeout")
             return false
         end
         local adx = body:getX() - (BridgeFight.approachX or body:getX())
@@ -3615,10 +3746,24 @@ function BridgeFight.update(body)
             BridgeFight.state = "idle"
             FOOT.escapeReset()
             BridgeMove.stopPath(body)
+            clearAimBump(body, "approach stuck")
             return false
         end
         BridgeFight.targetInfo = string.format("d=%.1f hp=%.2f st=%s", d, t:getHealth(), tostring(t:getActionStateName()))
-        BridgeMove.walkType = (d > 3) and "Run" or "Walk"
+        local aimLimit = (BridgeFight.aimBump ~= nil) and 3.0 or 2.5
+        local aim = nil
+        local aimReason = "weapon"
+        if d <= aimLimit then
+            aim = aimBump(item, true)
+            if aim ~= nil then aimReason = nil end
+        else
+            aimReason = "far"
+        end
+        if aim ~= nil then
+            BridgeMove.walkType = "Walk"
+        else
+            BridgeMove.walkType = (d > 3) and "Run" or "Walk"
+        end
 
 
 
@@ -3629,7 +3774,20 @@ function BridgeFight.update(body)
         tryVault(body, t)
 
         pcall(function() BridgeMove.goToward(body, t:getX(), t:getY(), t:getZ(), true) end)
+        if aim ~= nil then
+            plantWalkAim(body, aim, d)
+        else
+            clearAimBump(body, aimReason)
+        end
         return true
+    end
+
+    local aimIdle = aimBump(item, false)
+    if aimIdle ~= nil then
+        pcall(function() body:faceLocationF(t:getX(), t:getY()) end)
+        if not actionBusy() then plantAimBump(body, aimIdle, false, d) end
+    else
+        clearAimBump(body, "weapon")
     end
 
     local crossing = false
@@ -3648,11 +3806,20 @@ function BridgeFight.update(body)
         if FOOT.footTick(body, red, t, mode, range, nil, S) then return true end
     end
 
-    if wantShove(body, t, item) then
+    local shoveT = t
+    if S ~= nil and S.pressThreat ~= nil and S.pressThreat ~= t
+            and (S.pressD or math.huge) <= SHOVE.RANGE then
+        shoveT = S.pressThreat
+    end
+    if wantShove(body, shoveT, item) then
+        if shoveT ~= t then
+            BridgeFight.target = shoveT
+            t = shoveT
+        end
         local dShove = dist(body, t)
         local escS = BridgeFight.escapeScan
         local flankNoPress = BridgeFight.escapeOn and escS ~= nil and (escS.nearN or 0) == 0
-        if not flankNoPress or dShove <= SHOVE.RANGE - 0.25 then
+        if not flankNoPress or dShove <= SHOVE.RANGE then
             local crowd = crowdAround(body)
             BridgeFight.crowd = crowd
             if crowd >= SHOVE.MIN_CROWD then pcall(function() BridgeCallout.noRoom() end) end
@@ -3660,11 +3827,15 @@ function BridgeFight.update(body)
         end
         if Bridge.verbose and (Bridge.time % 10) == 7 then
             vlog(string.format("shove hold flank: d=%.2f limit=%.2f nearN=%d pressN=%d",
-                dShove, SHOVE.RANGE - 0.25, escS and (escS.nearN or 0) or -1,
+                dShove, SHOVE.RANGE, escS and (escS.nearN or 0) or -1,
                 escS and (escS.pressN or 0) or -1))
         end
     end
 
+
+    if Bridge.time < (BridgeFight.attackReadyAt or 0) then
+        return true
+    end
 
     pcall(function()
         local st = body:getActionStateName()
@@ -3711,7 +3882,11 @@ function BridgeFight.update(body)
 
 
 
+    local sfLen, sfAt, sfSpeed = swingFrames(body, item, anim, crit)
     pcall(function() body:setVariable("BumpAnimFinished", false) end)
+    if sfSpeed ~= nil then
+        pcall(function() body:setVariable("NotAloneCombatSpeed", sfSpeed) end)
+    end
     body:setBumpType(anim)
 
 
@@ -3720,7 +3895,7 @@ function BridgeFight.update(body)
     BridgeFight.kind = "hit"
     BridgeFight.state = "swing"
     BridgeFight.swingStart = Bridge.time
-    BridgeFight.swingLen, BridgeFight.attackAt = swingFrames(item)
+    BridgeFight.swingLen, BridgeFight.attackAt = sfLen, sfAt
     BridgeFight.hit = false
     BridgeFight.swingStartX, BridgeFight.swingStartY = body:getX(), body:getY()
     BridgeFight.swingDriftApplied = 0

@@ -279,8 +279,10 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `shower start\|stop` / `bath start\|stop` | Wash at the nearest shower or bath. |
 | `exercise` / `exercise stop` | Work out. |
 | `skills [Perk...]` | Show levels and raw XP (`Fitness` and `Strength` by default). |
-| `skills add <Perk> <xp>` | Give the companion raw XP for any tracked skill (for example `skills add Fitness 1000`). |
-| `skills set <Perk> <xp>` | Set a tracked skill's raw XP, clamped to its cap. |
+| `skills add <Perk> <xp>` / `skills give <Perk> <xp>` | Give the companion raw XP for any tracked skill (case-insensitive; capped at the level-10 total; bypasses quiet-combat suppression; for example `skills add Fitness 1000`). |
+| `skills set <Perk> <xp>` | Set a tracked skill's raw XP (case-insensitive; clamped to `0..cap`). |
+
+Tracked skills: `Strength`, `Axe`, `Blunt`, `SmallBlunt`, `LongBlade`, `SmallBlade`, `Spear`, `Maintenance`, `Fitness`, `Aiming`, `Reloading`, `Doctor`, `Agriculture`, `Husbandry`; `Archery` is added only when the bow compatibility extension is active.
 | `read status\|books\|start\|stop` | Reading. |
 
 `Type` is the item type as the game names it, like `Base.Apple` or just `Apple`.
