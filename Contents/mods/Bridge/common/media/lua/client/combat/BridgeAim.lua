@@ -199,10 +199,6 @@ end
 function BridgeAim.step(body, red)
     if AIM_ASIDE_ON == 0 or body == nil or red == nil then return false end
     local Z = BridgeAim.refresh(red)
-    if Z.on and BridgeFight ~= nil then
-        BridgeFight.approachStart = Bridge.time
-        BridgeFight.approachStuck = 0
-    end
     if Bridge.mourning ~= nil or Bridge.hiddenSince ~= nil then return false end
 
     if not Z.on then

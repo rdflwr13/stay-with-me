@@ -1,5 +1,27 @@
 BridgeMelee = BridgeMelee or {}
+BridgeMelee.blacklist = BridgeMelee.blacklist or setmetatable({}, { __mode = "k" })
 
+local FLEE = {}
+FLEE.ON              = true
+FLEE.SECTOR_R        = 2.2
+FLEE.GUN_SECTOR_R    = 3.2
+FLEE.GUN_CROWD_R     = 5.0
+FLEE.GUN_ENTER_SECTORS = 5
+FLEE.ENTER_SECTORS   = 5
+FLEE.ENTER_PRESS     = 3
+FLEE.EXIT_SECTORS    = 3
+FLEE.EXIT_NEAR       = 3
+FLEE.CLEAR_TICKS     = 22
+FLEE.LOCKOUT         = 60
+FLEE.LEASH_MULT      = 1.5
+FLEE.BURST_MIN       = 2.0
+FLEE.BURST_MAX       = 4.0
+FLEE.REPLAN          = 20
+FLEE.STUCK           = 30
+FLEE.MAX_FAILS       = 3
+BridgeMelee.FLEE = FLEE
+
+local HIT_VAR = "NotAloneHitNow"
 local SHOVE_TRIGGER = 0.75
 local STAND_ATTACK_REACH = 1.0
 local CRAWLER_ATTACK_REACH = 1.3
@@ -41,8 +63,17 @@ local M = {
     hitAt = nil,
     cooldownLogAt = nil,
     gunShoveSwing = false,
-    step = { active = false, bump = nil, gx = nil, gy = nil, gz = nil, threat = nil,
-        threatX = nil, threatY = nil, why = nil },
+    flee = false,
+    fleeUntil = 0,
+    fleeClearAt = nil,
+    fleeNext = 0,
+    fleeFails = 0,
+    fleeGoalX = nil,
+    fleeGoalY = nil,
+    fleeGoalZ = nil,
+    fleePathAt = nil,
+    fleePathX = nil,
+    fleePathY = nil,
     pub = {
         state = "idle",
         target = nil,
@@ -58,9 +89,9 @@ local M = {
         hit = false,
         shoveReadyAt = 0,
         shoveStreak = 0,
-        stepOwner = nil,
         stepBump = nil,
         gunShoveSwing = false,
+        flee = false,
         swingStartX = nil,
         swingStartY = nil,
         lastSwingAt = nil,
@@ -72,36 +103,11 @@ local M = {
         swingCrit = nil,
         swingCritChance = nil,
         swingCritMult = nil,
-        stepGoalX = nil,
-        stepGoalY = nil,
-        stepGoalZ = nil,
-        stepTarget = nil,
-        stepWhy = nil,
-        stepThreatX = nil,
-        stepThreatY = nil,
     },
 }
 BridgeMelee.s = M
 
-local MIRROR_KEYS = {
-    "state", "target", "anim", "kind", "attackReadyAt", "info", "targetInfo", "floorSwing",
-    "swingStart", "swingLen", "attackAt", "hit", "shoveReadyAt", "shoveStreak", "stepOwner",
-    "stepBump", "gunShoveSwing", "swingStartX", "swingStartY", "lastSwingAt", "lastPick",
-    "approachStart", "approachX", "approachY", "approachStuck", "swingCrit", "swingCritChance",
-    "swingCritMult", "stepGoalX", "stepGoalY", "stepGoalZ", "stepTarget", "stepWhy",
-    "stepThreatX", "stepThreatY",
-}
-
-function BridgeMelee.publishMirror()
-    if BridgeFight == nil then return end
-    local P = M.pub
-    for i = 1, #MIRROR_KEYS do
-        local k = MIRROR_KEYS[i]
-        BridgeFight[k] = P[k]
-    end
-end
-
-local function mirror(fields, clears)
+function BridgeMelee.publishFacade(fields, clears)
     local P = M.pub
     if fields ~= nil then
         for k, v in pairs(fields) do P[k] = v end
@@ -109,7 +115,15 @@ local function mirror(fields, clears)
     if clears ~= nil then
         for i = 1, #clears do P[clears[i]] = nil end
     end
-    BridgeMelee.publishMirror()
+    if BridgeFight == nil then return end
+    BridgeFight.state = P.state
+    BridgeFight.target = P.target
+    BridgeFight.info = P.info
+    BridgeFight.targetInfo = P.targetInfo
+    BridgeFight.swingLen = P.swingLen
+    BridgeFight.gunShoveSwing = P.gunShoveSwing
+    BridgeFight.flee = P.flee
+    BridgeFight.lastSwingAt = P.lastSwingAt
 end
 
 local function log(text)
@@ -164,31 +178,191 @@ end
 
 function BridgeMelee.setGunShoveSwing(value)
     M.gunShoveSwing = value == true
-    mirror({ gunShoveSwing = M.gunShoveSwing })
+    BridgeMelee.publishFacade({ gunShoveSwing = M.gunShoveSwing })
 end
 
 function BridgeMelee.clearShoveStreak()
-    mirror({ shoveStreak = 0 })
+    BridgeMelee.publishFacade({ shoveStreak = 0 })
 end
 
-function BridgeMelee.setPose(body, bump, backwards)
+function BridgeMelee.setPose(body, bump, backwards, token)
     if body == nil or bump == nil then return end
-    pcall(function() body:setBumpType(bump) end)
-    if backwards then pcall(function() body:setAnimatingBackwards(true) end) end
+    if BridgeFight ~= nil and type(BridgeFight.setCombatPose) == "function" then
+        BridgeFight.setCombatPose(body, token or "melee", bump, backwards)
+    end
 end
 
-function BridgeMelee.clearPose(body, bump)
-    if body == nil then return end
-    if bump ~= nil then
-        local cur = ""
-        pcall(function() cur = tostring(body:getBumpType()) end)
-        if cur == bump then pcall(function() body:setBumpType("") end) end
+function BridgeMelee.clearPose(body, bump, token)
+    if BridgeFight ~= nil and type(BridgeFight.clearCombatPose) == "function" then
+        BridgeFight.clearCombatPose(body, token or "melee", bump)
     end
-    pcall(function() body:setAnimatingBackwards(false) end)
+end
+
+function BridgeMelee.mode()
+    if BridgeFight.guardOnly then return BridgeData.COMBAT.bodyguard end
+    local m = BridgeData.COMBAT[BridgeData.combatOf(Bridge.store)] or BridgeData.COMBAT.bodyguard
+    if m.assist and (Bridge.time or 0) >= (BridgeFight.playerFightUntil or 0) then
+        return BridgeData.COMBAT.stayback or m
+    end
+    return m
+end
+
+local function engageRadii(body, red, mode)
+    mode = mode or BridgeMelee.mode()
+    local engageSelf = mode.engageSelf or 0
+    local engageRed = mode.engageRed or 0
+    local meetDefense = false
+    if BridgeMeet ~= nil and type(BridgeMeet.selfDefense) == "function" and BridgeMeet.selfDefense() then
+        meetDefense = true
+        engageSelf = 8.0
+    else
+        local night = BridgeFight.nightRange(1, body)
+        engageSelf = engageSelf * night
+        engageRed = engageRed * night
+    end
+    if engageSelf < 0 then engageSelf = 0 end
+    if engageRed < 0 then engageRed = 0 end
+    return engageSelf, engageRed, meetDefense
+end
+
+function BridgeMelee.engageRadius(body, red, mode)
+    local engageSelf, engageRed, meetDefense = engageRadii(body, red, mode)
+    local guardOnly = BridgeFight.guardOnly
+    if meetDefense or guardOnly or red == nil then return engageSelf end
+    return math.max(engageSelf, engageRed)
+end
+
+function BridgeMelee.blacklistBan(z, now)
+    if z == nil then return end
+    BridgeMelee.blacklist[z] = { untilT = (now or Bridge.time or 0) + BLACKLIST_TICKS, x = z:getX(), y = z:getY(),
+        st = tostring(z:getActionStateName()) }
+end
+
+function BridgeMelee.blacklistCheck(z, body, red, engageRed)
+    local b = BridgeMelee.blacklist[z]
+    if b == nil then return false end
+    if type(b) == "number" then
+        if b > (Bridge.tick or 0) then return true end
+        BridgeMelee.blacklist[z] = nil
+        return false
+    end
+    local st = tostring(z:getActionStateName())
+    local broke = BridgeFight.BARRIER_STATE[b.st] and not BridgeFight.BARRIER_STATE[st]
+    local came = false
+    if engageRed ~= nil then
+        came = (z:getX() - b.x) ^ 2 + (z:getY() - b.y) ^ 2 > 1.0 and dist(z, red) < engageRed
+            and not BridgeFight.wallBetween(body, z)
+    end
+    if b.untilT <= Bridge.time or broke or came then
+        BridgeMelee.blacklist[z] = nil
+        if b.untilT > Bridge.time then
+            vlog(string.format("target unbanned: %s", broke and ("stopped " .. b.st .. ", now " .. st) or "came to player"))
+        end
+        return false
+    end
+    return true
+end
+
+local validAt, validZ, validBody, validMode, validValue = nil, nil, nil, nil, false
+
+local function validTargetUncached(z, body, red, mode)
+    mode = mode or BridgeMelee.mode()
+    if z == nil then return false end
+    if type(z.isExistInTheWorld) == "function" then
+        local okWorld, inWorld = pcall(function() return z:isExistInTheWorld() end)
+        if okWorld and inWorld == false then return false end
+    end
+    local meetDefense = false
+    local anchor = red
+    if BridgeMeet ~= nil and type(BridgeMeet.selfDefense) == "function" and BridgeMeet.selfDefense() then
+        meetDefense = true
+        anchor = body
+    end
+    local keep = BridgeFight.nightRelease(1, body)
+    local guardMax = BridgeData.COMBAT.bodyguard.targetMax * keep
+    if meetDefense then guardMax = 8.0 end
+    local targetMax = mode.targetMax * keep
+    local reachCtx = BridgeFight.weaponReach(body)
+    if BridgeKnoxNpc ~= nil and BridgeKnoxNpc.isNpc(z) then
+        if not BridgeKnoxNpc.hostile(z, red) then return false end
+        local cls = BridgeFight.classifyTarget(z)
+        if cls.kind == "dead" or cls.kind == "invalid" then return false end
+        if math.abs(z:getZ() - anchor:getZ()) >= 0.8 then return false end
+        if not BridgeFight.visible(z, anchor) then return false end
+        if BridgeFight.guardOnly then
+            return dist(z, body) <= guardMax
+        end
+        local d = mode.rank == "self" and dist(z, body) or dist(z, red)
+        return d <= targetMax
+    end
+    if instanceof(z, "IsoAnimal") then
+        if BridgeAnimals == nil or not BridgeAnimals.hostile(z) then return false end
+        local cls = BridgeFight.classifyTarget(z)
+        if cls.kind == "dead" or cls.kind == "invalid" then return false end
+        if math.abs(z:getZ() - anchor:getZ()) >= 0.8 then return false end
+        if not BridgeFight.visible(z, anchor) then return false end
+        if BridgeFight.guardOnly then
+            return dist(z, body) <= guardMax
+        end
+        return dist(z, body) <= targetMax
+    end
+    local cls = BridgeFight.classifyTarget(z)
+    if cls.kind == "dead" or cls.kind == "invalid" then return false end
+    if BridgeFight.zsRisen(z, red) or BridgeFight.zsHarmless(z) or BridgeFight.isBody(z) then return false end
+    if BridgeFight.remoteZombie(z) then
+        if dist(z, body) > reachCtx.range + reachCtx.hitTol then
+            BridgeMelee.publishFacade({ info = "target remote, out of reach" })
+            return false
+        end
+    end
+    local thumping = false
+    local okThump, thumpState = pcall(z.getActionStateName, z)
+    if okThump then thumping = tostring(thumpState) == "thump" end
+    if thumping and BridgeFight.barrierSide(z, body) then
+        BridgeMelee.publishFacade({ info = "target behind a barrier (thump)" })
+        if not meetDefense then pcall(function() BridgeCallout.cantReach() end) end
+        return false
+    end
+
+    if BridgeFight.visible(z, anchor) then
+        BridgeFight.unseenSince = nil
+    else
+        BridgeFight.unseenSince = BridgeFight.unseenSince or Bridge.time
+        if Bridge.time - BridgeFight.unseenSince > 60 then
+            BridgeFight.unseenSince = nil
+            BridgeMelee.publishFacade({ info = "target out of sight" })
+            if not meetDefense then pcall(function() BridgeCallout.lostTarget() end) end
+            return false
+        end
+    end
+    if BridgeFight.guardOnly then
+        if dist(z, body) > guardMax then return false end
+    else
+        local d = mode.rank == "self" and dist(z, body) or dist(z, red)
+        if d > targetMax then return false end
+    end
+    if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(z:getX(), z:getY(), z:getZ()) then
+        if dist(z, body) > reachCtx.range + reachCtx.hitTol then
+            BridgeMelee.publishFacade({ info = "target in the aim line, out of reach" })
+            return false
+        end
+    end
+    return true
+end
+
+function BridgeMelee.validTarget(z, body, red, mode)
+    mode = mode or BridgeMelee.mode()
+    local tick = Bridge.time or 0
+    if validAt == tick and validZ == z and validBody == body and validMode == mode then
+        return validValue
+    end
+    local v = validTargetUncached(z, body, red, mode)
+    validAt, validZ, validBody, validMode, validValue = tick, z, body, mode, v
+    return v
 end
 
 local function pickTarget(body, red, mode, S)
-    mode = mode or BridgeFight.mode()
+    mode = mode or BridgeMelee.mode()
     local best, bestD = nil, math.huge
     local reach = BridgeFight.weaponReach(body)
     local bx, by = body:getX(), body:getY()
@@ -199,19 +373,25 @@ local function pickTarget(body, red, mode, S)
         anchor = body
     end
     local rx, ry = red:getX(), red:getY()
-    local night = BridgeFight.nightRange(1, body)
-    local engageSelf = mode.engageSelf or math.huge
-    local engageRed = mode.engageRed or math.huge
-    if meetDefense then
-        engageSelf = 8.0
-    else
-        engageSelf = engageSelf * night
-        engageRed = engageRed * night
-    end
-    if engageSelf < 0 then engageSelf = 0 end
-    if engageRed < 0 then engageRed = 0 end
+    local engageSelf, engageRed = engageRadii(body, red, mode)
     local guardOnly = BridgeFight.guardOnly
     local nearest, nearestD, nearestReason, nearestScore = nil, math.huge, nil, nil
+
+    local function considerCandidate(z, dSelf, dRed, score, isRemote, checkReach)
+        if z == nil or z == body then return nil end
+        local near = dSelf < engageSelf or (not guardOnly and dRed < engageRed)
+        if not near then return nil end
+        if isRemote and dSelf > reach.range + reach.hitTol then return nil end
+        if score == nil then score = BridgeFight.threat(z, body, red, mode) end
+        if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(z:getX(), z:getY(), z:getZ()) then
+            score = score + (BridgeAim.TARGET_PENALTY or 30)
+        end
+        if score < bestD and (checkReach == false or BridgeFight.reachable(body, z)) then
+            best, bestD = z, score
+        end
+        return score
+    end
+
     local enemies = S ~= nil and S.enemies or nil
     if enemies ~= nil then
         for i = 1, #enemies do
@@ -221,23 +401,7 @@ local function pickTarget(body, red, mode, S)
                 local nearEnough = e.dSelf < engageSelf or (not guardOnly and e.dRed < engageRed)
                 if nearEnough then
                     local banned = false
-                    pcall(function()
-                        local b = BridgeFight.blacklist[z]
-                        if b == nil then return end
-                        if type(b) == "number" then banned = BridgeFight.numberBan(z, b) return end
-                        local st = tostring(z:getActionStateName())
-                        local broke = BridgeFight.BARRIER_STATE[b.st] and not BridgeFight.BARRIER_STATE[st]
-                        local came = (z:getX() - b.x) ^ 2 + (z:getY() - b.y) ^ 2 > 1.0 and dist(z, red) < engageRed
-                            and not BridgeFight.wallBetween(body, z)
-                        if b.untilT <= Bridge.time or broke or came then
-                            BridgeFight.blacklist[z] = nil
-                            if b.untilT > Bridge.time then
-                                vlog(string.format("target unbanned: %s", broke and ("stopped " .. b.st .. ", now " .. st) or "came to player"))
-                            end
-                        else
-                            banned = true
-                        end
-                    end)
+                    pcall(function() banned = BridgeMelee.blacklistCheck(z, body, red, engageRed) == true end)
 
                     local busy = false
                     pcall(function()
@@ -274,24 +438,8 @@ local function pickTarget(body, red, mode, S)
                     if reason == nil and not BridgeFight.visible(z, anchor) then reason = "invisible" end
                     local candScore = nil
                     if reason == nil then
-                        local dSelf, dRed = e.dSelf, e.dRed
-                        local remoteOk = (not isRemote) or dSelf <= reach.range + reach.hitTol
-                        local near = remoteOk and (dSelf < engageSelf or (not guardOnly and dRed < engageRed))
-                        if near then
-                            local score = e.threatScore
-                            if score == nil then score = BridgeFight.threat(z, body, red, mode) end
-                            if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(e.x, e.y, e.sz) then
-                                score = score + (BridgeAim.TARGET_PENALTY or 30)
-                            end
-                            candScore = score
-                            if score < bestD and BridgeFight.reachable(body, z) then
-                                best, bestD = z, score
-                            elseif Bridge.verbose and not BridgeFight.reachable(body, z) then
-                                reason = "unreachable"
-                            end
-                        else
-                            reason = reason or "remote"
-                        end
+                        candScore = considerCandidate(z, e.dSelf, e.dRed, e.threatScore, isRemote, true)
+                        if candScore == nil then reason = "remote" end
                     end
                     local cd = e.dSelf or math.huge
                     if cd < nearestD then
@@ -318,18 +466,7 @@ local function pickTarget(body, red, mode, S)
             end, nil, { tag = "combat" })
             for i = 1, #found do
                 local a = found[i].a
-                local dSelf = dist(a, body)
-                local dRed = dist(a, red)
-                local near = dSelf < engageSelf or (not guardOnly and dRed < engageRed)
-                if near then
-                    local score = BridgeFight.threat(a, body, red, mode)
-                    if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(a:getX(), a:getY(), a:getZ()) then
-                        score = score + (BridgeAim.TARGET_PENALTY or 30)
-                    end
-                    if score < bestD then
-                        best, bestD = a, score
-                    end
-                end
+                considerCandidate(a, dist(a, body), dist(a, red), nil, false, false)
             end
         end)
     end
@@ -348,32 +485,35 @@ local function pickTarget(body, red, mode, S)
     return best, nearestD
 end
 
-local function clearOwnedBump(body)
-    if body == nil then return end
-    local changed = false
-    if M.step.bump ~= nil then
-        local cur = ""
-        pcall(function() cur = tostring(body:getBumpType()) end)
-        if cur == M.step.bump then pcall(function() body:setBumpType("") end) changed = true end
+local function meleeStepActive()
+    return BridgeFight ~= nil and type(BridgeFight.poseToken) == "function"
+        and BridgeFight.poseToken("melee_step") ~= nil
+end
+
+local function clearOwnedPose(body, includeMelee)
+    if BridgeFight ~= nil and type(BridgeFight.clearCombatPose) == "function" then
+        if includeMelee then
+            local melee = BridgeFight.poseToken ~= nil and BridgeFight.poseToken("melee") or nil
+            if melee ~= nil then BridgeFight.clearCombatPose(body, "melee", melee.bump) end
+        end
+        local step = BridgeFight.poseToken ~= nil and BridgeFight.poseToken("melee_step") or nil
+        if step ~= nil then BridgeFight.clearCombatPose(body, "melee_step", step.bump) end
     end
-    if M.phase == "swing" then
-        local anim = tostring(M.pub.anim or "")
-        local cur = ""
-        pcall(function() cur = tostring(body:getBumpType()) end)
-        if anim ~= "" and cur == anim then pcall(function() body:setBumpType("") end) changed = true end
-    end
-    if changed then pcall(function() body:setAnimatingBackwards(false) end) end
     if BridgeFight ~= nil and BridgeFight.stepOwner == "melee" then
-        mirror(nil, { "stepBump", "stepOwner" })
+        local gunStep = BridgeFight.poseToken ~= nil and BridgeFight.poseToken("gun_step") or nil
+        if gunStep ~= nil then
+            BridgeFight.stepOwner = "gun"
+            BridgeFight.stepBump = gunStep.bump
+        else
+            if type(BridgeFight.clearStepRecord) == "function" then BridgeFight.clearStepRecord() end
+            if BridgeFight.state == "step" then BridgeMelee.publishFacade({ state = "idle" }) end
+        end
     end
-    M.step.bump = nil
-    M.step.active = false
 end
 
 function BridgeMelee.ownsBump()
     if M.phase == "swing" then return true end
-    if M.step.bump ~= nil then return true end
-    return false
+    return meleeStepActive()
 end
 
 function BridgeMelee.owns(body)
@@ -383,7 +523,8 @@ function BridgeMelee.owns(body)
 end
 
 function BridgeMelee.ownsMove()
-    return M.phase == "retreat_move" or M.phase == "swing"
+    if M.phase == "swing" then return true end
+    return meleeStepActive()
 end
 
 local function bodyNow()
@@ -391,35 +532,14 @@ local function bodyNow()
     return nil
 end
 
-local function clearStepOwnership(body)
-    if M.step.bump ~= nil and body ~= nil then
-        BridgeMelee.clearPose(body, M.step.bump)
-    end
-    M.step.bump = nil
-    M.step.active = false
-    local P = M.pub
-    if P.stepOwner == "melee" or P.stepBump ~= nil then
-        P.stepBump = nil
-        P.stepOwner = nil
-        if P.state == "step" then P.state = "idle" end
-        BridgeMelee.publishMirror()
-    end
-end
-
 function BridgeMelee.suspend(reason)
     reason = tostring(reason or "")
     local body = bodyNow()
-    local wasActive = M.engaged or M.phase ~= "idle" or M.step.bump ~= nil
-    clearOwnedBump(body)
-    M.step.bump = nil
-    M.step.active = false
-    local P = M.pub
-    if P.stepOwner == "melee" or P.stepBump ~= nil then
-        P.stepBump = nil
-        P.stepOwner = nil
+    local wasActive = M.engaged or M.phase ~= "idle" or meleeStepActive()
+    clearOwnedPose(body, true)
+    if BridgeFight ~= nil and BridgeFight.state == "step" and BridgeFight.stepOwner == nil then
+        BridgeMelee.publishFacade({ state = "idle" })
     end
-    if P.state == "step" and P.stepOwner == nil then P.state = "idle" end
-    BridgeMelee.publishMirror()
     if M.phase ~= "idle" then setPhase("idle", "suspend " .. reason) end
     if wasActive and M.suspendReason ~= reason then
         log("suspend " .. reason)
@@ -436,14 +556,12 @@ function BridgeMelee.suspend(reason)
     M.hitAt = nil
 end
 
-function BridgeMelee.reset(body, reason, info)
+function BridgeMelee.resetCombat(body, reason, info)
     reason = tostring(reason or "reset")
     local b = body or bodyNow()
     local P = M.pub
-    local wasActive = M.engaged or M.phase ~= "idle" or P.target ~= nil or M.step.bump ~= nil
-    clearOwnedBump(b)
-    M.step.bump = nil
-    M.step.active = false
+    local wasActive = M.engaged or M.phase ~= "idle" or P.target ~= nil or meleeStepActive()
+    clearOwnedPose(b, true)
     M.engaged = false
     M.prevGap = nil
     M.prevTick = nil
@@ -456,45 +574,132 @@ function BridgeMelee.reset(body, reason, info)
     M.lastSwingNow = nil
     M.hitAt = nil
     M.cooldownLogAt = nil
-    mirror({
+    M.gunShoveSwing = false
+    M.flee = false
+    M.fleeUntil = 0
+    M.fleeClearAt = nil
+    M.fleeNext = 0
+    M.fleeFails = 0
+    M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+    M.fleePathAt, M.fleePathX, M.fleePathY = nil, nil, nil
+    BridgeMelee.publishFacade({
         state = "idle",
         hit = false,
         kind = "hit",
         info = info ~= nil and info or "none",
         targetInfo = "none",
         gunShoveSwing = false,
+        flee = false,
         floorSwing = false,
         swingStart = 0,
         approachStart = 0,
         approachStuck = 0,
-    }, { "target", "attackReadyAt", "stepBump", "stepOwner", "stepGoalX", "stepGoalY", "stepGoalZ",
-        "stepTarget", "stepWhy", "stepThreatX", "stepThreatY", "approachX", "approachY",
+    }, { "target", "attackReadyAt", "approachX", "approachY",
         "swingLen", "attackAt", "anim", "lastSwingAt", "swingCrit", "swingCritChance", "swingCritMult" })
-    M.gunShoveSwing = false
     setPhase("idle", reason)
     if wasActive then log("reset " .. reason) end
     M.suspendReason = nil
 end
 
-local function dropTarget(reason, infoText, clearAim)
-    local body = bodyNow()
-    if body ~= nil then clearStepOwnership(body) end
-    mirror({ state = "idle", info = infoText or reason }, { "target" })
-    if clearAim and BridgeFight ~= nil and BridgeFight.clearAimBump ~= nil then
-        pcall(BridgeFight.clearAimBump, body, clearAim)
+function BridgeMelee.reset(body, reason, info)
+    return BridgeMelee.resetCombat(body, reason, info)
+end
+
+function BridgeMelee.breakOff(body, reason, info, callout)
+    reason = tostring(reason or "break off")
+    BridgeMelee.reset(body, reason, info)
+    if callout then pcall(function() BridgeCallout.breakOff() end) end
+end
+
+function BridgeMelee.playerFar(body, red, mode)
+    if BridgeFight.guardOnly or BridgeFight.flee then return false end
+    if dist(body, red) <= mode.leash then return false end
+    return not BridgeFight.engagedHold(body, red, mode)
+end
+
+function BridgeMelee.fleeStart(body, red, mode, S, gunMode, sectors, panic)
+    if BridgeGunfight ~= nil and BridgeGunfight.isAssigned(body) then
+        pcall(function() BridgeGunfight.interruptForFlee(body) end)
     end
-    setPhase("idle", reason)
-    log("suspend " .. tostring(reason))
-    M.engaged = false
-    M.suspendReason = reason
-    M.prevGap = nil
-    M.prevTick = nil
-    M.prevTarget = nil
-    M.prevTX = nil
-    M.prevTY = nil
-    M.approachStuck = 0
-    M.lastSwingNow = nil
-    M.hitAt = nil
+    BridgeFight.handoffMelee(body, "flee", "flee")
+    if BridgeFight.footEnd ~= nil then pcall(BridgeFight.footEnd, body) end
+    pcall(function() BridgeMove.stopPath(body) end)
+    BridgeFight.clearAimBump(body, "flee")
+    BridgeMelee.publishFacade({ flee = true })
+    M.fleeClearAt = nil
+    M.fleeNext = 0
+    M.fleeFails = 0
+    M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+    M.fleePathAt, M.fleePathX, M.fleePathY = nil, nil, nil
+    pcall(function() body:setVariable(HIT_VAR, false) end)
+    pcall(function() body:changeState(ZombieIdleState.instance()) end)
+    pcall(function() BridgeCallout.breakOff() end)
+    vlog(string.format("flee start sectors=%d opp=%d pressN=%d g2=%d dist=%.1f gun=%s panic=%s ring=%.1f",
+        sectors or 0, gunMode and (S.oppositeGun or 0) or (S.opposite or 0), S.pressN or 0, S.g2 or 0,
+        dist(body, red), tostring(gunMode), tostring(panic), gunMode and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R))
+    return true
+end
+
+function BridgeMelee.fleeEnd(body, reason, sectors, nearN, gunMode, clearFor)
+    local now = Bridge.time or 0
+    BridgeMelee.publishFacade({ flee = false, state = "idle", info = "flee end" })
+    M.fleeUntil = now + FLEE.LOCKOUT
+    M.fleeClearAt = nil
+    M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+    M.fleePathAt, M.fleePathX, M.fleePathY = nil, nil, nil
+    BridgeMove.walkType = "Walk"
+    pcall(function() BridgeMove.stopPath(body) end)
+    if BridgeGunfight ~= nil and BridgeGunfight.isAssigned(body) then
+        pcall(function() BridgeGunfight.resetAim(body, "flee end") end)
+    end
+    if reason == "stuck" then
+        vlog(string.format("flee end reason=stuck sectors=%d gun=%s ring=%.1f",
+            sectors or 0, tostring(gunMode == true), gunMode == true and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R))
+    else
+        vlog(string.format("flee end clearFor=%d sectors=%d nearN=%d gun=%s ring=%.1f",
+            clearFor or 0, sectors or 0, nearN or 0, tostring(gunMode == true), gunMode == true and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R))
+        vlog(string.format("flee lockout until=%d", M.fleeUntil))
+    end
+end
+
+function BridgeMelee.fleeTick(body, red, mode, S, gunMode)
+    local now = Bridge.time or 0
+    local sectors = gunMode == true and (S.sectorNGun or 0) or (S.sectorN or 0)
+    local nearN = S.nearN or 0
+    local panicHold = gunMode == true and (S.g2 or 0) >= 2 and (S.pressN or 0) >= 2
+    if not panicHold and sectors <= FLEE.EXIT_SECTORS and nearN < FLEE.EXIT_NEAR then
+        if M.fleeClearAt == nil then M.fleeClearAt = now end
+        local clearFor = now - M.fleeClearAt
+        if clearFor >= FLEE.CLEAR_TICKS then
+            BridgeMelee.fleeEnd(body, "clear", sectors, nearN, gunMode, clearFor)
+            return false
+        end
+    elseif M.fleeClearAt ~= nil then
+        M.fleeClearAt = nil
+    end
+    local bx, by = body:getX(), body:getY()
+    if M.fleePathAt == nil then
+        M.fleePathAt = now
+        M.fleePathX, M.fleePathY = bx, by
+    elseif now - M.fleePathAt >= FLEE.STUCK then
+        local px, py = M.fleePathX or bx, M.fleePathY or by
+        local moved = math.sqrt((bx - px) * (bx - px) + (by - py) * (by - py))
+        if moved < 0.4 then
+            M.fleeFails = (M.fleeFails or 0) + 1
+            vlog(string.format("flee blocked reason=stuck moved=%.2f fails=%d", moved, M.fleeFails))
+            M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+            M.fleeNext = 0
+            if M.fleeFails >= FLEE.MAX_FAILS * 2 then
+                BridgeMelee.fleeEnd(body, "stuck", sectors, nearN, gunMode)
+                return false
+            end
+        else
+            M.fleeFails = 0
+        end
+        M.fleePathAt = now
+        M.fleePathX, M.fleePathY = bx, by
+    end
+    return BridgeFight.fleeTick(body, red, mode, S, gunMode)
 end
 
 local function approachTick(body, red, t, mode, item, range, d, modeName, now)
@@ -505,7 +710,7 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
     if M.phase ~= "approach" then
         M.approachStuck = 0
         setPhase("approach", "target")
-        mirror({
+        BridgeMelee.publishFacade({
             state = "approach",
             approachStart = now,
             approachX = body:getX(),
@@ -517,8 +722,7 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
             tostring(t:getActionStateName()), t:getHealth(), tostring(walled),
             tostring(BridgeMove.redMoving), tostring(BridgeMove.pathResult)))
     elseif (now - (P.approachStart or now)) > APPROACH_MAX then
-        BridgeFight.blacklist[t] = { untilT = now + BLACKLIST_TICKS, x = t:getX(), y = t:getY(),
-            st = tostring(t:getActionStateName()) }
+        BridgeMelee.blacklistBan(t, now)
         log(string.format("approach timeout: d=%.2f st=%s bump=%s path=%s elapsed=%.1f range=%.2f mode=%s walled=%s stuck=%d moved=%.2f hp=%.2f blacklistUntil=%.0f",
             d, tostring(t:getActionStateName()), tostring(body:getBumpType()), tostring(BridgeMove.pathResult),
             now - (P.approachStart or now), range or -1, tostring(modeName),
@@ -527,7 +731,8 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
                 + (body:getY() - (P.approachY or body:getY())) ^ 2),
             t:getHealth(), now + BLACKLIST_TICKS))
         pcall(function() BridgeMove.stopPath(body) end)
-        dropTarget("approach timeout", "approach timeout, blacklisted", "approach timeout")
+        BridgeMelee.resetCombat(body, "approach timeout", "approach timeout, blacklisted")
+        BridgeFight.clearAimBump(body, "approach timeout")
         return false
     end
     local adx = body:getX() - (P.approachX or body:getX())
@@ -536,12 +741,11 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
         M.approachStuck = (M.approachStuck or 0) + 1
     else
         M.approachStuck = 0
-        mirror({ approachX = body:getX(), approachY = body:getY(), approachStart = now })
+        BridgeMelee.publishFacade({ approachX = body:getX(), approachY = body:getY(), approachStart = now })
     end
-    mirror({ approachStuck = M.approachStuck })
+    BridgeMelee.publishFacade({ approachStuck = M.approachStuck })
     if (M.approachStuck or 0) >= STUCK_TICKS then
-        BridgeFight.blacklist[t] = { untilT = now + BLACKLIST_TICKS, x = t:getX(), y = t:getY(),
-            st = tostring(t:getActionStateName()) }
+        BridgeMelee.blacklistBan(t, now)
         log(string.format("approach stuck: d=%.2f st=%s bump=%s path=%s elapsed=%.1f range=%.2f mode=%s walled=%s stuck=%d moved=%.2f hp=%.2f blacklistUntil=%.0f",
             d, tostring(t:getActionStateName()), tostring(body:getBumpType()), tostring(BridgeMove.pathResult),
             now - (P.approachStart or now), range or -1, tostring(modeName),
@@ -550,11 +754,12 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
                 + (body:getY() - (P.approachY or body:getY())) ^ 2),
             t:getHealth(), now + BLACKLIST_TICKS))
         pcall(function() BridgeMove.stopPath(body) end)
-        dropTarget("approach stuck", "stuck approaching, blacklisted", "approach stuck")
+        BridgeMelee.resetCombat(body, "approach stuck", "stuck approaching, blacklisted")
+        BridgeFight.clearAimBump(body, "approach stuck")
         return false
     end
-    mirror({ targetInfo = string.format("d=%.1f hp=%.2f st=%s", d, t:getHealth(), tostring(t:getActionStateName())) })
-    if walled then mirror({ info = "target behind wall" }) end
+    BridgeMelee.publishFacade({ targetInfo = string.format("d=%.1f hp=%.2f st=%s", d, t:getHealth(), tostring(t:getActionStateName())) })
+    if walled then BridgeMelee.publishFacade({ info = "target behind wall" }) end
     local aimLimit = (BridgeFight.aimBump ~= nil) and 3.0 or 2.5
     local aim = nil
     local aimReason = "weapon"
@@ -611,14 +816,7 @@ local function sampleTarget(body, t, now)
     return closing
 end
 
-local function dangerScore(d, pressing, crawling)
-    local s = d or 0
-    if pressing then s = s - 0.35 end
-    if crawling then s = s - 0.15 end
-    return s
-end
-
-local function rankThreats(S, body, t, maxD)
+function BridgeMelee.rankThreats(S, body, t, maxD)
     local ranked = {}
     if S ~= nil and S.enemies ~= nil then
         for i = 1, #S.enemies do
@@ -626,13 +824,16 @@ local function rankThreats(S, body, t, maxD)
             if e.targetable and e.danger and not e.downed and e.kind ~= "dead" and e.kind ~= "invalid"
                 and e.dSelf <= maxD then
                 local crawling = e.kind == "crawler"
+                local score = e.dSelf or 0
+                if e.pressing == true then score = score - 0.35 end
+                if crawling then score = score - 0.15 end
                 ranked[#ranked + 1] = {
                     e = e,
                     z = e.z,
                     d = e.dSelf,
                     pressing = e.pressing == true,
                     crawling = crawling,
-                    score = dangerScore(e.dSelf, e.pressing == true, crawling),
+                    score = score,
                 }
             end
         end
@@ -649,12 +850,15 @@ local function rankThreats(S, body, t, maxD)
                 if dt <= maxD then
                     local pressing = (S ~= nil and S.pressThreat == t) or dt <= PRESS_RANGE
                     local crawling = cls.kind == "crawler"
+                    local score = dt
+                    if pressing then score = score - 0.35 end
+                    if crawling then score = score - 0.15 end
                     ranked[#ranked + 1] = {
                         z = t,
                         d = dt,
                         pressing = pressing,
                         crawling = crawling,
-                        score = dangerScore(dt, pressing, crawling),
+                        score = score,
                     }
                 end
             end
@@ -667,28 +871,16 @@ local function rankThreats(S, body, t, maxD)
     return ranked
 end
 
-local function nearestDanger(body, t, S, maxD)
-    local ranked = rankThreats(S, body, t, maxD)
-    local first = ranked[1]
-    if first == nil then return nil, math.huge, false, false end
-    return first.z, first.d, first.pressing, first.crawling
-end
-
-local function pickRetreatThreat(t, body, S, maxD)
-    local ranked = rankThreats(S, body, t, maxD)
-    if ranked[1] ~= nil then return ranked[1].z end
-    return t
-end
-
-local function pickShoveTarget(body, t, S, d, ready, crowded, targetDowned, pressingNow, allowEmergency, ctx)
+local function pickShoveTarget(body, t, S, d, ready, crowded, targetDowned, pressingNow, allowEmergency, ctx, pressOnly)
     local SHOVE = BridgeFight.SHOVE or {}
     if SHOVE.ON ~= 1 then return nil end
     local now = Bridge.time or 0
     if not BridgeMelee.shoveReady(now) then return nil end
-    if not ready and not allowEmergency then return nil end
+    if not pressOnly and not ready and not allowEmergency then return nil end
+    ctx = ctx or BridgeMelee.reachContext(1.0)
     local trigger = ctx.shoveTrigger
     local pressN = S ~= nil and (S.pressN or 0) or 0
-    if crowded or targetDowned or pressN >= 2 or pressingNow then
+    if not pressOnly and (crowded or targetDowned or pressN >= 2 or pressingNow) then
         trigger = math.max(trigger, ctx.shoveCrowdRange)
     end
     local best, bestD = nil, math.huge
@@ -696,6 +888,9 @@ local function pickShoveTarget(body, t, S, d, ready, crowded, targetDowned, pres
         if e == nil then return end
         local z = e.z
         if z == nil or z == body then return end
+        if pressOnly then
+            if S == nil or z ~= S.pressThreat or z == t then return end
+        end
         if e.npc or e.kind ~= "standing" or not e.shoveable then return end
         local dz = e.dSelf
         if dz == nil then dz = dist(body, z) end
@@ -708,152 +903,107 @@ local function pickShoveTarget(body, t, S, d, ready, crowded, targetDowned, pres
     return best, bestD
 end
 
-local function gateToGap(body, red, t, mode, x, y, maxGap)
-    local bx, by, bz = body:getX(), body:getY(), body:getZ()
-    local dx, dy = x - bx, y - by
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len < 0.001 then return nil end
-    local s = 1
-    if t ~= nil then
-        local ux, uy = dx / len, dy / len
-        local wx, wy = bx - t:getX(), by - t:getY()
-        local c = wx * wx + wy * wy - maxGap * maxGap
-        if c > 0 then return nil end
-        local b = 2 * (wx * ux + wy * uy)
-        local disc = b * b - 4 * c
-        if disc < 0 then return nil end
-        local maxS = (-b + math.sqrt(disc)) / 2
-        if maxS < 0 then return nil end
-        if maxS < len then s = maxS / len end
-    end
-    if s < 0.2 then return nil end
-    local gx, gy = bx + dx * s, by + dy * s
-    if not BridgeFight.footClear(body, gx, gy, bz) then return nil end
-    local rx, ry = red:getX(), red:getY()
-    local leash = BridgeFight.footLeash(mode)
-    local lx, ly = gx - rx, gy - ry
-    if lx * lx + ly * ly > leash * leash then return nil end
-    return gx, gy
-end
-
 local function retreatTick(body, red, t, mode, S, range, d, now, ctx)
     ctx = ctx or BridgeMelee.reachContext(range)
     local deficit = ctx.standoff - d
     local want = math.max(RETREAT_MIN, math.min(RETREAT_CAP, deficit + RETREAT_EXTRA))
-    local rthreat = pickRetreatThreat(t, body, S, math.max(range + 1.0, ctx.alert))
-    local leash = BridgeFight.footLeash(mode)
+    local rthreat = t
+    local rankedRetreat = BridgeMelee.rankThreats(S, body, t, math.max(range + 1.0, ctx.alert))
+    if rankedRetreat[1] ~= nil then rthreat = rankedRetreat[1].z end
     local maxGap = ctx.gateGap
-    local gx, gy, how = nil, nil, nil
-    if BridgeFight.escapePoint ~= nil then
-        local ex, ey = nil, nil
-        local r1 = want
-        local r2 = math.max(RETREAT_MIN, want * 0.6)
-        pcall(function()
-            ex, ey = BridgeFight.escapePoint(body, red, S, mode, { r1, r2 }, leash)
-        end)
-        if ex ~= nil then
-            gx, gy = gateToGap(body, red, rthreat, mode, ex, ey, maxGap)
-            if gx ~= nil then how = "escape" end
-        end
-    end
-    if gx == nil then
-        local bx, by = body:getX(), body:getY()
-        local dirX, dirY = bx - rthreat:getX(), by - rthreat:getY()
-        if S ~= nil and (S.pressN or 0) >= 2 then dirX, dirY = S.pushX, S.pushY end
-        local size = math.sqrt(dirX * dirX + dirY * dirY)
-        if size < 0.001 and S ~= nil and S.cx ~= nil then
-            dirX, dirY = bx - S.cx, by - S.cy
-            size = math.sqrt(dirX * dirX + dirY * dirY)
-        end
-        if size < 0.001 then
-            dirX, dirY = bx - rthreat:getX(), by - rthreat:getY()
-            size = math.sqrt(dirX * dirX + dirY * dirY)
-        end
-        if size > 0.001 then
-            local cx, cy = BridgeFight.footCandidate(body, red, mode, dirX, dirY, want, "push", nil)
-            if cx ~= nil then
-                gx, gy = gateToGap(body, red, rthreat, mode, cx, cy, maxGap)
-                if gx ~= nil then how = "push" end
+    local gx, gy, how = BridgeFight.resolveStepGoal(body, red, rthreat, mode, S, {
+        escapeAsGoal = true,
+        escapeRadii = { want, math.max(RETREAT_MIN, want * 0.6) },
+        step = want,
+        gateThreat = rthreat,
+        maxGap = maxGap,
+        fallbackT = rthreat,
+        sideRef = rthreat,
+        outRadius = want,
+        outFit = function(px, py)
+            if range ~= nil and rthreat ~= nil then
+                local fx, fy = px - rthreat:getX(), py - rthreat:getY()
+                return fx * fx + fy * fy <= maxGap * maxGap
             end
-        end
-        if gx == nil and size > 0.001 then
-            local px, py = -dirY / size, dirX / size
-            local refX, refY = rthreat:getX(), rthreat:getY()
-            if S ~= nil and S.cx ~= nil then refX, refY = S.cx, S.cy end
-            local d1 = (bx + px - refX) ^ 2 + (by + py - refY) ^ 2
-            local d2 = (bx - px - refX) ^ 2 + (by - py - refY) ^ 2
-            if d2 > d1 then px, py = -px, -py end
-            local sx, sy = BridgeFight.footCandidate(body, red, mode, px, py, want, "side", nil)
-            if sx ~= nil then
-                gx, gy = gateToGap(body, red, rthreat, mode, sx, sy, maxGap)
-                if gx ~= nil then how = "side" end
-            end
-        end
-        if gx == nil then
-            local bestX, bestY, bestDot = nil, nil, nil
-            for i = 0, 7 do
-                local a = i * math.pi / 4
-                local ox, oy = math.cos(a), math.sin(a)
-                local px, py = BridgeFight.footPoint(body, ox, oy, want)
-                if px ~= nil then
-                    local fits = true
-                    if range ~= nil and rthreat ~= nil then
-                        local fx, fy = px - rthreat:getX(), py - rthreat:getY()
-                        fits = fx * fx + fy * fy <= maxGap * maxGap
-                    end
-                    local dot = 0
-                    if size > 0.001 then dot = (ox * dirX + oy * dirY) / size end
-                    if fits and (bestDot == nil or dot > bestDot) then
-                        bestX, bestY, bestDot = px, py, dot
-                    end
-                end
-            end
-            if bestX ~= nil then
-                local rx, ry = red:getX(), red:getY()
-                local ddx, ddy = bestX - rx, bestY - ry
-                if ddx * ddx + ddy * ddy <= leash * leash then
-                    gx, gy, how = bestX, bestY, "out"
-                end
-            end
-        end
-    end
+            return true
+        end,
+    })
     if gx == nil then return false end
     local gz = body:getZ()
     local bump = BridgeFight.footBump(body)
     local ok = BridgeMove.goStraight(body, gx, gy, gz, false,
         function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end, true)
     if not ok then return false end
-    BridgeMelee.setPose(body, bump, true)
+    BridgeFight.setCombatPose(body, "melee_step", bump, true)
     local fx, fy = rthreat:getX(), rthreat:getY()
     if S ~= nil and S.threat ~= nil and (S.pressN or 0) < 2 then fx, fy = S.threat:getX(), S.threat:getY() end
     pcall(function() body:faceLocationF(fx, fy) end)
     BridgeMove.walkType = "Walk"
-    M.step.active = true
-    M.step.bump = bump
-    M.step.gx, M.step.gy, M.step.gz = gx, gy, gz
-    M.step.threat = rthreat
-    M.step.threatX, M.step.threatY = fx, fy
-    M.step.why = how
-    mirror({
+    BridgeFight.stepOwner = "melee"
+    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = gx, gy, gz
+    BridgeFight.stepTarget = rthreat
+    BridgeFight.stepWhy = how
+    BridgeFight.stepThreatX, BridgeFight.stepThreatY = fx, fy
+    BridgeMelee.publishFacade({
         state = "step",
-        stepOwner = "melee",
-        stepBump = bump,
         info = string.format("step %s %.1f", tostring(how), math.sqrt((gx - body:getX()) ^ 2 + (gy - body:getY()) ^ 2)),
-        stepGoalX = gx,
-        stepGoalY = gy,
-        stepGoalZ = gz,
-        stepTarget = rthreat,
-        stepWhy = how,
-        stepThreatX = fx,
-        stepThreatY = fy,
     })
     setPhase("retreat_move", "standoff")
     return true
 end
 
-local HIT_VAR = "NotAloneHitNow"
 local SECOND_NODE = { AttackKnife = true, AttackKnifeFloor = true, AttackStomp = true, Attack1HFloor = true,
     Attack2HFloor = true, AttackS1Floor = true, AttackS1 = true, AttackS2 = true }
+
+function BridgeMelee.beginSwing(body, t, opts)
+    opts = opts or {}
+    local now = Bridge.time or 0
+    local anim = opts.anim
+    local len = opts.len or 60
+    local at = opts.at or 28
+    pcall(function() BridgeMove.stopPath(body) end)
+    clearOwnedPose(body, false)
+    pcall(function()
+        local st = body:getActionStateName()
+        if st ~= "bumped" and st ~= "idle" then
+            if opts.logState then vlog("swing from state " .. tostring(st) .. ": to idle first") end
+            body:changeState(ZombieIdleState.instance())
+        end
+    end)
+    pcall(function() body:faceLocationF(t:getX(), t:getY()) end)
+    pcall(function() body:setVariable(HIT_VAR, false) end)
+    pcall(function() body:setVariable("BumpAnimFinished", false) end)
+    if opts.sound ~= nil then pcall(function() body:playSound(opts.sound) end) end
+    if opts.voice ~= nil then pcall(function() BridgeSound.voiceAuto(body, opts.voice, 40) end) end
+    BridgeMelee.setPose(body, anim, false)
+    if Bridge.mp then
+        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "look", { a = anim }) end)
+    end
+    M.phase = "swing"
+    M.engaged = true
+    M.suspendReason = nil
+    M.swingWasBwd = opts.swingWasBwd == true
+    M.swingStartX, M.swingStartY = body:getX(), body:getY()
+    M.lastSwingNow = now
+    M.hitAt = nil
+    BridgeMelee.publishFacade({
+        target = t,
+        anim = anim,
+        kind = opts.kind,
+        state = "swing",
+        swingStart = now,
+        swingLen = len,
+        attackAt = at,
+        hit = false,
+        swingStartX = M.swingStartX,
+        swingStartY = M.swingStartY,
+        info = opts.info,
+        lastSwingAt = now,
+        floorSwing = opts.floorSwing == true,
+    })
+    setPhase("swing", opts.reason)
+    return true
+end
 
 function BridgeMelee.startShove(body, t, anim)
     if body == nil or t == nil then return false end
@@ -863,49 +1013,67 @@ function BridgeMelee.startShove(body, t, anim)
         log(string.format("shove blocked cooldown %.1f ticks", (M.pub.shoveReadyAt or 0) - now))
         return false
     end
-    M.lastSwingNow = now
-    M.hitAt = nil
-    pcall(function() BridgeMove.stopPath(body) end)
-    clearStepOwnership(body)
-    M.step.bump = nil
-    M.step.active = false
-    pcall(function() body:faceLocationF(t:getX(), t:getY()) end)
-    pcall(function()
-        local st = body:getActionStateName()
-        if st ~= "bumped" and st ~= "idle" then body:changeState(ZombieIdleState.instance()) end
-    end)
-    pcall(function() body:setVariable(HIT_VAR, false) end)
-    pcall(function() body:setVariable("BumpAnimFinished", false) end)
-    if anim == "Shove" then pcall(function() body:playSound("AttackShove") end) end
-    pcall(function() BridgeSound.voiceAuto(body, "MeleeShove", 40) end)
-    BridgeMelee.setPose(body, anim, false)
-    if Bridge.mp then
-        pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "look", { a = anim }) end)
-    end
     local len, at = BridgeFight.swingTiming(anim)
-    M.phase = "swing"
-    M.engaged = true
-    M.suspendReason = nil
-    M.swingWasBwd = false
-    M.swingStartX, M.swingStartY = body:getX(), body:getY()
-    mirror({
-        target = t,
+    local ok = BridgeMelee.beginSwing(body, t, {
         anim = anim,
         kind = "shove",
-        state = "swing",
-        swingStart = now,
-        swingLen = len,
-        attackAt = at,
-        hit = false,
-        swingStartX = M.swingStartX,
-        swingStartY = M.swingStartY,
+        len = len,
+        at = at,
         info = "shove " .. tostring(len) .. "f",
-        lastSwingAt = now,
+        reason = "shove",
+        sound = anim == "Shove" and "AttackShove" or nil,
+        voice = "MeleeShove",
         floorSwing = false,
+        swingWasBwd = false,
     })
+    if not ok then return false end
     vlog(string.format("shove start len=%d anim=%s gap=%.2f", len, tostring(anim), dist(body, t)))
-    setPhase("swing", "shove")
     return true
+end
+
+function BridgeMelee.gunShove(body, t)
+    local SHOVE = BridgeFight.SHOVE or {}
+    if SHOVE.ON ~= 1 then return false end
+    if body == nil or t == nil then return false end
+    if BridgeGunfight ~= nil and BridgeGunfight.gunShoveRetargetAt ~= nil then return false end
+    if type(BridgeMelee.startShove) ~= "function" or type(BridgeMelee.shoveReady) ~= "function" then return false end
+    if not BridgeMelee.shoveReady() then return false end
+    local cls = BridgeFight.classifyTarget(t)
+    if cls.kind ~= "standing" or not cls.shoveable then return false end
+    local reach = BridgeFight.weaponReach(body)
+    if dist(body, t) > reach.shoveGunReach then return false end
+    if BridgeGunfight ~= nil then
+        BridgeGunfight.target = nil
+        BridgeGunfight.aimUntil = nil
+        BridgeGunfight.nextShotAt = nil
+        BridgeGunfight.plantRequired = false
+        BridgeGunfight.moving = false
+        BridgeGunfight.state = "idle"
+        BridgeGunfight.gunShoveTarget = t
+        BridgeGunfight.shovePreferred = t
+    end
+    local hand = nil
+    pcall(function() hand = body:getPrimaryHandItem() end)
+    local held = hand ~= nil and BridgeGunfight ~= nil and BridgeGunfight.gunItem ~= nil
+        and hand == BridgeGunfight.gunItem
+    local rifle = false
+    if held and BridgeGunRules ~= nil then
+        pcall(function() rifle = BridgeGunRules.kind(hand) ~= "Handgun" end)
+    end
+    local butt = BridgeFight.buttstrokeOn() and rifle
+    local ok = BridgeMelee.startShove(body, t, butt and BridgeFight.BUTTSTROKE_ANIM or nil)
+    if ok then
+        if type(BridgeMelee.setGunShoveSwing) == "function" then BridgeMelee.setGunShoveSwing(true) end
+        if BridgeGunfight ~= nil then
+            BridgeGunfight.info = "shove"
+            BridgeGunfight.gunShoveAt = Bridge.time
+            BridgeGunfight.gunShoveRetargetAt = (Bridge.time or 0) + (BridgeFight.swingLen or 0)
+            if Bridge.verbose and BridgeLog ~= nil and BridgeLog.on() then
+                log(string.format("gun shove start d=%.2f retarget in %d", dist(body, t), BridgeFight.swingLen or 0))
+            end
+        end
+    end
+    return ok
 end
 
 local function swingTick(body, red, mode, S, now)
@@ -919,14 +1087,13 @@ local function swingTick(body, red, mode, S, now)
         local start = P.swingStart or now
         log(string.format("swing gap %d ticks age=%.2fs phase=%s state=%s",
             gap, (now - start) / 60, tostring(M.phase), tostring(P.state)))
-        mirror({ swingStart = start + gap - 1 })
+        BridgeMelee.publishFacade({ swingStart = start + gap - 1 })
         P = M.pub
     end
     M.lastSwingNow = now
     if P.kind == "hit" and not P.hit and S ~= nil and BridgeMelee.shoveReady(now) then
-        local threat = nearestDanger(body, P.target, S, SHOVE_CROWD_RANGE)
-        if threat ~= nil and S.pressThreat == threat and dist(body, threat) <= SHOVE_TRIGGER
-                and threat ~= P.target then
+        local threat = pickShoveTarget(body, P.target, S, dist(body, P.target), true, false, false, true, true, nil, true)
+        if threat ~= nil then
             pcall(function() body:setVariable(HIT_VAR, false) end)
             return BridgeMelee.startShove(body, threat, nil)
         end
@@ -948,12 +1115,12 @@ local function swingTick(body, red, mode, S, now)
             if P.kind == "shove" then
                 local streak = (P.shoveStreak or 0) + 1
                 local readyAt = now + (BridgeFight.SHOVE_COOLDOWN or 0)
-                mirror({
+                BridgeMelee.publishFacade({
                     shoveStreak = streak,
                     shoveReadyAt = readyAt,
                 })
             end
-            mirror({ state = "idle" })
+            BridgeMelee.publishFacade({ state = "idle" })
             M.lastSwingNow = nil
             M.hitAt = nil
             setPhase("recover", "no anim")
@@ -961,7 +1128,7 @@ local function swingTick(body, red, mode, S, now)
         end
     end
     if not P.hit and (mark or age >= attackAt) then
-        mirror({ hit = true })
+        BridgeMelee.publishFacade({ hit = true })
         M.hitAt = now
         pcall(function() body:setVariable(HIT_VAR, false) end)
         vlog(string.format("hit moment: %s at %.2f s of the swing", mark and "animation mark" or "time (no mark)", age / 60))
@@ -974,7 +1141,7 @@ local function swingTick(body, red, mode, S, now)
                 local streak = (P.shoveStreak or 0) + 1
                 local remainder = math.max(0, (P.swingLen or 50) - (P.attackAt or 8))
                 local readyAt = now + math.min(BridgeFight.SHOVE_COOLDOWN or 0, remainder)
-                mirror({
+                BridgeMelee.publishFacade({
                     shoveStreak = streak,
                     shoveReadyAt = readyAt,
                     info = string.format("shove %d%s", res.count or 0, res.crit and " KD" or ""),
@@ -982,58 +1149,34 @@ local function swingTick(body, red, mode, S, now)
                 vlog(string.format("shove: %d target(s) crit=%s (%.0f%%) streak=%d",
                     res.count or 0, tostring(res.crit), res.chance or 0, streak))
             end
-        elseif t ~= nil and BridgeFight.validTarget(t, body, red, mode) then
+        elseif t ~= nil and BridgeMelee.validTarget(t, body, red, mode) then
             local w = BridgeFight.weapon(body)
             local reach = BridgeFight.weaponReach(body, w)
             local cls = BridgeFight.classifyTarget(t)
-            local ok, res = pcall(function() return BridgeFight.hitTarget(body, w, t, false, nil, reach, cls.kind) end)
-            mirror({ info = ok and ("swing " .. tostring(res)) or ("hit error: " .. tostring(res)) })
+            local ok, res, strengthXp = pcall(function() return BridgeFight.hitTarget(body, w, t, false, nil, reach, cls.kind) end)
+            BridgeMelee.publishFacade({ info = ok and ("swing " .. tostring(res)) or ("hit error: " .. tostring(res)) })
             if not ok or res ~= "hit" then
                 local st, crawl = "?", false
                 pcall(function() st = tostring(t:getActionStateName()) crawl = t:isCrawling() end)
                 vlog("swing " .. tostring(M.pub.info) .. " target state=" .. st .. " crawling=" .. tostring(crawl))
             else
-                pcall(function() BridgeFight.multiHit(body, w, t, reach) end)
-                pcall(function()
-                    if BridgeSkills ~= nil and BridgeSkills.categoryFor ~= nil then
-                        local cat = BridgeSkills.categoryFor(w)
-                        if cat ~= nil then
-                            BridgeSkills.add(cat, math.min((BridgeFight.lastRawDmg or 0) * 0.9, 3), "swing")
-                        end
-                    end
-                end)
-                pcall(function()
-                    if BridgeSkills ~= nil and BridgeSkills.rollMaintenance ~= nil then
-                        local mxp = BridgeSkills.rollMaintenance(w)
-                        if mxp > 0 then BridgeSkills.add("Maintenance", mxp, "hit") end
-                    end
-                end)
-                pcall(function()
-                    local endur, warn = 1.0, 0.5
-                    pcall(function() endur = body:getStats():get(CharacterStat.ENDURANCE) end)
-                    pcall(function() warn = body:getStats():getEnduranceWarning() end)
-                    if endur > warn then BridgeSkills.add("Fitness", 1, "swing") end
-                end)
+                local extras = 0
+                pcall(function() extras = BridgeFight.multiHit(body, w, t, reach, S) or 0 end)
+                BridgeMelee.awardHitXP(body, w, (strengthXp == true) and (1 + extras) or 0)
             end
         else
             vlog("swing lost target before the hit")
         end
     end
-    if M.pub.hit and not BridgeFight.guardOnly and not BridgeFight.flee
-            and dist(body, red) > mode.leash and not BridgeFight.engagedHold(body, red, mode) then
-        mirror({ state = "idle", info = "gave up mid-swing: player far" }, { "target" })
-        pcall(function() BridgeCallout.breakOff() end)
-        setPhase("idle", "gave up mid-swing")
-        M.engaged = false
-        M.suspendReason = "player far"
-        log("suspend player far")
+    if M.pub.hit and BridgeMelee.playerFar(body, red, mode) then
+        BridgeMelee.breakOff(body, "player far", "gave up mid-swing: player far", true)
         return false
     end
     if age >= swingLen and M.hitAt ~= now then
         local kind = M.pub.kind
         M.hitAt = nil
         M.lastSwingNow = nil
-        mirror({
+        BridgeMelee.publishFacade({
             gunShoveSwing = false,
             attackReadyAt = now + ((kind == "shove") and 0 or ATTACK_RECOVER),
         })
@@ -1052,27 +1195,46 @@ local function swingTick(body, red, mode, S, now)
             M.bwdLearned = math.sqrt(mx * mx + my * my)
         end
         M.swingWasBwd = false
-        mirror({ state = "idle" })
+        BridgeMelee.publishFacade({ state = "idle" })
         setPhase("recover", kind == "shove" and "shove" or "swing")
         return true
     end
     return true
 end
 
+function BridgeMelee.awardHitXP(body, item, strengthHits)
+    if BridgeSkills == nil then return end
+    if (strengthHits or 0) > 0 then
+        pcall(function() BridgeSkills.add("Strength", strengthHits, "hit") end)
+    end
+    pcall(function()
+        if BridgeSkills.categoryFor ~= nil then
+            local cat = BridgeSkills.categoryFor(item)
+            if cat ~= nil then
+                BridgeSkills.add(cat, math.min((BridgeFight.lastRawDmg or 0) * 0.9, 3), "swing")
+            end
+        end
+    end)
+    pcall(function()
+        if BridgeSkills.rollMaintenance ~= nil then
+            local mxp = BridgeSkills.rollMaintenance(item)
+            if mxp > 0 then BridgeSkills.add("Maintenance", mxp, "hit") end
+        end
+    end)
+    pcall(function()
+        local endur, warn = 1.0, 0.5
+        pcall(function() endur = body:getStats():get(CharacterStat.ENDURANCE) end)
+        pcall(function() warn = body:getStats():getEnduranceWarning() end)
+        if endur > warn then BridgeSkills.add("Fitness", 1, "swing") end
+    end)
+end
+
 local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
     local cls = BridgeFight.classifyTarget(t)
     local prone = cls.floorAnim
-    pcall(function()
-        local st = body:getActionStateName()
-        if st ~= "bumped" and st ~= "idle" then
-            vlog("swing from state " .. tostring(st) .. ": to idle first")
-            body:changeState(ZombieIdleState.instance())
-        end
-    end)
-    pcall(function() body:faceLocationF(t:getX(), t:getY()) end)
     if BridgeFight.playerInArc(body, red, item) then pcall(function() BridgeCallout.inTheWay() end) end
     local crit, critChance, critMult = BridgeFight.critRoll(item)
-    mirror({ swingCrit = crit, swingCritChance = critChance, swingCritMult = critMult, floorSwing = prone })
+    BridgeMelee.publishFacade({ swingCrit = crit, swingCritChance = critChance, swingCritMult = critMult, floorSwing = prone })
     local anims, swingSound = BridgeFight.attackAnims(item, prone, crit)
     local anim = anims[1 + ZombRand(#anims)]
     local curBump = nil
@@ -1100,51 +1262,34 @@ local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
             if back ~= nil then anim = back end
         end
     end
-    pcall(function() if swingSound then body:playSound(swingSound) end end)
-    pcall(function() BridgeSound.voiceAuto(body, "MeleeAttack", 40) end)
-    pcall(function() body:setVariable(HIT_VAR, false) end)
     local sfLen, sfAt, sfSpeed = BridgeFight.swingFrames(body, item, anim, crit)
-    pcall(function() body:setVariable("BumpAnimFinished", false) end)
     if sfSpeed ~= nil then pcall(function() body:setVariable("NotAloneCombatSpeed", sfSpeed) end) end
-    pcall(function() BridgeMove.stopPath(body) end)
-    clearStepOwnership(body)
-    M.step.bump = nil
-    M.step.active = false
-    BridgeMelee.setPose(body, anim, false)
-    if Bridge.mp then pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "look", { a = anim }) end) end
     local isBwd = string.sub(anim, -3) == "Bwd"
-    M.swingStartX, M.swingStartY = body:getX(), body:getY()
-    M.swingWasBwd = isBwd
-    M.phase = "swing"
-    M.engaged = true
-    M.suspendReason = nil
-    M.lastSwingNow = now
-    M.hitAt = nil
-    mirror({
+    local ok = BridgeMelee.beginSwing(body, t, {
         anim = anim,
         kind = "hit",
-        state = "swing",
-        swingStart = now,
-        swingLen = sfLen,
-        attackAt = sfAt,
-        hit = false,
-        swingStartX = M.swingStartX,
-        swingStartY = M.swingStartY,
+        len = sfLen,
+        at = sfAt,
         info = "swing " .. anim .. " " .. tostring(sfLen) .. "f",
-        lastSwingAt = now,
+        reason = "attack",
+        sound = swingSound,
+        voice = "MeleeAttack",
+        floorSwing = prone,
+        swingWasBwd = isBwd,
+        logState = true,
     })
+    if not ok then return false end
     vlog(string.format("swing start %s kind=hit back=%s gap=%.2f len=%d since=%.2fs range=%.2f dt=%.3f",
         tostring(anim), tostring(isBwd), d, sfLen,
         M.pub.lastSwingAt and (now - M.pub.lastSwingAt) / 60 or -1,
         range or -1, Bridge.dt or 1))
-    setPhase("swing", "attack")
     return true
 end
 
 function BridgeMelee.tick(body, red, mode, S)
     if body == nil or red == nil or BridgeFight == nil then return false end
     if type(BridgeFight.attackAnims) ~= "function" then return false end
-    mode = mode or BridgeFight.mode()
+    mode = mode or BridgeMelee.mode()
     if S == nil and BridgeFight.combatSnapshot ~= nil then S = BridgeFight.combatSnapshot(body, red) end
     local now = Bridge.time or 0
     local P = M.pub
@@ -1154,8 +1299,8 @@ function BridgeMelee.tick(body, red, mode, S)
 
     local cur = P.target
     if cur ~= nil and (now - (P.lastPick or 0)) >= PICK_EVERY
-            and BridgeFight.validTarget(cur, body, red, mode) then
-        mirror({ lastPick = now })
+            and BridgeMelee.validTarget(cur, body, red, mode) then
+        BridgeMelee.publishFacade({ lastPick = now })
         local okP, z = pcall(pickTarget, body, red, mode, S)
         if okP and z ~= nil and z ~= cur then
             local curScore = BridgeFight.threat(cur, body, red, mode)
@@ -1164,7 +1309,7 @@ function BridgeMelee.tick(body, red, mode, S)
                 vlog(string.format("target switched: threat %.1f (%s) -> %.1f (%s) (dred %.1f -> %.1f)",
                     curScore, BridgeFight.speedName(cur), newScore, BridgeFight.speedName(z),
                     dist(cur, red), dist(z, red)))
-                mirror({ target = z })
+                BridgeMelee.publishFacade({ target = z })
                 if M.phase == "approach" then setPhase("idle", "switch") end
                 M.approachStuck = 0
                 cur = z
@@ -1173,14 +1318,14 @@ function BridgeMelee.tick(body, red, mode, S)
     end
 
     local picked = false
-    if not BridgeFight.validTarget(cur, body, red, mode) then
+    if not BridgeMelee.validTarget(cur, body, red, mode) then
         local had = cur ~= nil
         cur = nil
-        mirror(nil, { "target" })
+        BridgeMelee.publishFacade(nil, { "target" })
         if (now - (M.pub.lastPick or 0)) < PICK_EVERY then
-            if M.phase ~= "idle" or M.step.bump ~= nil then
-                clearStepOwnership(body)
-                dropTarget("target lost", "target lost", "target lost")
+            if M.phase ~= "idle" or meleeStepActive() then
+                BridgeMelee.resetCombat(body, "target lost", "target lost")
+                BridgeFight.clearAimBump(body, "target lost")
             elseif had and M.engaged then
                 setPhase("idle", "target lost")
                 log("suspend target lost")
@@ -1189,19 +1334,19 @@ function BridgeMelee.tick(body, red, mode, S)
             end
             return false
         end
-        mirror({ lastPick = now })
+        BridgeMelee.publishFacade({ lastPick = now })
         local ok, z = pcall(pickTarget, body, red, mode, S)
         if not ok then
-            mirror({ info = "pick error: " .. tostring(z) })
+            BridgeMelee.publishFacade({ info = "pick error: " .. tostring(z) })
             BridgeFight.clearAimBump(body, "pick error")
             return false
         end
         cur = z
-        mirror({ target = z })
+        BridgeMelee.publishFacade({ target = z })
         if z == nil then
-            if M.phase ~= "idle" or M.step.bump ~= nil then
-                clearStepOwnership(body)
-                dropTarget("no target", "none", "no target")
+            if M.phase ~= "idle" or meleeStepActive() then
+                BridgeMelee.resetCombat(body, "no target", "none")
+                BridgeFight.clearAimBump(body, "no target")
             else
                 if M.engaged then
                     setPhase("idle", "no target")
@@ -1213,7 +1358,7 @@ function BridgeMelee.tick(body, red, mode, S)
             end
             return false
         end
-        mirror({ info = "target picked", approachEnterAt = now })
+        BridgeMelee.publishFacade({ info = "target picked", approachEnterAt = now })
         picked = true
         pcall(function()
             local foreign = BridgeData.foreign(z)
@@ -1248,11 +1393,11 @@ function BridgeMelee.tick(body, red, mode, S)
         if BridgeFight.isUnarmed(item) then pcall(function() BridgeCallout.unarmed() end) end
     end
     if d > mode.approach then
-        if M.phase ~= "idle" or M.step.bump ~= nil then
-            clearStepOwnership(body)
-            dropTarget("too far", "target too far, waiting", "too far")
+        if M.phase ~= "idle" or meleeStepActive() then
+            BridgeMelee.resetCombat(body, "too far", "target too far, waiting")
+            BridgeFight.clearAimBump(body, "too far")
         else
-            mirror({ state = "idle", info = "target too far, waiting" }, { "target" })
+            BridgeMelee.publishFacade({ state = "idle", info = "target too far, waiting" }, { "target" })
             BridgeFight.clearAimBump(body, "too far")
             if M.engaged then log("suspend too far") end
             M.engaged = false
@@ -1265,8 +1410,8 @@ function BridgeMelee.tick(body, red, mode, S)
     M.suspendReason = nil
     local walled = d <= range + ctx.attackGap and BridgeFight.wallBetween(body, t)
     if d > range + ctx.attackGap or walled then
-        if M.step.bump ~= nil then
-            clearStepOwnership(body)
+        if meleeStepActive() then
+            clearOwnedPose(body, false)
         end
         return approachTick(body, red, t, mode, item, range, d, modeName, now)
     end
@@ -1280,35 +1425,33 @@ function BridgeMelee.tick(body, red, mode, S)
         crossing = st == "climbfence" or st == "climbwindow"
     end)
     if crossing and d > range + ctx.attackGap then
-        mirror({ info = "target crossing edge" })
+        BridgeMelee.publishFacade({ info = "target crossing edge" })
         return true
     end
-    local crowded = S ~= nil and ((S.otherNear or 0) >= 1
-        or ((S.nearN or 0) >= 1 and (S.pressN or 0) >= 2))
+    local crowded = S ~= nil and S.crowded == true
     local ready = now >= (M.pub.attackReadyAt or 0)
     local cls = BridgeFight.classifyTarget(t)
     local targetDowned = cls.kind == "downed"
     local selfDef = BridgeMeet ~= nil and type(BridgeMeet.selfDefense) == "function"
         and BridgeMeet.selfDefense() == true
     ctx = BridgeMelee.reachContext(range, selfDef)
-    local danger, dangerD, dangerPressing = nearestDanger(body, t, S, math.max(range + 1.0, ctx.alert))
+    local rankedDanger = BridgeMelee.rankThreats(S, body, t, math.max(range + 1.0, ctx.alert))
+    local firstDanger = rankedDanger[1]
+    local danger = firstDanger ~= nil and firstDanger.z or nil
+    local dangerD = firstDanger ~= nil and firstDanger.d or math.huge
+    local dangerPressing = firstDanger ~= nil and firstDanger.pressing == true or false
     local otherDanger = danger ~= nil and danger ~= t
     local dangerNear = otherDanger and dangerD <= ctx.personal
     local dangerAlert = otherDanger and dangerD <= ctx.alert
     local group = 0
-    if S ~= nil and S.enemies ~= nil then
-        for i = 1, #S.enemies do
-            local e = S.enemies[i]
-            if e.targetable and e.danger and not e.downed and e.dSelf <= ctx.alert then
-                group = group + 1
-            end
-        end
+    for i = 1, #rankedDanger do
+        if rankedDanger[i].d <= ctx.alert then group = group + 1 end
     end
 
     local allowEmergency = dangerPressing and dangerD <= ctx.shoveCrowdRange
     local shoveT = pickShoveTarget(body, t, S, d, ready, crowded, targetDowned, dangerPressing, allowEmergency, ctx)
     if shoveT ~= nil then
-        if shoveT ~= t then mirror({ target = shoveT, lastPick = now }) end
+        if shoveT ~= t then BridgeMelee.publishFacade({ target = shoveT, lastPick = now }) end
         return BridgeMelee.startShove(body, shoveT, nil)
     end
 
@@ -1317,7 +1460,7 @@ function BridgeMelee.tick(body, red, mode, S)
         if dangerPressing and (targetDowned or dangerD + 0.35 < d) then override = true end
         if targetDowned and dangerD <= ctx.personal then override = true end
         if override then
-            mirror({ target = danger, lastPick = now })
+            BridgeMelee.publishFacade({ target = danger, lastPick = now })
             t = danger
             d = dist(body, t)
             item = BridgeFight.weapon(body)
@@ -1359,9 +1502,7 @@ function BridgeMelee.tick(body, red, mode, S)
     end
 
     if ready and d <= range + ctx.attackGap then
-        clearStepOwnership(body)
-        M.step.bump = nil
-        M.step.active = false
+        clearOwnedPose(body, false)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
     end
@@ -1369,22 +1510,195 @@ function BridgeMelee.tick(body, red, mode, S)
     if needRetreat and not defended then
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
         if ready then
-            clearStepOwnership(body)
-            M.step.bump = nil
-            M.step.active = false
+            clearOwnedPose(body, false)
             return startAttack(body, red, t, mode, item, range, d, S, now, closing)
         end
     end
 
-    clearStepOwnership(body)
-    M.step.bump = nil
-    M.step.active = false
+    clearOwnedPose(body, false)
     if M.phase == "retreat_move" then setPhase("hold", "standoff") end
     if M.phase ~= "recover" then setPhase("recover", "attack") end
-    mirror({ state = "idle" })
+    BridgeMelee.publishFacade({ state = "idle" })
     return true
 end
 
-BridgeMelee.publishMirror()
+local function logModeTransition(name, mode)
+    if BridgeFight.loggedMode == name then return end
+    BridgeFight.loggedMode = name
+    log(string.format("combat mode: %s engageSelf=%.1f engageRed=%.1f targetMax=%.1f approach=%.1f leash=%.1f",
+        tostring(name), mode.engageSelf or -1, mode.engageRed or -1, mode.targetMax or -1,
+        mode.approach or -1, mode.leash or -1))
+end
+
+local function watchCrawlers(body, red)
+    if not (Bridge.verbose and Bridge.every(60, 20)) then return end
+    pcall(function()
+        local S = BridgeFight.scan(body, red)
+        if S == nil or S.enemies == nil then return end
+        for i = 1, #S.enemies do
+            local e = S.enemies[i]
+            local z = e.z
+            if z ~= nil and z ~= body and e.kind == "crawler" and e.dSelf < 4 then
+                local stateName = "?"
+                pcall(function() stateName = tostring(z:getActionStateName()) end)
+                vlog(string.format("crawler d=%.2f dred=%.2f state=%s seen=%s target=%s fight=%s info=%s",
+                    e.dSelf, e.dRed, stateName, tostring(BridgeFight.visible(z, red)),
+                    tostring(BridgeFight.target == z), tostring(BridgeFight.state), tostring(BridgeFight.info)))
+            end
+        end
+    end)
+end
+
+function BridgeMelee.update(body)
+    if not BridgeFight.enabled then
+        pcall(BridgeMelee.suspend, "disabled")
+        BridgeFight.clearAimBump(body, "disabled")
+        BridgeFight.rest(false)
+        return false
+    end
+    local red = BridgeData.owner()
+    if red == nil then
+        pcall(BridgeMelee.suspend, "no owner")
+        BridgeFight.clearAimBump(body, "no owner")
+        return false
+    end
+
+    if BridgeFight.stepOwner == "gun" and BridgeFight.stepBump ~= nil
+            and (BridgeFight.state ~= "step" or BridgeFight.FOOTWORK_ON ~= true) then
+        pcall(BridgeFight.footEnd, body)
+    end
+
+    if BridgeData.combatOf(Bridge.store) == "backup" then
+        pcall(BridgeFight.assistWindow, body, red)
+    end
+
+    local mode = BridgeMelee.mode()
+    local modeName = BridgeFight.guardOnly and "bodyguard" or BridgeData.combatOf(Bridge.store)
+    logModeTransition(modeName, mode)
+    local S = nil
+    if FLEE.ON and not mode.passive then
+        S = BridgeFight.combatSnapshot(body, red)
+        BridgeFight.pressN = S.pressN or 0
+        BridgeFight.sectorN = S.sectorN or 0
+        BridgeFight.opposite = S.opposite or 0
+        BridgeFight.sectorNGun = S.sectorNGun or 0
+        BridgeFight.oppositeGun = S.oppositeGun or 0
+        BridgeFight.sectorNCrowd = S.sectorNCrowd or 0
+        BridgeFight.oppositeCrowd = S.oppositeCrowd or 0
+        local gunMode = BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil
+            and BridgeGunfight.isAssigned(body) and BridgeGunfight.stance ~= "melee"
+        local sectors = gunMode and (S.sectorNGun or 0) or (S.sectorN or 0)
+        local needSectors = gunMode and FLEE.GUN_ENTER_SECTORS or FLEE.ENTER_SECTORS
+        local panic = gunMode and (S.g2 or 0) >= 2 and (S.pressN or 0) >= 2
+        if not mode.passive then
+            if M.pub.flee then
+                pcall(BridgeMelee.suspend, "flee")
+                BridgeFight.clearAimBump(body, "flee")
+                return BridgeMelee.fleeTick(body, red, mode, S, gunMode)
+            end
+            local reloadFlee = BridgeGunfight ~= nil and BridgeGunfight.reloadFlee == true
+            if not BridgeFight.gunShoveSwing and not reloadFlee
+                    and Bridge.time >= (M.fleeUntil or 0)
+                    and (panic or (sectors >= needSectors
+                        and (S.pressN or 0) >= FLEE.ENTER_PRESS)) then
+                return BridgeMelee.fleeStart(body, red, mode, S, gunMode, sectors, panic)
+            end
+        end
+    end
+
+    if BridgeAim ~= nil then
+        BridgeAim.refresh(red)
+        if BridgeAim.zone.on
+            and (Bridge.mode ~= "follow"
+                 or BridgeAim.inCone(body:getX(), body:getY(), body:getZ()))
+            and BridgeAim.step(body, red) then
+            pcall(BridgeMelee.suspend, "player aim")
+            BridgeFight.clearAimBump(body, "player aim")
+            return true
+        end
+    end
+    local swinging = BridgeFight.state == "swing"
+    if not swinging and BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil and BridgeGunfight.isAssigned(body) then
+        local ok, busy = pcall(BridgeGunfight.update, body, S)
+        if not ok then
+            BridgeMelee.publishFacade({ info = "gun error: " .. tostring(busy) })
+            Bridge.logError("gun", busy)
+            BridgeFight.clearAimBump(body, "gun")
+            return false
+        end
+        if busy == true then
+            pcall(BridgeMelee.suspend, "gun")
+            if BridgeFight.state ~= "step" then BridgeMelee.publishFacade({ state = "gun" }) end
+            BridgeFight.clearAimBump(body, "gun")
+            return true
+        end
+        if BridgeGunfight.canMelee ~= true and BridgeFight.state ~= "swing" then
+            pcall(BridgeMelee.suspend, "gun")
+            BridgeMelee.publishFacade({ state = "idle" })
+            BridgeFight.clearAimBump(body, "gun")
+            if BridgeFight.target == nil then BridgeFight.rest(false) end
+            return false
+        end
+        if BridgeFight.state == "gun" then BridgeMelee.publishFacade({ state = "idle" }) end
+    end
+    watchCrawlers(body, red)
+
+    if mode.passive then
+        BridgeFight.handoffMelee(body, "passive", "none")
+        BridgeFight.clearAimBump(body, "passive")
+        BridgeFight.rest(false)
+        return false
+    end
+
+    if BridgeFight.target == nil and BridgeFight.state ~= "swing" then BridgeFight.rest(false) end
+
+    if BridgeMelee.playerFar(body, red, mode) and BridgeFight.state ~= "swing" then
+        local gaveUpInfo = nil
+        local callout = false
+        if BridgeFight.target ~= nil then
+            gaveUpInfo = "gave up: player far"
+            callout = true
+        end
+        BridgeMelee.breakOff(body, "player far", gaveUpInfo, callout)
+        BridgeFight.clearAimBump(body, "leash")
+        return false
+    end
+    local t = BridgeFight.target
+
+    local drawing = false
+    if t ~= nil then
+        pcall(BridgeWeapon.fight, body)
+        local okDraw, drawNow = pcall(BridgeWeapon.busy)
+        drawing = okDraw and drawNow == true
+    end
+    if drawing then
+        local dt = BridgeFight.target
+        if dt ~= nil then
+            pcall(function() body:faceLocationF(dt:getX(), dt:getY()) end)
+            local drawItem = BridgeFight.weapon(body)
+            local drawAim = BridgeFight.aimBumpFor(drawItem, false)
+            if drawAim ~= nil then
+                if not BridgeFight.actionBusy() then BridgeFight.plantAimBump(body, drawAim, false, dist(body, dt)) end
+            else
+                BridgeFight.clearAimBump(body, "weapon")
+            end
+            BridgeMelee.publishFacade({ info = "drawing weapon" })
+        else
+            BridgeFight.clearAimBump(body, "weapon")
+        end
+        pcall(BridgeMelee.suspend, "drawing")
+        return true
+    end
+    local okM, active = pcall(BridgeMelee.tick, body, red, mode, S)
+    if not okM then
+        BridgeMelee.publishFacade({ info = "melee error: " .. tostring(active) })
+        if Bridge.logError ~= nil then Bridge.logError("melee", active) end
+        return false
+    end
+    return active == true
+end
+
+if BridgeFight ~= nil then BridgeFight.blacklist = BridgeMelee.blacklist end
+BridgeMelee.publishFacade()
 
 log("loaded")

@@ -11,7 +11,6 @@ local CROWD = {}
 local STAM = {}
 local SHOVE = {}
 local FOOT = {}
-local FLEE = {}
 
 local AIM_BUMPS = {
     NA_Aim1H = true, NA_Aim2H = true, NA_AimHeavy = true, NA_AimSpear = true,
@@ -59,8 +58,7 @@ BridgeFight.EXHAUSTION_PROFILES = {
 BridgeFight.exhaustionOn = true
 BridgeFight.profileTick = nil
 BridgeFight.profileValue = nil
-BridgeFight.saidLevel = 0
-BridgeFight.recoveredSaid = nil
+BridgeFight.fatigueSpeech = { tired = false, level = 0, recovered = nil }
 
 function BridgeFight.exhaustionLevel(stamina)
     local s = tonumber(stamina)
@@ -96,8 +94,6 @@ function BridgeFight.setExhaustion(value)
     return "exhaustion=" .. (off and "off" or "on")
 end
 
-local ATTACK_TIME = 28
-SWING.LEN = 60
 SWING.MIN = 35
 SWING.MAX = 120
 local HIT_FALLBACK_MAX = 50
@@ -156,11 +152,6 @@ do
     end
 end
 
-local SECOND_NODE = { AttackKnife = true, AttackKnifeFloor = true, AttackStomp = true, Attack1HFloor = true,
-    Attack2HFloor = true, AttackS1Floor = true, AttackS1 = true, AttackS2 = true }
-local HIT_VAR = "NotAloneHitNow"
-
-
 local ATTACK_NODES = {}
 for _, n in ipairs({ "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4", "Attack2HFloor", "Attack2HFloorB",
     "AttackHeavy1", "AttackHeavy2", "AttackHeavy3", "AttackHeavyFloor",
@@ -192,6 +183,139 @@ local BACK_ATTACK = {
     AttackBareHands4 = true, AttackBareHands5 = true, AttackBareHands6 = true,
 }
 for base in pairs(BACK_ATTACK) do ATTACK_NODES["NA_" .. base .. "Bwd"] = true end
+
+local POSE = {
+    seq = 0,
+    tokens = {},
+    appliedBackwards = false,
+}
+
+local function poseToken(name)
+    return POSE.tokens[name]
+end
+BridgeFight.poseToken = poseToken
+
+local function poseTopName()
+    local bestName, best = nil, nil
+    for name, tok in pairs(POSE.tokens) do
+        if tok ~= nil and (best == nil or tok.seq > best.seq) then
+            bestName, best = name, tok
+        end
+    end
+    return bestName, best
+end
+
+local function refreshPoseMirrors()
+    local aim = POSE.tokens.aim
+    BridgeFight.aimBump = aim ~= nil and aim.bump or nil
+    local best = nil
+    for _, name in ipairs({ "melee_step", "gun_step" }) do
+        local tok = POSE.tokens[name]
+        if tok ~= nil and (best == nil or tok.seq > best.seq) then best = tok end
+    end
+    local stepBump = best ~= nil and best.bump or nil
+    BridgeFight.stepBump = stepBump
+    if BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub ~= nil then
+        BridgeMelee.s.pub.stepBump = stepBump
+    end
+end
+BridgeFight.refreshPoseMirrors = refreshPoseMirrors
+
+local function setBodyBump(body, bump)
+    if body == nil then return end
+    local cur = ""
+    pcall(function() cur = tostring(body:getBumpType()) end)
+    if cur ~= (bump or "") then pcall(function() body:setBumpType(bump or "") end) end
+end
+
+local function setBodyBackwards(body, backwards)
+    local want = backwards == true
+    if POSE.appliedBackwards == want then return end
+    POSE.appliedBackwards = want
+    if body ~= nil then pcall(function() body:setAnimatingBackwards(want) end) end
+end
+
+local function poseTop(body)
+    local name, tok = poseTopName()
+    if tok == nil then
+        refreshPoseMirrors()
+        return nil
+    end
+    setBodyBump(body, tok.bump)
+    setBodyBackwards(body, tok.backwards == true)
+    refreshPoseMirrors()
+    return name, tok
+end
+BridgeFight.poseTop = poseTop
+
+function BridgeFight.setCombatPose(body, token, bump, backwards)
+    if token == nil then return end
+    if bump == nil then
+        BridgeFight.clearCombatPose(body, token, nil)
+        return
+    end
+    POSE.seq = POSE.seq + 1
+    POSE.tokens[token] = { bump = bump, backwards = backwards == true, seq = POSE.seq }
+    poseTop(body)
+end
+
+function BridgeFight.clearCombatPose(body, token, bump)
+    if token == nil then return end
+    local tok = POSE.tokens[token]
+    if tok == nil then
+        refreshPoseMirrors()
+        return
+    end
+    POSE.tokens[token] = nil
+    local removedBump = tok.bump or bump
+    local removedBackwards = tok.backwards == true
+    local _, nextTok = poseTopName()
+    if nextTok ~= nil then
+        setBodyBump(body, nextTok.bump)
+        setBodyBackwards(body, nextTok.backwards == true)
+    else
+        if body ~= nil and removedBump ~= nil then
+            local cur = ""
+            pcall(function() cur = tostring(body:getBumpType()) end)
+            if cur == removedBump then pcall(function() body:setBumpType("") end) end
+        end
+        if removedBackwards then setBodyBackwards(body, false) end
+    end
+    refreshPoseMirrors()
+end
+
+local function isCombatPoseBump(name)
+    if type(name) ~= "string" or name == "" then return false end
+    if AIM_BUMPS[name] then return true end
+    if string.sub(name, 1, 11) == "NA_Backstep" then return true end
+    if ATTACK_NODES[name] then return true end
+    if name == "ShoveRifle" then return true end
+    return false
+end
+
+function BridgeFight.resetCombatPose(body)
+    local anyBackwards = false
+    for _, tok in pairs(POSE.tokens) do
+        if tok ~= nil and tok.backwards == true then anyBackwards = true end
+    end
+    POSE.tokens = {}
+    if body ~= nil then
+        local cur = ""
+        pcall(function() cur = tostring(body:getBumpType()) end)
+        if isCombatPoseBump(cur) then pcall(function() body:setBumpType("") end) end
+    end
+    if anyBackwards or POSE.appliedBackwards then setBodyBackwards(body, false) end
+    refreshPoseMirrors()
+end
+
+local function setFightState(value)
+    if BridgeMelee ~= nil and type(BridgeMelee.publishFacade) == "function" then
+        BridgeMelee.publishFacade({ state = value })
+    else
+        BridgeFight.state = value
+    end
+end
+
 local function backAttackNode(name)
     if name == nil then return nil end
     local base = name
@@ -267,9 +391,6 @@ local FATIGUE_REST_BUSY = 0.5
 local TIRED_SWING = 0.5
 local TIRED_MISS = 15
 local TIRED_DAMAGE = 0.25
-local PICK_EVERY = 10
-local APPROACH_MAX = 150
-local BLACKLIST_TICKS = 900
 local MULTIHIT_ON = 1
 local NO_CLIMB_ON = 1
 local COMBATTEXT_ON = 1
@@ -278,8 +399,6 @@ local MULTIHIT_MAX = 4
 local HEAD_SPLIT = 3.0
 local REACH_TTL = 120
 local REACH_NODES = 240
-local STUCK_TICKS = 60
-local STUCK_MOVE = 0.4
 local REACH_CACHE_MAX = 400
 local reachCache = setmetatable({}, { __mode = "k" })
 local reachCacheN = 0
@@ -288,7 +407,6 @@ local reachCacheN = 0
 
 
 SHOVE.ON            = 1
-SHOVE.TRIGGER       = 0.75
 SHOVE.RANGE         = 1.3
 SHOVE.DOT           = 0.5
 SHOVE.MAX           = 3
@@ -304,11 +422,7 @@ BridgeFight.enabled = true
 BridgeFight.guardOnly = false
 BridgeFight.target = nil
 BridgeFight.state = "idle"
-BridgeFight.swingStart = 0
-BridgeFight.hit = false
-BridgeFight.lastPick = 0
 BridgeFight.info = "none"
-BridgeFight.approachStart = 0
 BridgeFight.playerFightUntil = 0
 BridgeFight.playerTarget = nil
 BridgeFight.lastHitChar = nil
@@ -316,22 +430,11 @@ BridgeFight.lastHitHealth = nil
 
 
 
-BridgeFight.blacklist = setmetatable({}, { __mode = "k" })
-
-local function numberBan(z, b)
-    if type(b) ~= "number" then return false end
-    if b > (Bridge.tick or 0) then return true end
-    BridgeFight.blacklist[z] = nil
-    return false
-end
+BridgeFight.blacklist = (BridgeMelee ~= nil and BridgeMelee.blacklist) or setmetatable({}, { __mode = "k" })
 BridgeFight.targetInfo = "none"
 BridgeFight.fatigue = 0
 BridgeFight.crowd = 0
 BridgeFight.lastMiss = MISS_CHANCE
-BridgeFight.saidTired = false
-BridgeFight.kind = "hit"
-BridgeFight.shoveStreak = 0
-BridgeFight.shoveReadyAt = 0
 
 local function log(text) if BridgeLog ~= nil and BridgeLog.on() then print("[BridgeFight] " .. tostring(text)) end end
 local function warn(text) print("[BridgeFight] " .. tostring(text)) end
@@ -459,6 +562,13 @@ local function remoteZombie(z)
 end
 
 
+local function bareHands()
+    if BridgeFight.bareHands == nil then
+        BridgeFight.bareHands = instanceItem("Base.BareHands")
+    end
+    return BridgeFight.bareHands
+end
+
 local function weapon(body)
     local item = body:getPrimaryHandItem()
 
@@ -467,10 +577,7 @@ local function weapon(body)
     local thrown = false
     pcall(function() thrown = item ~= nil and item:getSwingAnim() == "Throw" end)
     if item ~= nil and instanceof(item, "HandWeapon") and not item:isRanged() and not thrown then return item end
-    if BridgeFight.bareHands == nil then
-        BridgeFight.bareHands = instanceItem("Base.BareHands")
-    end
-    return BridgeFight.bareHands
+    return bareHands()
 end
 
 local function weaponKind(item)
@@ -545,23 +652,21 @@ end
 
 local function plantAimBump(body, name, moving, d)
     if body == nil or name == nil then return end
-    local cur = ""
-    pcall(function() cur = tostring(body:getBumpType()) end)
-    if cur ~= name then pcall(function() body:setBumpType(name) end) end
-    if BridgeFight.aimBump ~= name then
-        BridgeFight.aimBump = name
+    local prev = poseToken("aim")
+    local prevBump = prev ~= nil and prev.bump or nil
+    BridgeFight.setCombatPose(body, "aim", name, false)
+    if prevBump ~= name then
         log(string.format("aim stance start %s %s d=%.2f", tostring(name), moving and "walk" or "idle", tonumber(d) or -1))
     end
 end
 
 local function clearAimBump(body, reason)
-    local cur = ""
-    if body ~= nil then pcall(function() cur = tostring(body:getBumpType()) end) end
-    if body ~= nil and AIM_BUMPS[cur] then pcall(function() body:setBumpType("") end) end
-    local was = BridgeFight.aimBump
-    if was ~= nil then
-        BridgeFight.aimBump = nil
-        log(string.format("aim stance end %s %s", tostring(was), tostring(reason or "")))
+    local prev = poseToken("aim")
+    if prev ~= nil then
+        BridgeFight.clearCombatPose(body, "aim", prev.bump)
+        log(string.format("aim stance end %s %s", tostring(prev.bump), tostring(reason or "")))
+    else
+        BridgeFight.clearCombatPose(body, "aim", nil)
     end
 end
 
@@ -724,11 +829,11 @@ local function crowdAround(body, radius)
     radius = radius or CROWD.RADIUS
     local n = 0
     if body == nil then return n end
+    local red = nil
+    pcall(function() red = BridgeData.owner() end)
     local S = nil
-    if BridgeFight.scan ~= nil then
-        local red = nil
-        pcall(function() red = BridgeData.owner() end)
-        local ok, snap = pcall(BridgeFight.scan, body, red)
+    if BridgeFight.combatSnapshot ~= nil then
+        local ok, snap = pcall(BridgeFight.combatSnapshot, body, red)
         if ok then S = snap end
     end
     if S ~= nil and S.enemies ~= nil then
@@ -737,33 +842,6 @@ local function crowdAround(body, radius)
             if e.z ~= body and e.kind ~= "dead" and e.kind ~= "invalid"
                 and e.dSelf ~= nil and e.dSelf < radius then
                 n = n + 1
-            end
-        end
-        return n
-    end
-    if BridgeZS ~= nil then
-        local bx, by, bz = body:getX(), body:getY(), body:getZ()
-        local list = nil
-        pcall(function()
-            list = BridgeZS.near(bx, by, radius + 0.05, {
-                tag = "fight.snapshot",
-                filter = BridgeZScan ~= nil and BridgeZScan.PROFILES ~= nil and BridgeZScan.PROFILES.canonical or nil,
-            })
-        end)
-        if list ~= nil then
-            for i = 0, list:size() - 1 do
-                local z = list:get(i)
-                if z ~= nil and z ~= body and not isBody(z) and not zsHarmless(z) then
-                    local zx, zy, zz = nil, nil, nil
-                    if BridgeZScan ~= nil and type(BridgeZScan.pos) == "function" then
-                        zx, zy, zz = BridgeZScan.pos(z)
-                    end
-                    if zx == nil then zx, zy, zz = z:getX(), z:getY(), z:getZ() end
-                    if math.abs(zz - bz) < 0.8 then
-                        local dx, dy = zx - bx, zy - by
-                        if dx * dx + dy * dy < radius * radius then n = n + 1 end
-                    end
-                end
             end
         end
     end
@@ -785,11 +863,12 @@ end
 
 local function sayFatigue()
     if BridgeMoments == nil then return end
+    local FS = BridgeFight.fatigueSpeech
     local prof = BridgeFight.profile()
     if prof.speech == "level" then
         local level = BridgeFight.exhaustionLevel()
-        if level >= 3 then BridgeFight.recoveredSaid = false end
-        if level > (BridgeFight.saidLevel or 0) then
+        if level >= 3 then FS.recovered = false end
+        if level > (FS.level or 0) then
             local event, cool = nil, 0
             if level == 1 or level == 2 then
                 event, cool = "EvWinded", 120 * 60
@@ -802,27 +881,44 @@ local function sayFatigue()
             if event ~= nil then
                 pcall(function() said = BridgeMoments.say(event, cool, true, event) == true end)
             end
-            if said then BridgeFight.saidLevel = level end
-        elseif level <= 2 and BridgeFight.recoveredSaid == false then
+            if said then FS.level = level end
+        elseif level <= 2 and FS.recovered == false then
             local said = false
             pcall(function() said = BridgeMoments.say("EvRecovered", 120 * 60, true, "EvRecovered") == true end)
-            if said then BridgeFight.recoveredSaid = true end
+            if said then FS.recovered = true end
         end
         return
     end
 
 
-    if not BridgeFight.saidTired and BridgeFight.fatigue >= TIRED_SAY then
+    if not FS.tired and BridgeFight.fatigue >= TIRED_SAY then
         local said = false
         pcall(function() said = BridgeMoments.say("EvWinded", 2 * 3600, true) == true end)
-        if said then BridgeFight.saidTired = true end
-    elseif BridgeFight.saidTired and BridgeFight.fatigue <= RESTED_SAY then
+        if said then FS.tired = true end
+    elseif FS.tired and BridgeFight.fatigue <= RESTED_SAY then
 
 
         local said = false
         pcall(function() said = BridgeMoments.say("EvRested", 2 * 3600, true) == true end)
-        if said then BridgeFight.saidTired = false end
+        if said then FS.tired = false end
     end
+end
+
+function BridgeFight.addFatigue(delta, opts)
+    opts = opts or {}
+    local before = BridgeFight.exhaustionLevel()
+    local f = (tonumber(BridgeFight.fatigue) or 0) + (tonumber(delta) or 0)
+    if f > 1 then f = 1 elseif f < 0 then f = 0 end
+    BridgeFight.fatigue = f
+    if opts.lastTire ~= nil then BridgeFight.lastTire = opts.lastTire end
+    if opts.say == "none" then
+        -- no speech
+    elseif opts.say == "increase" then
+        if BridgeFight.exhaustionLevel() > before then sayFatigue() end
+    else
+        sayFatigue()
+    end
+    return f
 end
 
 function BridgeFight.staminaTick(body)
@@ -850,11 +946,8 @@ function BridgeFight.staminaTick(body)
     else
         rate = (globals ~= nil and tonumber(globals.RunningEnduranceReduce)) or 0.000052
     end
-    local before = BridgeFight.exhaustionLevel()
-    local f = (tonumber(BridgeFight.fatigue) or 0) + rate * (tonumber(prof.moveDrain) or 0) * (tonumber(Bridge.dt) or 1)
-    if f > 1 then f = 1 elseif f < 0 then f = 0 end
-    BridgeFight.fatigue = f
-    if BridgeFight.exhaustionLevel() > before then sayFatigue() end
+    local delta = rate * (tonumber(prof.moveDrain) or 0) * (tonumber(Bridge.dt) or 1)
+    BridgeFight.addFatigue(delta, { say = "increase" })
 end
 
 
@@ -884,9 +977,8 @@ local function tire(item, dealt, hp, prone, body)
         scale = math.min(math.min(dealt, hp or dealt) / maxD, 1)
     end
     local fitDrain = fitnessDrainMult(fitnessLevel())
-    BridgeFight.lastTire = cost * scale * FATIGUE_MULT * fitDrain
-    BridgeFight.fatigue = math.min(1, BridgeFight.fatigue + cost * scale * FATIGUE_MULT * fitDrain)
-    sayFatigue()
+    local delta = cost * scale * FATIGUE_MULT * fitDrain
+    BridgeFight.addFatigue(delta, { lastTire = delta, say = "always" })
 end
 
 
@@ -911,8 +1003,7 @@ local function rest(busy, sitting)
 
     r = r * (Bridge.dt or 1) * restScale()
     r = r * fitnessRecoverMult(fitnessLevel())
-    BridgeFight.fatigue = math.max(0, BridgeFight.fatigue - r)
-    sayFatigue()
+    BridgeFight.addFatigue(-r, { say = "always" })
 end
 BridgeFight.rest = rest
 
@@ -942,11 +1033,9 @@ function BridgeFight.tireTree(axe, body)
     use = use * CHOP_STAMINA_MULT
     use = use * fitnessDrainMult(fitLevel)
     if use > 0 then
-        BridgeFight.lastTire = use
-        BridgeFight.fatigue = math.min(1, BridgeFight.fatigue + use)
+        BridgeFight.addFatigue(use, { lastTire = use, say = "always" })
         dbg(string.format("FIT chop L%d drain x%.2f rec x%.2f fatigue=%.2f",
             fitLevel, fitnessDrainMult(fitLevel), fitnessRecoverMult(fitLevel), BridgeFight.fatigue))
-        sayFatigue()
     end
     return use
 end
@@ -1002,11 +1091,12 @@ local function combatTextHit(victim, item, crit)
 end
 
 local function computeSwing(item, fixedDmg)
+    local P = BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub or {}
     local crit, critChance, critMult
-    if BridgeFight.swingCrit ~= nil then
-        crit = BridgeFight.swingCrit
-        critChance = BridgeFight.swingCritChance or 0
-        critMult = BridgeFight.swingCritMult or 1
+    if P.swingCrit ~= nil then
+        crit = P.swingCrit
+        critChance = P.swingCritChance or 0
+        critMult = P.swingCritMult or 1
     else
         crit, critChance, critMult = critRoll(item)
     end
@@ -1028,10 +1118,10 @@ local function computeSwing(item, fixedDmg)
         if crit then dmg = dmg * math.max(2, critMult) end
         dmg = dmg * mult
         dmg = dmg * (1 - TIRED_DAMAGE * BridgeFight.profile().damageScale * BridgeFight.fatigue)
-        if GROUND_BONUS_ON == 1 and BridgeFight.floorSwing then
+        if GROUND_BONUS_ON == 1 and P.floorSwing then
             dmg = dmg * math.max(critMult, 5)
         end
-        if BridgeFight.floorSwing then
+        if P.floorSwing then
             headFloor = ZombRand(2) > 0
             if headFloor then dmg = dmg * HEAD_SPLIT end
         end
@@ -1050,19 +1140,24 @@ local function computeSwing(item, fixedDmg)
     return crit, critChance, critMult, dmg, rawDmg, headFloor
 end
 
+function BridgeFight.confirmKill(victim)
+    pcall(function() BridgeCallout.kill(victim) end)
+    pcall(function() if BridgeKills ~= nil then BridgeKills.credit(victim) BridgeKills.confirm(victim) end end)
+end
+
 local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
     local isAnimal = instanceof(victim, "IsoAnimal")
     local range = (reach ~= nil and reach.range) or item:getMaxRange()
     local hitTol = (reach ~= nil and reach.hitTol) or 0.3
     if BridgeKnoxNpc ~= nil and BridgeKnoxNpc.isNpc(victim) then
         local d = dist(body, victim)
-        if d >= range + hitTol then return string.format("miss range d=%.2f r=%.2f", d, range) end
-        if wallBetween(body, victim) then return "miss wall" end
+        if d >= range + hitTol then return string.format("miss range d=%.2f r=%.2f", d, range), false end
+        if wallBetween(body, victim) then return "miss wall", false end
         local miss = 0
         if not noMiss then
             miss = missChance(body)
             if ZombRand(100) >= 100 - miss then
-                return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd)
+                return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd), false
             end
         end
         local crit, critChance, critMult, dmg, rawDmg, headFloor = computeSwing(item, fixedDmg)
@@ -1071,23 +1166,22 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
         BridgeKnoxNpc.hit(victim, body, item, dmg, crit)
         combatTextHit(victim, item, crit)
         tire(item, rawDmg, hpBefore, false, body)
-        pcall(function() if BridgeSkills ~= nil then BridgeSkills.add("Strength", 1, "hit") end end)
         vlog(string.format("hit knox npc %s dmg=%.2f hp=%.2f crit=%.0f%%", tostring(item:getType()),
             dmg, hpBefore, critChance))
-        return "hit"
+        return "hit", true
     end
     local fake = isAnimal and nil or getCell():getFakeZombieForHit()
     local d = dist(body, victim)
 
-    if d >= range + hitTol then return string.format("miss range d=%.2f r=%.2f", d, range) end
+    if d >= range + hitTol then return string.format("miss range d=%.2f r=%.2f", d, range), false end
     if isAnimal then
-        if victim:isDead() then return "miss dead" end
+        if victim:isDead() then return "miss dead", false end
     elseif kind ~= nil then
-        if kind == "dead" or kind == "invalid" then return "miss killdone" end
+        if kind == "dead" or kind == "invalid" then return "miss killdone", false end
     elseif victim:isOnKillDone() then
-        return "miss killdone"
+        return "miss killdone", false
     end
-    if wallBetween(body, victim) then return "miss wall" end
+    if wallBetween(body, victim) then return "miss wall", false end
 
     local miss = 0
     if not noMiss then
@@ -1095,7 +1189,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
         if ZombRand(100) >= 100 - miss then
             if not isAnimal then pcall(function() victim:setHitFromBehind(false) end) end
             if (BridgeFight.crowd or 0) >= 2 then pcall(function() BridgeCallout.noRoom() end) end
-            return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd)
+            return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd), false
         end
     end
 
@@ -1109,7 +1203,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
         tire(item, rawDmg, hpBefore, false, body)
         vlog(string.format("hit animal %s dmg=%.3f hp=%.2f%s crit=%.0f%%", tostring(item:getType()),
             dmg, hpBefore, crit and " CRIT" or "", critChance))
-        return "hit"
+        return "hit", false
     end
 
     local behind = body:isBehind(victim)
@@ -1121,9 +1215,10 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
     pcall(function() victim:setHitLegsWhileOnFloor(false) end)
 
 
-    local reaction = HIT_REACTION[BridgeFight.anim or ""] or ""
+    local P = BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub or {}
+    local reaction = HIT_REACTION[P.anim or ""] or ""
     if crit then
-        local cr = CRIT_REACTION[BridgeFight.anim or ""]
+        local cr = CRIT_REACTION[P.anim or ""]
         if cr ~= nil then reaction = cr end
     end
     pcall(function()
@@ -1152,8 +1247,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
     end
     victim:Hit(item, fake, dmg, false, 1, false)
 
-    pcall(function() BridgeCallout.kill(victim) end)
-    pcall(function() if BridgeKills ~= nil then BridgeKills.credit(victim) BridgeKills.confirm(victim) end end)
+    BridgeFight.confirmKill(victim)
 
     local floorHit = kind == "crawler" or kind == "downed"
     if kind == nil then floorHit = BridgeFight.isProne(victim) end
@@ -1179,8 +1273,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
         pcall(BridgeMelee.clearShoveStreak)
     end
 
-    pcall(function() BridgeSkills.add("Strength", 1, "hit") end)
-    return "hit"
+    return "hit", true
 end
 
 
@@ -1239,20 +1332,8 @@ end
 
 
 function BridgeFight.mode()
-    if BridgeFight.guardOnly then return BridgeData.COMBAT.bodyguard end
-    local m = BridgeData.COMBAT[BridgeData.combatOf(Bridge.store)] or BridgeData.COMBAT.bodyguard
-    if m.assist and (Bridge.time or 0) >= (BridgeFight.playerFightUntil or 0) then
-        return BridgeData.COMBAT.stayback or m
-    end
-    return m
-end
-
-local function logModeTransition(name, mode)
-    if BridgeFight.loggedMode == name then return end
-    BridgeFight.loggedMode = name
-    log(string.format("combat mode: %s engageSelf=%.1f engageRed=%.1f targetMax=%.1f approach=%.1f leash=%.1f",
-        tostring(name), mode.engageSelf or -1, mode.engageRed or -1, mode.targetMax or -1,
-        mode.approach or -1, mode.leash or -1))
+    if BridgeMelee ~= nil and type(BridgeMelee.mode) == "function" then return BridgeMelee.mode() end
+    return BridgeData.COMBAT.bodyguard
 end
 
 
@@ -1353,111 +1434,12 @@ function BridgeFight.ownerRisen(z, red)
     return ok and risen == true
 end
 
-local function validTargetUncached(z, body, red, mode)
-    mode = mode or BridgeFight.mode()
-    if z == nil then return false end
-    if type(z.isExistInTheWorld) == "function" then
-        local okWorld, inWorld = pcall(function() return z:isExistInTheWorld() end)
-        if okWorld and inWorld == false then return false end
-    end
-    local meetDefense = false
-    local anchor = red
-    if BridgeMeet ~= nil and type(BridgeMeet.selfDefense) == "function" and BridgeMeet.selfDefense() then
-        meetDefense = true
-        anchor = body
-    end
-    local keep = nightRelease(1, body)
-    local guardMax = BridgeData.COMBAT.bodyguard.targetMax * keep
-    if meetDefense then guardMax = 8.0 end
-    local targetMax = mode.targetMax * keep
-    local reachCtx = BridgeFight.weaponReach(body)
-    if BridgeKnoxNpc ~= nil and BridgeKnoxNpc.isNpc(z) then
-        if not BridgeKnoxNpc.hostile(z, red) then return false end
-        local cls = BridgeFight.classifyTarget(z)
-        if cls.kind == "dead" or cls.kind == "invalid" then return false end
-        if math.abs(z:getZ() - anchor:getZ()) >= 0.8 then return false end
-        if not visible(z, anchor) then return false end
-        if BridgeFight.guardOnly then
-            return dist(z, body) <= guardMax
-        end
-        local d = mode.rank == "self" and dist(z, body) or dist(z, red)
-        return d <= targetMax
-    end
-    if instanceof(z, "IsoAnimal") then
-        if BridgeAnimals == nil or not BridgeAnimals.hostile(z) then return false end
-        local cls = BridgeFight.classifyTarget(z)
-        if cls.kind == "dead" or cls.kind == "invalid" then return false end
-        if math.abs(z:getZ() - anchor:getZ()) >= 0.8 then return false end
-        if not visible(z, anchor) then return false end
-        if BridgeFight.guardOnly then
-            return dist(z, body) <= guardMax
-        end
-        return dist(z, body) <= targetMax
-    end
-    local cls = BridgeFight.classifyTarget(z)
-    if cls.kind == "dead" or cls.kind == "invalid" then return false end
-    if zsRisen(z, red) or zsHarmless(z) or isBody(z) then return false end
-    if remoteZombie(z) then
-        if dist(z, body) > reachCtx.range + reachCtx.hitTol then
-            BridgeFight.info = "target remote, out of reach"
-            return false
-        end
-    end
-    local thumping = false
-    local okThump, thumpState = pcall(z.getActionStateName, z)
-    if okThump then thumping = tostring(thumpState) == "thump" end
-    if thumping and barrierSide(z, body) then
-        BridgeFight.info = "target behind a barrier (thump)"
-        if not meetDefense then pcall(function() BridgeCallout.cantReach() end) end
-        return false
-    end
-
-    if visible(z, anchor) then
-        BridgeFight.unseenSince = nil
-    else
-        BridgeFight.unseenSince = BridgeFight.unseenSince or Bridge.time
-        if Bridge.time - BridgeFight.unseenSince > 60 then
-            BridgeFight.unseenSince = nil
-            BridgeFight.info = "target out of sight"
-            if not meetDefense then pcall(function() BridgeCallout.lostTarget() end) end
-            return false
-        end
-    end
-    if BridgeFight.guardOnly then
-        if dist(z, body) > guardMax then return false end
-    else
-        local d = mode.rank == "self" and dist(z, body) or dist(z, red)
-        if d > targetMax then return false end
-    end
-    if BridgeAim ~= nil and BridgeAim.zone.on and BridgeAim.inCone(z:getX(), z:getY(), z:getZ()) then
-        if dist(z, body) > reachCtx.range + reachCtx.hitTol then
-            BridgeFight.info = "target in the aim line, out of reach"
-            return false
-        end
-    end
-    return true
-end
-
-local validAt, validZ, validBody, validMode, validValue = nil, nil, nil, nil, false
-
-local function validTarget(z, body, red, mode)
-    mode = mode or BridgeFight.mode()
-    local tick = Bridge.time or 0
-    if validAt == tick and validZ == z and validBody == body and validMode == mode then
-        return validValue
-    end
-    local v = validTargetUncached(z, body, red, mode)
-    validAt, validZ, validBody, validMode, validValue = tick, z, body, mode, v
-    return v
-end
-
 BridgeFight.isBody = isBody
 BridgeFight.zsAlive = zsAlive
 BridgeFight.zsHealth = zsHealth
 BridgeFight.zsRisen = zsRisen
 BridgeFight.zsHarmless = zsHarmless
 BridgeFight.remoteZombie = remoteZombie
-BridgeFight.numberBan = numberBan
 BridgeFight.BARRIER_STATE = BARRIER_STATE
 BridgeFight.barrierSide = barrierSide
 BridgeFight.nightRange = nightRange
@@ -1465,7 +1447,6 @@ BridgeFight.nightRelease = nightRelease
 BridgeFight.weapon = weapon
 BridgeFight.weaponKind = weaponKind
 BridgeFight.hitTarget = hitTarget
-BridgeFight.validTarget = validTarget
 BridgeFight.critRoll = critRoll
 BridgeFight.aimBumpFor = aimBump
 BridgeFight.plantAimBump = plantAimBump
@@ -1480,7 +1461,7 @@ function BridgeFight.nearestInfo(body)
     if red == nil then return "no player" end
     local best, bestD, text = nil, math.huge, "none"
     pcall(function()
-        local S = BridgeFight.scan(body, red)
+        local S = BridgeFight.combatSnapshot(body, red)
         if S ~= nil and S.enemies ~= nil then
             for i = 1, #S.enemies do
                 local e = S.enemies[i]
@@ -1494,9 +1475,9 @@ function BridgeFight.nearestInfo(body)
         end
         if best ~= nil then
             local banned = false
-            local b = BridgeFight.blacklist[best]
-            if type(b) == "number" then banned = numberBan(best, b)
-            elseif b ~= nil and b.untilT > Bridge.time then banned = true end
+            if BridgeMelee ~= nil and type(BridgeMelee.blacklistCheck) == "function" then
+                pcall(function() banned = BridgeMelee.blacklistCheck(best, body, red, nil) == true end)
+            end
             local see = false
             pcall(function() see = body:CanSee(best) end)
             text = string.format("dred=%.1f dself=%.1f st=%s hp=%.2f banned=%s see=%s", dist(best, red),
@@ -1510,10 +1491,10 @@ end
 
 
 function BridgeFight.resetFatigue()
-    BridgeFight.fatigue = 0
-    BridgeFight.saidTired = false
-    BridgeFight.saidLevel = 0
-    BridgeFight.recoveredSaid = nil
+    BridgeFight.addFatigue(-(tonumber(BridgeFight.fatigue) or 0), { say = "none" })
+    BridgeFight.fatigueSpeech.tired = false
+    BridgeFight.fatigueSpeech.level = 0
+    BridgeFight.fatigueSpeech.recovered = nil
 end
 
 
@@ -1553,10 +1534,10 @@ function BridgeFight.applyStamina(rec)
     if now ~= nil and at ~= nil and now > at then elapsed = now - at end
     local left = saved - elapsed / FATIGUE_FULL_HOURS
     if left < 0 then left = 0 end
-    BridgeFight.fatigue = left
-    BridgeFight.saidTired = false
-    BridgeFight.saidLevel = 0
-    BridgeFight.recoveredSaid = nil
+    BridgeFight.addFatigue(left - (tonumber(BridgeFight.fatigue) or 0), { say = "none" })
+    BridgeFight.fatigueSpeech.tired = false
+    BridgeFight.fatigueSpeech.level = 0
+    BridgeFight.fatigueSpeech.recovered = nil
     if Bridge ~= nil and Bridge.mp and BridgeData ~= nil and BridgeData.owner ~= nil then
         pcall(function() sendClientCommand(BridgeData.owner(), "Bridge", "state", { fatigue = left }) end)
     end
@@ -1578,24 +1559,6 @@ FOOT.STEP_MAX = 72
 FOOT.STALL = 30
 FOOT.ARRIVE = 0.35
 
-FLEE.ON              = true
-FLEE.SECTOR_R        = 2.2
-FLEE.GUN_SECTOR_R    = 3.2
-FLEE.GUN_CROWD_R     = 5.0
-FLEE.GUN_ENTER_SECTORS = 5
-FLEE.ENTER_SECTORS   = 5
-FLEE.ENTER_PRESS     = 3
-FLEE.EXIT_SECTORS    = 3
-FLEE.EXIT_NEAR       = 3
-FLEE.CLEAR_TICKS     = 22
-FLEE.LOCKOUT         = 60
-FLEE.LEASH_MULT      = 1.5
-FLEE.BURST_MIN       = 2.0
-FLEE.BURST_MAX       = 4.0
-FLEE.REPLAN          = 20
-FLEE.STUCK           = 30
-FLEE.MAX_FAILS       = 3
-
 BridgeFight.stepUntil = 0
 BridgeFight.stepGoalX = nil
 BridgeFight.stepGoalY = nil
@@ -1613,17 +1576,19 @@ BridgeFight.stepScan = nil
 BridgeFight.stepScanBody = nil
 BridgeFight.stepScanAt = nil
 
+function BridgeFight.clearStepRecord()
+    BridgeFight.stepUntil = 0
+    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = nil, nil, nil
+    BridgeFight.stepTarget, BridgeFight.stepWhy = nil, nil
+    BridgeFight.stepBump = nil
+    BridgeFight.stepStart = nil
+    BridgeFight.stepThreatX, BridgeFight.stepThreatY = nil, nil
+    BridgeFight.stepLastCrowdDist = nil
+    BridgeFight.stepScan, BridgeFight.stepScanBody, BridgeFight.stepScanAt = nil, nil, nil
+    BridgeFight.stepOwner = nil
+end
+
 BridgeFight.flee = false
-BridgeFight.fleeClearAt = nil
-BridgeFight.fleeUntil = 0
-BridgeFight.fleeGoalX = nil
-BridgeFight.fleeGoalY = nil
-BridgeFight.fleeGoalZ = nil
-BridgeFight.fleeNext = 0
-BridgeFight.fleeFails = 0
-BridgeFight.fleePathAt = nil
-BridgeFight.fleePathX = nil
-BridgeFight.fleePathY = nil
 BridgeFight.pressN = 0
 BridgeFight.sectorN = 0
 BridgeFight.opposite = 0
@@ -1650,31 +1615,11 @@ local function posOf(z)
 end
 BridgeFight.posOf = posOf
 
-local function meleeEngageRadius(body, red, mode)
-    mode = mode or BridgeFight.mode()
-    local engageSelf = mode.engageSelf or 0
-    local engageRed = mode.engageRed or 0
-    local meetDefense = false
-    if BridgeMeet ~= nil and type(BridgeMeet.selfDefense) == "function" and BridgeMeet.selfDefense() then
-        meetDefense = true
-        engageSelf = 8.0
-    else
-        local night = nightRange(1, body)
-        engageSelf = engageSelf * night
-        engageRed = engageRed * night
-    end
-    if engageSelf < 0 then engageSelf = 0 end
-    if engageRed < 0 then engageRed = 0 end
-    local guardOnly = BridgeFight.guardOnly
-    if meetDefense or guardOnly or red == nil then return engageSelf end
-    return math.max(engageSelf, engageRed)
-end
-BridgeFight.meleeEngageRadius = meleeEngageRadius
-
 local snapshotMemo = nil
 
 local function combatSnapshot(body, red)
     if body == nil then return nil end
+    local FLEE = BridgeMelee.FLEE
     local tick = Bridge.tick or 0
     local target = BridgeFight.target
     local mode = BridgeFight.mode()
@@ -1688,7 +1633,7 @@ local function combatSnapshot(body, red)
         end
     end
     local radius = aggLimit
-    local engage = meleeEngageRadius(body, red, mode)
+    local engage = BridgeMelee.engageRadius(body, red, mode)
     if engage + 0.2 > radius then radius = engage + 0.2 end
     local wr = BridgeFight.weaponReach(body)
     if wr.range + 0.5 > radius then radius = wr.range + 0.5 end
@@ -1706,7 +1651,7 @@ local function combatSnapshot(body, red)
     local out = { n = 0, pressN = 0, nearN = 0, otherNear = 0, g2 = 0, g25 = 0, pushX = 0, pushY = 0,
                   cx = nil, cy = nil, centerDist = nil, threat = nil, threatD = math.huge,
                   standThreat = nil, standD = math.huge, pressThreat = nil, pressD = math.huge,
-                  threats = {}, enemies = {},
+                  crowded = false, enemies = {},
                   sectorMask = 0, sectorN = 0, opposite = 0,
                   sectorMaskGun = 0, sectorNGun = 0, oppositeGun = 0,
                   sectorMaskCrowd = 0, sectorNCrowd = 0, oppositeCrowd = 0,
@@ -1798,9 +1743,6 @@ local function combatSnapshot(body, red)
                 cn = cn + 1
                 sumX, sumY = sumX + zx, sumY + zy
             end
-            out.threats[#out.threats + 1] = {
-                z = z, d = dSelf, pressing = pressing, crawling = crawling, ang = ang,
-            }
         end
         if dSelf < out.threatD then
             out.threatD, out.threat = dSelf, z
@@ -1887,7 +1829,7 @@ local function combatSnapshot(body, red)
             out.oppositeCrowd = out.oppositeCrowd + 1
         end
     end
-    out.crowdN, out.crowdX, out.crowdY = cn, out.cx, out.cy
+    out.crowded = out.otherNear >= 1 or (out.nearN >= 1 and out.pressN >= 2)
     snapshotMemo = { tick = tick, body = body, red = red, target = target, radius = radius,
         aggLimit = aggLimit, mode = mode, S = out }
     return out
@@ -1993,39 +1935,17 @@ BridgeFight.footBump = FOOT.footBump
 
 function FOOT.footEnd(body)
     if body == nil and Bridge ~= nil then body = Bridge.body end
+    local owner = BridgeFight.stepOwner
     local bump = BridgeFight.stepBump
-    if body ~= nil and bump ~= nil then
-        pcall(function() body:setAnimatingBackwards(false) end)
-        pcall(function() if tostring(body:getBumpType()) == bump then body:setBumpType("") end end)
-    end
+    BridgeFight.clearCombatPose(body, "gun_step", bump)
     BridgeMove.walkType = "Walk"
-    BridgeFight.stepBump = nil
-    BridgeFight.stepUntil = 0
-    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = nil, nil, nil
-    BridgeFight.stepTarget, BridgeFight.stepWhy = nil, nil
-    BridgeFight.stepStart = nil
-    BridgeFight.stepThreatX, BridgeFight.stepThreatY = nil, nil
-    BridgeFight.stepLastCrowdDist = nil
-    BridgeFight.stepScan, BridgeFight.stepScanBody, BridgeFight.stepScanAt = nil, nil, nil
-    BridgeFight.stepOwner = nil
-    if BridgeFight.state == "step" then BridgeFight.state = "idle" end
-    BridgeFight.stepReadyAt = Bridge.time + FOOT.COOLDOWN
+    if owner ~= "melee" then
+        BridgeFight.clearStepRecord()
+        if BridgeFight.state == "step" then setFightState("idle") end
+        BridgeFight.stepReadyAt = Bridge.time + FOOT.COOLDOWN
+    end
 end
-
-function FOOT.footReset(body)
-    FOOT.footEnd(body)
-    BridgeFight.stepStallAt = nil
-    BridgeFight.stepReadyAt = 0
-end
-
-function FOOT.escapeReset()
-    BridgeFight.flee = false
-    BridgeFight.fleeClearAt = nil
-    BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = nil, nil, nil
-    BridgeFight.fleeNext = 0
-    BridgeFight.fleeFails = 0
-    BridgeFight.fleePathAt, BridgeFight.fleePathX, BridgeFight.fleePathY = nil, nil, nil
-end
+BridgeFight.footEnd = FOOT.footEnd
 
 function FOOT.footFinish(body, red, why)
     local before = BridgeFight.stepLastCrowdDist
@@ -2043,6 +1963,148 @@ function FOOT.footFinish(body, red, why)
     FOOT.footEnd(body)
 end
 
+local function gateToGap(body, red, t, mode, x, y, maxGap)
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
+    local dx, dy = x - bx, y - by
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 0.001 then return nil end
+    local s = 1
+    if t ~= nil then
+        local ux, uy = dx / len, dy / len
+        local wx, wy = bx - t:getX(), by - t:getY()
+        local c = wx * wx + wy * wy - maxGap * maxGap
+        if c > 0 then return nil end
+        local b = 2 * (wx * ux + wy * uy)
+        local disc = b * b - 4 * c
+        if disc < 0 then return nil end
+        local maxS = (-b + math.sqrt(disc)) / 2
+        if maxS < 0 then return nil end
+        if maxS < len then s = maxS / len end
+    end
+    if s < 0.2 then return nil end
+    local gx, gy = bx + dx * s, by + dy * s
+    if not BridgeFight.footClear(body, gx, gy, bz) then return nil end
+    local rx, ry = red:getX(), red:getY()
+    local leash = BridgeFight.footLeash(mode)
+    local lx, ly = gx - rx, gy - ry
+    if lx * lx + ly * ly > leash * leash then return nil end
+    return gx, gy
+end
+
+function FOOT.resolveStepGoal(body, red, t, mode, S, opts)
+    opts = opts or {}
+    local bx, by = body:getX(), body:getY()
+    local step = tonumber(opts.step) or FOOT.STEP
+    local leashMult = opts.leashMult
+    local pressN = S ~= nil and (S.pressN or 0) or 0
+    local pushX = S ~= nil and S.pushX or 0
+    local pushY = S ~= nil and S.pushY or 0
+    local function tryEscape()
+        if BridgeFight.escapePoint == nil then return nil end
+        local leash = BridgeFight.footLeash(mode)
+        if leashMult ~= nil then leash = leash * leashMult end
+        local ex, ey = nil, nil
+        pcall(function()
+            ex, ey = BridgeFight.escapePoint(body, red, S, mode, opts.escapeRadii, leash)
+        end)
+        return ex, ey
+    end
+    local function tryGate(x, y, how)
+        if x == nil then return nil end
+        if opts.gateThreat ~= nil then
+            local gx, gy = gateToGap(body, red, opts.gateThreat, mode, x, y, opts.maxGap)
+            if gx == nil then return nil end
+            return gx, gy, how
+        end
+        return x, y, how
+    end
+    local dirX, dirY = 0, 0
+    if opts.escapeAsGoal then
+        local ex, ey = tryEscape()
+        if ex ~= nil then
+            local gx, gy, how = tryGate(ex, ey, "escape")
+            if gx ~= nil then return gx, gy, how end
+        end
+        local ref = opts.fallbackT
+        if ref ~= nil then dirX, dirY = bx - ref:getX(), by - ref:getY() end
+        if pressN >= 2 then dirX, dirY = pushX, pushY end
+        local size = math.sqrt(dirX * dirX + dirY * dirY)
+        if size < 0.001 and S ~= nil and S.cx ~= nil then
+            dirX, dirY = bx - S.cx, by - S.cy
+            size = math.sqrt(dirX * dirX + dirY * dirY)
+        end
+        if size < 0.001 and ref ~= nil then
+            dirX, dirY = bx - ref:getX(), by - ref:getY()
+        end
+    else
+        if pressN >= 2 then
+            dirX, dirY = pushX, pushY
+        else
+            local ex, ey = tryEscape()
+            if ex ~= nil then dirX, dirY = ex - bx, ey - by else dirX, dirY = 0, 0 end
+        end
+        local size = math.sqrt(dirX * dirX + dirY * dirY)
+        if size < 0.001 and S ~= nil and S.cx ~= nil then
+            dirX, dirY = bx - S.cx, by - S.cy
+            size = math.sqrt(dirX * dirX + dirY * dirY)
+        end
+        if size < 0.001 and opts.fallbackT ~= nil then
+            dirX, dirY = bx - opts.fallbackT:getX(), by - opts.fallbackT:getY()
+        end
+    end
+    local size = math.sqrt(dirX * dirX + dirY * dirY)
+    local x, y, how = nil, nil, nil
+    local cx, cy = BridgeFight.footCandidate(body, red, mode, dirX, dirY, step, "push", leashMult)
+    if cx ~= nil then
+        x, y, how = tryGate(cx, cy, "push")
+    end
+    if x == nil and size > 0.001 then
+        local px, py = -dirY / size, dirX / size
+        local refX, refY = nil, nil
+        if S ~= nil and S.cx ~= nil then refX, refY = S.cx, S.cy
+        elseif opts.sideRef ~= nil then refX, refY = opts.sideRef:getX(), opts.sideRef:getY() end
+        if refX ~= nil then
+            local d1 = (bx + px - refX) ^ 2 + (by + py - refY) ^ 2
+            local d2 = (bx - px - refX) ^ 2 + (by - py - refY) ^ 2
+            if d2 > d1 then px, py = -px, -py end
+        end
+        local sx, sy = BridgeFight.footCandidate(body, red, mode, px, py, step, "side", leashMult)
+        if sx ~= nil then
+            x, y, how = tryGate(sx, sy, "side")
+        end
+    end
+    if x == nil then
+        local bestX, bestY, bestDot = nil, nil, nil
+        local outR = opts.outRadius or FOOT.OUT
+        for i = 0, 7 do
+            local a = i * math.pi / 4
+            local ox, oy = math.cos(a), math.sin(a)
+            local px, py = BridgeFight.footPoint(body, ox, oy, outR)
+            if px ~= nil then
+                local fits = true
+                if opts.outFit ~= nil then fits = opts.outFit(px, py) end
+                local dot = 0
+                if size > 0.001 then dot = (ox * dirX + oy * dirY) / size end
+                if fits and (bestDot == nil or dot > bestDot) then
+                    bestX, bestY, bestDot = px, py, dot
+                end
+            end
+        end
+        if bestX ~= nil then
+            local rx, ry = red:getX(), red:getY()
+            local leash = BridgeFight.footLeash(mode)
+            if leashMult ~= nil then leash = leash * leashMult end
+            local ddx, ddy = bestX - rx, bestY - ry
+            if ddx * ddx + ddy * ddy <= leash * leash then
+                x, y, how = bestX, bestY, "out"
+            end
+        end
+    end
+    if x == nil then return nil end
+    return x, y, how
+end
+BridgeFight.resolveStepGoal = FOOT.resolveStepGoal
+
 function FOOT.footStart(body, red, t, mode, range, opts, scan)
     local gun = opts ~= nil and opts.gun == true
     if not gun then return false end
@@ -2051,10 +2113,9 @@ function FOOT.footStart(body, red, t, mode, range, opts, scan)
     local S = scan or combatSnapshot(body, red)
     BridgeFight.stepScan, BridgeFight.stepScanBody, BridgeFight.stepScanAt = S, body, Bridge.time
     local d = (t ~= nil) and dist(body, t) or math.huge
-    local tooClose = false
-    local crowded = S.otherNear >= 1 or (S.nearN >= 1 and S.pressN >= 2)
+    local crowded = S.crowded == true
     local danger = false
-    tooClose = t ~= nil and d < (opts.floor or 0)
+    local tooClose = t ~= nil and d < (opts.floor or 0)
     if BridgeGunfight ~= nil and type(BridgeGunfight.crowdDanger) == "function" then
         pcall(function() danger = BridgeGunfight.crowdDanger(S) == true end)
     end
@@ -2078,92 +2139,35 @@ function FOOT.footStart(body, red, t, mode, range, opts, scan)
     if room > 0 and room < step then step = room end
     if step < 0.3 then return false end
 
-    local bx, by = body:getX(), body:getY()
-    local dirX, dirY = S.pushX, S.pushY
-    if (S.pressN or 0) >= 2 then
-        dirX, dirY = S.pushX, S.pushY
-    else
-        local ex, ey = nil, nil
-        if BridgeFight.escapePoint ~= nil then
-            local leash = FOOT.footLeash(mode)
-            if opts.leashMult ~= nil then leash = leash * opts.leashMult end
-            pcall(function()
-                ex, ey = BridgeFight.escapePoint(body, red, S, mode,
-                    { tonumber(opts.preferred) or 1.2, tonumber(opts.floor) or 1.2 }, leash)
-            end)
-        end
-        if ex ~= nil then
-            dirX, dirY = ex - bx, ey - by
-        else
-            dirX, dirY = 0, 0
-        end
-    end
-    local size = math.sqrt(dirX * dirX + dirY * dirY)
-    if size < 0.001 and S.cx ~= nil then
-        dirX, dirY = bx - S.cx, by - S.cy
-        size = math.sqrt(dirX * dirX + dirY * dirY)
-    end
-    if size < 0.001 and t ~= nil then
-        dirX, dirY = bx - t:getX(), by - t:getY()
-        size = math.sqrt(dirX * dirX + dirY * dirY)
-    end
-
-    local leashMult = opts.leashMult
-    local x, y, how = FOOT.footCandidate(body, red, mode, dirX, dirY, step, "push", leashMult)
-    if x == nil and size > 0.001 then
-        local px, py = -dirY / size, dirX / size
-        if S.cx ~= nil then
-            local d1 = (bx + px - S.cx) ^ 2 + (by + py - S.cy) ^ 2
-            local d2 = (bx - px - S.cx) ^ 2 + (by - py - S.cy) ^ 2
-            if d2 > d1 then px, py = -px, -py end
-        elseif t ~= nil then
-            local d1 = (bx + px - t:getX()) ^ 2 + (by + py - t:getY()) ^ 2
-            local d2 = (bx - px - t:getX()) ^ 2 + (by - py - t:getY()) ^ 2
-            if d2 > d1 then px, py = -px, -py end
-        end
-        x, y, how = FOOT.footCandidate(body, red, mode, px, py, step, "side", leashMult)
-    end
-    if x == nil then
-        local bestX, bestY, bestDot = nil, nil, nil
-        for i = 0, 7 do
-            local a = i * math.pi / 4
-            local ox, oy = math.cos(a), math.sin(a)
-            local px, py = FOOT.footPoint(body, ox, oy, FOOT.OUT)
-            if px ~= nil then
-                local fits = true
-                if range ~= nil and t ~= nil then
-                    local gx, gy = px - t:getX(), py - t:getY()
-                    fits = gx * gx + gy * gy <= (range - 0.1) * (range - 0.1)
-                end
-                local dot = 0
-                if size > 0.001 then dot = (ox * dirX + oy * dirY) / size end
-                if fits and (bestDot == nil or dot > bestDot) then
-                    bestX, bestY, bestDot = px, py, dot
-                end
+    local x, y, how = FOOT.resolveStepGoal(body, red, t, mode, S, {
+        escapeAsGoal = false,
+        escapeRadii = { tonumber(opts.preferred) or 1.2, tonumber(opts.floor) or 1.2 },
+        step = step,
+        fallbackT = t,
+        sideRef = t,
+        outRadius = FOOT.OUT,
+        leashMult = opts.leashMult,
+        outFit = function(px, py)
+            if range ~= nil and t ~= nil then
+                local gx, gy = px - t:getX(), py - t:getY()
+                return gx * gx + gy * gy <= (range - 0.1) * (range - 0.1)
             end
-        end
-        if bestX ~= nil then
-            local rx, ry = red:getX(), red:getY()
-            local leash = FOOT.footLeash(mode)
-            if leashMult ~= nil then leash = leash * leashMult end
-            local ddx, ddy = bestX - rx, bestY - ry
-            if ddx * ddx + ddy * ddy <= leash * leash then
-                x, y, how = bestX, bestY, "out"
-            end
-        end
-    end
+            return true
+        end,
+    })
     if x == nil then
         vlog(string.format("footwork reject: press=%d near=%d other=%d push=%.2f,%.2f d=%.2f",
             S.pressN, S.nearN, S.otherNear, S.pushX, S.pushY, d))
         return false
     end
 
+    local bx, by = body:getX(), body:getY()
     local len = math.sqrt((x - bx) ^ 2 + (y - by) ^ 2)
     local bump = FOOT.footBump(body)
     local threat = S.threat or t
-    BridgeFight.state = "step"
+    setFightState("step")
     BridgeFight.stepOwner = "gun"
-    BridgeFight.stepBump = bump
+    BridgeFight.setCombatPose(body, "gun_step", bump, true)
     BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = x, y, body:getZ()
     BridgeFight.stepTarget = t
     BridgeFight.stepWhy = how
@@ -2172,7 +2176,12 @@ function FOOT.footStart(body, red, t, mode, range, opts, scan)
     BridgeFight.stepLastCrowdDist = S.centerDist
     BridgeFight.stepThreatX = threat ~= nil and threat:getX() or nil
     BridgeFight.stepThreatY = threat ~= nil and threat:getY() or nil
-    BridgeFight.info = string.format("step %s %.1f", tostring(how), len)
+    local stepInfo = string.format("step %s %.1f", tostring(how), len)
+    if BridgeMelee ~= nil and type(BridgeMelee.publishFacade) == "function" then
+        BridgeMelee.publishFacade({ info = stepInfo })
+    else
+        BridgeFight.info = stepInfo
+    end
     vlog(string.format("footwork step %s len=%.2f step=%.2f reach=%.2f gap=%.2f press=%d near=%d other=%d push=%.2f,%.2f crowd=%.2f bump=%s",
         tostring(how), len, step, range or -1, d, S.pressN, S.nearN, S.otherNear, S.pushX, S.pushY, S.centerDist or -1, bump))
     return true
@@ -2181,6 +2190,7 @@ end
 function FOOT.footTick(body, red, t, mode, range, opts, scan)
     local gun = opts ~= nil and opts.gun == true
     if not gun then return false end
+    if BridgeFight.state == "step" and BridgeFight.stepOwner ~= "gun" then return false end
     if BridgeFight.state == "step" then
         local valid = false
         if t ~= nil and opts.validTarget ~= nil then
@@ -2221,8 +2231,7 @@ function FOOT.footTick(body, red, t, mode, range, opts, scan)
             FOOT.footFinish(body, red, "blocked")
             return false
         end
-        pcall(function() body:setBumpType(bump) end)
-        pcall(function() body:setAnimatingBackwards(true) end)
+        if bump ~= nil then BridgeFight.setCombatPose(body, "gun_step", bump, true) end
         local tx, ty = BridgeFight.stepThreatX, BridgeFight.stepThreatY
         if tx == nil and t ~= nil then tx, ty = t:getX(), t:getY() end
         if tx ~= nil then pcall(function() body:faceLocationF(tx, ty) end) end
@@ -2296,74 +2305,12 @@ end
 BridgeFight.escapePoint = FOOT.escapePoint
 
 function FOOT.fleeTick(body, red, mode, S, gunMode)
+    local FLEE = BridgeMelee.FLEE
+    local M = BridgeMelee.s
     local bx, by, bz = body:getX(), body:getY(), body:getZ()
-    local sectors = gunMode == true and (S.sectorNGun or 0) or (S.sectorN or 0)
-    local nearN = S.nearN or 0
-    local panicHold = gunMode == true and (S.g2 or 0) >= 2 and (S.pressN or 0) >= 2
-
-    if not panicHold and sectors <= FLEE.EXIT_SECTORS and nearN < FLEE.EXIT_NEAR then
-        if BridgeFight.fleeClearAt == nil then BridgeFight.fleeClearAt = Bridge.time end
-        local clearFor = Bridge.time - BridgeFight.fleeClearAt
-        if clearFor >= FLEE.CLEAR_TICKS then
-            BridgeFight.flee = false
-            BridgeFight.fleeUntil = Bridge.time + FLEE.LOCKOUT
-            BridgeFight.fleeClearAt = nil
-            BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = nil, nil, nil
-            BridgeFight.fleePathAt, BridgeFight.fleePathX, BridgeFight.fleePathY = nil, nil, nil
-            BridgeFight.state = "idle"
-            BridgeFight.info = "flee end"
-            BridgeMove.walkType = "Walk"
-            pcall(function() BridgeMove.stopPath(body) end)
-            if BridgeGunfight ~= nil and BridgeGunfight.isAssigned(body) then
-                pcall(function() BridgeGunfight.resetAim(body, "flee end") end)
-            end
-            vlog(string.format("flee end clearFor=%d sectors=%d nearN=%d gun=%s ring=%.1f",
-                clearFor, sectors, nearN, tostring(gunMode == true), gunMode == true and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R))
-            vlog(string.format("flee lockout until=%d", BridgeFight.fleeUntil))
-            return false
-        end
-    elseif BridgeFight.fleeClearAt ~= nil then
-        BridgeFight.fleeClearAt = nil
-    end
-
-    if BridgeFight.fleePathAt == nil then
-        BridgeFight.fleePathAt = Bridge.time
-        BridgeFight.fleePathX, BridgeFight.fleePathY = bx, by
-    elseif Bridge.time - BridgeFight.fleePathAt >= FLEE.STUCK then
-        local px, py = BridgeFight.fleePathX or bx, BridgeFight.fleePathY or by
-        local moved = math.sqrt((bx - px) * (bx - px) + (by - py) * (by - py))
-        if moved < 0.4 then
-            BridgeFight.fleeFails = (BridgeFight.fleeFails or 0) + 1
-            vlog(string.format("flee blocked reason=stuck moved=%.2f fails=%d", moved, BridgeFight.fleeFails))
-            BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = nil, nil, nil
-            BridgeFight.fleeNext = 0
-            if BridgeFight.fleeFails >= FLEE.MAX_FAILS * 2 then
-                BridgeFight.flee = false
-                BridgeFight.fleeUntil = Bridge.time + FLEE.LOCKOUT
-                BridgeFight.fleeClearAt = nil
-                BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = nil, nil, nil
-                BridgeFight.fleePathAt, BridgeFight.fleePathX, BridgeFight.fleePathY = nil, nil, nil
-                BridgeFight.state = "idle"
-                BridgeFight.info = "flee end"
-                BridgeMove.walkType = "Walk"
-                pcall(function() BridgeMove.stopPath(body) end)
-                if BridgeGunfight ~= nil and BridgeGunfight.isAssigned(body) then
-                    pcall(function() BridgeGunfight.resetAim(body, "flee end") end)
-                end
-                vlog(string.format("flee end reason=stuck sectors=%d gun=%s ring=%.1f",
-                    sectors, tostring(gunMode == true), gunMode == true and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R))
-                return false
-            end
-        else
-            BridgeFight.fleeFails = 0
-        end
-        BridgeFight.fleePathAt = Bridge.time
-        BridgeFight.fleePathX, BridgeFight.fleePathY = bx, by
-    end
-
-    local gx, gy = BridgeFight.fleeGoalX, BridgeFight.fleeGoalY
-    if gx == nil or Bridge.time >= (BridgeFight.fleeNext or 0) then
-        local forcePlayer = (BridgeFight.fleeFails or 0) >= FLEE.MAX_FAILS
+    local gx, gy = M.fleeGoalX, M.fleeGoalY
+    if gx == nil or Bridge.time >= (M.fleeNext or 0) then
+        local forcePlayer = (M.fleeFails or 0) >= FLEE.MAX_FAILS
         local playerSafe = false
         if forcePlayer then
             playerSafe = true
@@ -2406,13 +2353,13 @@ function FOOT.fleeTick(body, red, mode, S, gunMode)
             len = FLEE.BURST_MAX
         end
         if len < 0.001 then return true end
-        BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = gx, gy, bz
-        BridgeFight.fleeNext = Bridge.time + FLEE.REPLAN
-        BridgeFight.state = "idle"
+        M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = gx, gy, bz
+        M.fleeNext = Bridge.time + FLEE.REPLAN
+        setFightState("idle")
         pcall(function() BridgeMove.stopPath(body) end)
     end
 
-    local goalZ = BridgeFight.fleeGoalZ or bz
+    local goalZ = M.fleeGoalZ or bz
     local straight = FOOT.footClear(body, gx, gy, goalZ)
     pcall(function() body:faceLocationF(gx, gy) end)
     local ran = false
@@ -2428,14 +2375,15 @@ function FOOT.fleeTick(body, red, mode, S, gunMode)
     if Bridge.verbose and (Bridge.time % 10) == 0 then
         vlog(string.format("flee step goal=%.2f,%.2f dist=%.2f player=%s run=%s fails=%d",
             gx, gy, dist(body, red), tostring(dist(body, red) <= mode.leash * FLEE.LEASH_MULT),
-            tostring(ran), BridgeFight.fleeFails or 0))
+            tostring(ran), M.fleeFails or 0))
     end
     return true
 end
+BridgeFight.fleeTick = FOOT.fleeTick
 
 function BridgeFight.handoffMelee(body, reason, info)
-    if BridgeMelee ~= nil and type(BridgeMelee.reset) == "function" then
-        pcall(BridgeMelee.reset, body, reason or "handoff", info)
+    if BridgeMelee ~= nil and type(BridgeMelee.resetCombat) == "function" then
+        pcall(BridgeMelee.resetCombat, body, reason or "handoff", info)
         return
     end
     BridgeFight.target = nil
@@ -2443,44 +2391,32 @@ function BridgeFight.handoffMelee(body, reason, info)
     if info ~= nil then BridgeFight.info = info end
 end
 
-function BridgeFight.reset(body)
-    if BridgeMelee ~= nil and type(BridgeMelee.reset) == "function" then
-        pcall(BridgeMelee.reset, body, "reset")
-    end
-    if body ~= nil and BridgeMove ~= nil then pcall(BridgeMove.releaseBump, body) end
-    BridgeFight.aimBump = nil
+function BridgeFight.resetExecution(body)
+    if body ~= nil and BridgeMove ~= nil and BridgeMove.releaseBump ~= nil then pcall(BridgeMove.releaseBump, body) end
+    BridgeFight.resetCombatPose(body)
+    BridgeFight.clearStepRecord()
+    BridgeFight.stepStallAt = nil
+    BridgeFight.stepReadyAt = 0
     BridgeFight.playerTarget = nil
     BridgeFight.playerFightUntil = 0
     BridgeFight.lastHitChar = nil
     BridgeFight.lastHitHealth = nil
-    BridgeFight.flee = false
-    BridgeFight.fleeUntil = 0
-    FOOT.footReset(body)
-    FOOT.escapeReset()
+    if BridgeMelee == nil or BridgeMelee.s == nil then
+        BridgeFight.flee = false
+        BridgeFight.gunShoveSwing = false
+    end
+end
+
+function BridgeFight.reset(body)
+    if BridgeMelee ~= nil and type(BridgeMelee.resetCombat) == "function" then
+        pcall(BridgeMelee.resetCombat, body, "reset")
+    end
+    BridgeFight.resetExecution(body)
     if BridgeGunfight ~= nil and BridgeGunfight.reset ~= nil then pcall(BridgeGunfight.reset) end
 end
 
 
 
-
-function FOOT.watchCrawlers(body, red)
-    if not (Bridge.verbose and Bridge.every(60, 20)) then return end
-    pcall(function()
-        local S = BridgeFight.scan(body, red)
-        if S == nil or S.enemies == nil then return end
-        for i = 1, #S.enemies do
-            local e = S.enemies[i]
-            local z = e.z
-            if z ~= nil and z ~= body and e.kind == "crawler" and e.dSelf < 4 then
-                local stateName = "?"
-                pcall(function() stateName = tostring(z:getActionStateName()) end)
-                vlog(string.format("crawler d=%.2f dred=%.2f state=%s seen=%s target=%s fight=%s info=%s",
-                    e.dSelf, e.dRed, stateName, tostring(visible(z, red)),
-                    tostring(BridgeFight.target == z), tostring(BridgeFight.state), tostring(BridgeFight.info)))
-            end
-        end
-    end)
-end
 
 local hitCapCache = {}
 local function hitCap(item)
@@ -2496,82 +2432,94 @@ local function hitCap(item)
 end
 BridgeFight.hitCap = hitCap
 
-local function extraTargets(body, item, primary, want, reach)
+function BridgeFight.arcTargets(body, S, opts)
+    opts = opts or {}
     local out = {}
-    if want <= 0 then return out end
-    local range, minAngle = nil, nil
-    local hitTol = 0.3
-    if reach ~= nil then
-        range, minAngle, hitTol = reach.range, reach.minAngle, reach.hitTol
-    else
-        range, minAngle = 1.0, 0
-        pcall(function() range = item:getMaxRange() end)
-        pcall(function() minAngle = item:getMinAngle() end)
-    end
+    if body == nil then return out end
+    local red = opts.red
+    if red == nil then red = BridgeData.owner() end
+    if S == nil then S = BridgeFight.scan(body, red) end
+    if S == nil or S.enemies == nil then return out end
+    local range = tonumber(opts.range) or 1.0
+    local minAngle = tonumber(opts.minAngle) or 0
+    local cap = tonumber(opts.cap) or 0
+    if cap <= 0 then return out end
+    local primary = opts.primary
+    local filter = opts.filter
     local fx, fy = 0, 0
     pcall(function() fx, fy = body:getForwardDirectionX(), body:getForwardDirectionY() end)
-    local red = BridgeData.owner()
-    local cands = {}
-    pcall(function()
-        local S = BridgeFight.scan(body, red)
-        if S == nil or S.enemies == nil then return end
-        local bx, by, bz = body:getX(), body:getY(), body:getZ()
-        for i = 1, #S.enemies do
-            local e = S.enemies[i]
-            local z = e.z
-            if z ~= nil and z ~= primary and z ~= body and not e.npc and e.targetable
-                and not instanceof(z, "IsoPlayer") and (red == nil or z ~= red) then
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
+    for i = 1, #S.enemies do
+        local e = S.enemies[i]
+        local z = e.z
+        if z ~= nil and z ~= body and z ~= primary and z ~= red and not e.npc
+                and not instanceof(z, "IsoPlayer") then
+            local ok = true
+            if filter ~= nil then ok = filter(e, z) == true end
+            if ok then
                 local d = e.dSelf
-                if d <= range + hitTol then
+                if d ~= nil and d <= range then
                     local dx, dy = e.x - bx, e.y - by
                     local len = math.sqrt(dx * dx + dy * dy)
                     local dot = (len > 0.001) and ((fx * dx + fy * dy) / len) or 1
                     if dot >= minAngle then
                         local clear = false
                         pcall(function() clear = BridgeMove.lineClear(body, e.x, e.y, bz) end)
-                        if clear then cands[#cands + 1] = { z = z, d = d } end
+                        if clear then out[#out + 1] = { z = z, d = d, dot = dot } end
                     end
                 end
             end
         end
-    end)
-    table.sort(cands, function(a, b) return a.d < b.d end)
-    for i = 1, math.min(#cands, want) do out[i] = cands[i].z end
+    end
+    table.sort(out, function(a, b) return a.d < b.d end)
+    while #out > cap do out[#out] = nil end
     return out
 end
 
-function BridgeFight.multiHit(body, item, primary, reach)
-    if MULTIHIT_ON ~= 1 then return end
-    if not (SandboxVars and SandboxVars.MultiHitZombies) then return end
-    local primaryCls = BridgeFight.classifyTarget(primary)
-    if BridgeFight.floorSwing or primaryCls.floorAnim then return end
-    local cap = hitCap(item)
-    if cap <= 1 then return end
-    local primaryDmg = BridgeFight.lastHitDmg
-    if type(primaryDmg) ~= "number" then return end
+local function extraTargets(body, item, primary, want, reach, S)
+    if want <= 0 then return {} end
     local ctx = reach or BridgeFight.weaponReach(body, item)
-    local extras = extraTargets(body, item, primary, cap - 1, ctx)
+    local cands = BridgeFight.arcTargets(body, S, {
+        primary = primary,
+        range = ctx.range + ctx.hitTol,
+        minAngle = ctx.minAngle,
+        cap = want,
+        filter = function(e, z) return e.targetable == true end,
+    })
+    local out = {}
+    for i = 1, #cands do out[i] = cands[i].z end
+    return out
+end
+
+function BridgeFight.multiHit(body, item, primary, reach, S)
+    if MULTIHIT_ON ~= 1 then return 0 end
+    if not (SandboxVars and SandboxVars.MultiHitZombies) then return 0 end
+    local primaryCls = BridgeFight.classifyTarget(primary)
+    local P = BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub or {}
+    if P.floorSwing or primaryCls.floorAnim then return 0 end
+    local cap = hitCap(item)
+    if cap <= 1 then return 0 end
+    local primaryDmg = BridgeFight.lastHitDmg
+    if type(primaryDmg) ~= "number" then return 0 end
+    local ctx = reach or BridgeFight.weaponReach(body, item)
+    local extras = extraTargets(body, item, primary, cap - 1, ctx, S)
+    local hitCount = 0
     for i = 1, #extras do
         local k = i + 1
         local ekind = BridgeFight.classifyTarget(extras[i]).kind
-        pcall(function() hitTarget(body, item, extras[i], true, primaryDmg / k, ctx, ekind) end)
+        local ok, res = pcall(function() return hitTarget(body, item, extras[i], true, primaryDmg / k, ctx, ekind) end)
+        if ok and res == "hit" then hitCount = hitCount + 1 end
     end
     if #extras > 0 then
         vlog(string.format("multi-hit: %d extra target(s) (cap %d)", #extras, cap))
     end
+    return hitCount
 end
 
 
 
 
 
-
-local function bareHands()
-    if BridgeFight.bareHands == nil then
-        BridgeFight.bareHands = instanceItem("Base.BareHands")
-    end
-    return BridgeFight.bareHands
-end
 
 local function isUnarmed(item)
     local unarmed = false
@@ -2603,41 +2551,16 @@ end
 BridgeFight.shoveMaxTargets = shoveMaxTargets
 
 local function shoveTargets(body, snapshot, reach)
-    local out = {}
-    local fx, fy = 0, 1
-    pcall(function() fx, fy = body:getForwardDirectionX(), body:getForwardDirectionY() end)
     local ctx = reach or BridgeFight.weaponReach(body)
-    local maxReach = ctx.shoveReach
     local minDot = ctx.minAngle
     if type(minDot) ~= "number" then minDot = SHOVE.DOT end
     local maxHit = shoveMaxTargets(body, ctx.item)
-    local red = BridgeData.owner()
-    local S = snapshot
-    if S == nil then S = BridgeFight.scan(body, red) end
-    if S ~= nil and S.enemies ~= nil then
-        local bx, by, bz = body:getX(), body:getY(), body:getZ()
-        for i = 1, #S.enemies do
-            local e = S.enemies[i]
-            local z = e.z
-            if z ~= nil and z ~= body and not e.npc and e.kind == "standing" and e.shoveable
-                and not instanceof(z, "IsoPlayer") and (red == nil or z ~= red) then
-                local d = e.dSelf
-                if d <= maxReach then
-                    local dx, dy = e.x - bx, e.y - by
-                    local len = math.sqrt(dx * dx + dy * dy)
-                    local dot = (len > 0.001) and ((fx * dx + fy * dy) / len) or 1
-                    if dot >= minDot then
-                        local clear = false
-                        pcall(function() clear = BridgeMove.lineClear(body, e.x, e.y, bz) end)
-                        if clear then out[#out + 1] = { z = z, d = d, dot = dot } end
-                    end
-                end
-            end
-        end
-    end
-    table.sort(out, function(a, b) return a.d < b.d end)
-    while #out > maxHit do out[#out] = nil end
-    return out
+    return BridgeFight.arcTargets(body, snapshot, {
+        range = ctx.shoveReach,
+        minAngle = minDot,
+        cap = maxHit,
+        filter = function(e, z) return e.kind == "standing" and e.shoveable == true end,
+    })
 end
 BridgeFight.shoveTargets = shoveTargets
 
@@ -2688,8 +2611,7 @@ local function shoveApply(body, victim, dot, d, crit)
             victim:setStaggerBack(true)
         end)
     end
-    pcall(function() BridgeCallout.kill(victim) end)
-    pcall(function() if BridgeKills ~= nil then BridgeKills.credit(victim) BridgeKills.confirm(victim) end end)
+    BridgeFight.confirmKill(victim)
 end
 
 
@@ -2715,7 +2637,8 @@ function BridgeFight.shoveResolve(body, primary, snapshot, reach)
     if hitCount > 0 and not lethal then
         pcall(function() BridgeCallout.shove() end)
     end
-    if hitCount > 0 and BridgeFight.anim == BridgeFight.BUTTSTROKE_ANIM then
+    local P = BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub or {}
+    if hitCount > 0 and P.anim == BridgeFight.BUTTSTROKE_ANIM then
         pcall(function() body:playSound("Buttstroke_Hit") end)
     end
     local str = strengthLevel()
@@ -2729,63 +2652,24 @@ end
 
 
 function BridgeFight.gunShove(body, t)
-    if SHOVE.ON ~= 1 then return false end
-    if body == nil or t == nil then return false end
-    if BridgeGunfight ~= nil and BridgeGunfight.gunShoveRetargetAt ~= nil then return false end
-    if BridgeMelee == nil or type(BridgeMelee.startShove) ~= "function"
-        or type(BridgeMelee.shoveReady) ~= "function" then return false end
-    if not BridgeMelee.shoveReady() then return false end
-    local cls = BridgeFight.classifyTarget(t)
-    if cls.kind ~= "standing" or not cls.shoveable then return false end
-    local reach = BridgeFight.weaponReach(body)
-    if dist(body, t) > reach.shoveGunReach then return false end
-    if BridgeMelee == nil or type(BridgeMelee.startShove) ~= "function" then return false end
-    if BridgeGunfight ~= nil then
-        BridgeGunfight.target = nil
-        BridgeGunfight.aimUntil = nil
-        BridgeGunfight.nextShotAt = nil
-        BridgeGunfight.plantRequired = false
-        BridgeGunfight.moving = false
-        BridgeGunfight.state = "idle"
-        BridgeGunfight.gunShoveTarget = t
-        BridgeGunfight.shovePreferred = t
-    end
-    local hand = nil
-    pcall(function() hand = body:getPrimaryHandItem() end)
-    local held = hand ~= nil and BridgeGunfight ~= nil and BridgeGunfight.gunItem ~= nil
-        and hand == BridgeGunfight.gunItem
-    local rifle = false
-    if held and BridgeGunRules ~= nil then
-        pcall(function() rifle = BridgeGunRules.kind(hand) ~= "Handgun" end)
-    end
-    local butt = BridgeFight.buttstrokeOn() and rifle
-    local ok = BridgeMelee.startShove(body, t, butt and BridgeFight.BUTTSTROKE_ANIM or nil)
-    if ok then
-        if type(BridgeMelee.setGunShoveSwing) == "function" then BridgeMelee.setGunShoveSwing(true) end
-        if BridgeGunfight ~= nil then
-            BridgeGunfight.info = "shove"
-            BridgeGunfight.gunShoveAt = Bridge.time
-            BridgeGunfight.gunShoveRetargetAt = (Bridge.time or 0) + (BridgeFight.swingLen or 0)
-            if Bridge.verbose and BridgeLog ~= nil and BridgeLog.on() then
-                log(string.format("gun shove start d=%.2f retarget in %d", dist(body, t), BridgeFight.swingLen or 0))
-            end
-        end
-    end
-    return ok
+    return BridgeMelee ~= nil and type(BridgeMelee.gunShove) == "function" and BridgeMelee.gunShove(body, t) or false
 end
 
 
 function BridgeFight.releaseForFollow(body, why)
     if BridgeFight.state == "swing" then return false end
     local wasHold = BridgeGunfight ~= nil and BridgeGunfight.followHold == true
-    if BridgeMelee ~= nil and type(BridgeMelee.reset) == "function" then
+    if BridgeMelee ~= nil and type(BridgeMelee.resetCombat) == "function" then
+        pcall(BridgeMelee.resetCombat, body, "follow", nil)
+        pcall(function() BridgeCallout.breakOff() end)
+    elseif BridgeMelee ~= nil and type(BridgeMelee.reset) == "function" then
         pcall(BridgeMelee.reset, body, "follow")
+        pcall(function() BridgeCallout.breakOff() end)
     else
         BridgeFight.target = nil
         BridgeFight.state = "idle"
         BridgeFight.gunShoveSwing = false
     end
-    FOOT.escapeReset()
     if body ~= nil then
         if BridgeFight.stepOwner == "gun" then pcall(FOOT.footEnd, body) end
         clearAimBump(body, "follow")
@@ -2794,7 +2678,6 @@ function BridgeFight.releaseForFollow(body, why)
             pcall(function() BridgeMove.stopPath(body) end)
         end
     end
-    pcall(function() BridgeCallout.breakOff() end)
     if BridgeGunfight ~= nil and type(BridgeGunfight.releaseForFollow) == "function" then
         local assigned = false
         if type(BridgeGunfight.isAssigned) == "function" then
@@ -2871,9 +2754,8 @@ local function playerInArc(body, red, item)
     local ok = false
     pcall(function()
         if math.abs(red:getZ() - body:getZ()) > BridgeCallout.SWING_Z_TOL then return end
-        local range, minA = 2.0, 0
-        pcall(function() range = item:getMaxRange() end)
-        pcall(function() minA = item:getMinAngle() end)
+        local reach = BridgeFight.weaponReach(body, item)
+        local range, minA = reach.range, reach.minAngle
         if type(range) ~= "number" then range = 2.0 end
         if type(minA) ~= "number" then minA = 0 end
         local fx, fy = body:getForwardDirectionX(), body:getForwardDirectionY()
@@ -2909,185 +2791,16 @@ BridgeFight.playerInArc = playerInArc
 BridgeFight.engagedHold = engagedHold
 
 function BridgeFight.update(body)
-    if not BridgeFight.enabled then
-        if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "disabled") end
-        clearAimBump(body, "disabled")
-        rest(false)
-        return false
-    end
-    local red = BridgeData.owner()
-    if red == nil then
-        if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "no owner") end
-        clearAimBump(body, "no owner")
-        return false
-    end
-
-    if BridgeFight.stepOwner == "gun" and BridgeFight.stepBump ~= nil
-            and (BridgeFight.state ~= "step" or BridgeFight.FOOTWORK_ON ~= true) then
-        pcall(FOOT.footEnd, body)
-    end
-
-    if BridgeData.combatOf(Bridge.store) == "backup" then
-        pcall(BridgeFight.assistWindow, body, red)
-    end
-
-    local mode = BridgeFight.mode()
-    local modeName = BridgeFight.guardOnly and "bodyguard" or BridgeData.combatOf(Bridge.store)
-    logModeTransition(modeName, mode)
-    local S = nil
-    if FLEE.ON and not mode.passive then
-        S = combatSnapshot(body, red)
-        BridgeFight.pressN = S.pressN or 0
-        BridgeFight.sectorN = S.sectorN or 0
-        BridgeFight.opposite = S.opposite or 0
-        BridgeFight.sectorNGun = S.sectorNGun or 0
-        BridgeFight.oppositeGun = S.oppositeGun or 0
-        BridgeFight.sectorNCrowd = S.sectorNCrowd or 0
-        BridgeFight.oppositeCrowd = S.oppositeCrowd or 0
-        local gunMode = BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil
-            and BridgeGunfight.isAssigned(body) and BridgeGunfight.stance ~= "melee"
-        local sectors = gunMode and (S.sectorNGun or 0) or (S.sectorN or 0)
-        local needSectors = gunMode and FLEE.GUN_ENTER_SECTORS or FLEE.ENTER_SECTORS
-        local ring = gunMode and FLEE.GUN_SECTOR_R or FLEE.SECTOR_R
-        local panic = gunMode and (S.g2 or 0) >= 2 and (S.pressN or 0) >= 2
-        if not mode.passive then
-            if BridgeFight.flee then
-                if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "flee") end
-                clearAimBump(body, "flee")
-                return FOOT.fleeTick(body, red, mode, S, gunMode)
-            end
-            local reloadFlee = BridgeGunfight ~= nil and BridgeGunfight.reloadFlee == true
-            if not BridgeFight.gunShoveSwing and not reloadFlee
-                    and Bridge.time >= (BridgeFight.fleeUntil or 0)
-                    and (panic or (sectors >= needSectors
-                        and (S.pressN or 0) >= FLEE.ENTER_PRESS)) then
-                if BridgeGunfight ~= nil and BridgeGunfight.isAssigned(body) then
-                    pcall(function() BridgeGunfight.interruptForFlee(body) end)
-                end
-                BridgeFight.handoffMelee(body, "flee", "flee")
-                FOOT.escapeReset()
-                FOOT.footEnd(body)
-                pcall(function() BridgeMove.stopPath(body) end)
-                clearAimBump(body, "flee")
-                BridgeFight.flee = true
-                BridgeFight.fleeClearAt = nil
-                BridgeFight.fleeNext = 0
-                BridgeFight.fleeFails = 0
-                BridgeFight.fleeGoalX, BridgeFight.fleeGoalY, BridgeFight.fleeGoalZ = nil, nil, nil
-                BridgeFight.fleePathAt, BridgeFight.fleePathX, BridgeFight.fleePathY = nil, nil, nil
-                pcall(function() body:setVariable(HIT_VAR, false) end)
-                pcall(function() body:changeState(ZombieIdleState.instance()) end)
-                pcall(function() body:setAnimatingBackwards(false) end)
-                pcall(function() BridgeCallout.breakOff() end)
-                vlog(string.format("flee start sectors=%d opp=%d pressN=%d g2=%d dist=%.1f gun=%s panic=%s ring=%.1f",
-                    sectors, gunMode and (S.oppositeGun or 0) or (S.opposite or 0), S.pressN or 0, S.g2 or 0,
-                    dist(body, red), tostring(gunMode), tostring(panic), ring))
-                return true
-            end
-        end
-    end
-
-    if BridgeAim ~= nil then
-        BridgeAim.refresh(red)
-        if BridgeAim.zone.on
-            and (Bridge.mode ~= "follow"
-                 or BridgeAim.inCone(body:getX(), body:getY(), body:getZ()))
-            and BridgeAim.step(body, red) then
-            if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "player aim") end
-            clearAimBump(body, "player aim")
-            return true
-        end
-    end
-    local swinging = BridgeFight.state == "swing"
-    if not swinging and BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil and BridgeGunfight.isAssigned(body) then
-        local ok, busy = pcall(BridgeGunfight.update, body, S)
-        if not ok then
-            BridgeFight.info = "gun error: " .. tostring(busy)
-            Bridge.logError("gun", busy)
-            clearAimBump(body, "gun")
-            return false
-        end
-        if busy == true then
-            if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "gun") end
-            if BridgeFight.state ~= "step" then BridgeFight.state = "gun" end
-            clearAimBump(body, "gun")
-            return true
-        end
-        if BridgeGunfight.canMelee ~= true and BridgeFight.state ~= "swing" then
-            if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "gun") end
-            BridgeFight.state = "idle"
-            clearAimBump(body, "gun")
-            if BridgeFight.target == nil then rest(false) end
-            return false
-        end
-        if BridgeFight.state == "gun" then BridgeFight.state = "idle" end
-    end
-    FOOT.watchCrawlers(body, red)
-
-    if mode.passive then
-        BridgeFight.handoffMelee(body, "passive", "none")
-        clearAimBump(body, "passive")
-        rest(false)
-        return false
-    end
-
-
-
-
-
-    if BridgeFight.target == nil and BridgeFight.state ~= "swing" then rest(false) end
-
-
-    if not BridgeFight.guardOnly and not BridgeFight.flee
-            and dist(body, red) > mode.leash and BridgeFight.state ~= "swing"
-            and not engagedHold(body, red, mode) then
-        local gaveUpInfo = nil
-        if BridgeFight.target ~= nil then
-            gaveUpInfo = "gave up: player far"
-            pcall(function() BridgeCallout.breakOff() end)
-        end
-        BridgeFight.handoffMelee(body, "player far", gaveUpInfo)
-        FOOT.escapeReset()
-        clearAimBump(body, "leash")
-        return false
-    end
-    local t = BridgeFight.target
-
-    local drawing = false
-    if t ~= nil then
-        pcall(BridgeWeapon.fight, body)
-        local okDraw, drawNow = pcall(BridgeWeapon.busy)
-        drawing = okDraw and drawNow == true
-    end
-    if drawing then
-        local dt = BridgeFight.target
-        if dt ~= nil then
-            pcall(function() body:faceLocationF(dt:getX(), dt:getY()) end)
-            local drawItem = weapon(body)
-            local drawAim = aimBump(drawItem, false)
-            if drawAim ~= nil then
-                if not actionBusy() then plantAimBump(body, drawAim, false, dist(body, dt)) end
-            else
-                clearAimBump(body, "weapon")
-            end
-            BridgeFight.info = "drawing weapon"
-        else
-            clearAimBump(body, "weapon")
-        end
-        if BridgeMelee ~= nil and type(BridgeMelee.suspend) == "function" then pcall(BridgeMelee.suspend, "drawing") end
-        return true
-    end
-    if BridgeMelee ~= nil and type(BridgeMelee.tick) == "function" then
-        local okM, active = pcall(BridgeMelee.tick, body, red, mode, S)
-        if not okM then
-            BridgeFight.info = "melee error: " .. tostring(active)
-            if Bridge.logError ~= nil then Bridge.logError("melee", active) end
-            return false
-        end
-        return active == true
-    end
-    return false
+    return BridgeMelee.update(body)
 end
+
+
+
+
+
+
+
+
 
 
 
@@ -3221,6 +2934,680 @@ function BridgeFight.selftest()
     SandboxVars = savedSV
     WeaponType = savedWT
 
+    local saved = {
+        guardOnly = BridgeFight.guardOnly, store = Bridge.store, time = Bridge.time,
+        playerFightUntil = BridgeFight.playerFightUntil,
+        weaponReach = BridgeFight.weaponReach, visible = BridgeFight.visible,
+        reachable = BridgeFight.reachable, zsRisen = BridgeFight.zsRisen,
+        zsHarmless = BridgeFight.zsHarmless, isBody = BridgeFight.isBody,
+        remoteZombie = BridgeFight.remoteZombie, barrierSide = BridgeFight.barrierSide,
+        nightRelease = BridgeFight.nightRelease, nightRange = BridgeFight.nightRange,
+        fleeTick = BridgeFight.fleeTick, footEnd = BridgeFight.footEnd,
+        clearAimBump = BridgeFight.clearAimBump, handoffMelee = BridgeFight.handoffMelee,
+        callout = BridgeCallout, move = BridgeMove, idleState = ZombieIdleState,
+        gunfight = BridgeGunfight, meet = BridgeMeet, aim = BridgeAim,
+        knox = BridgeKnoxNpc, animals = BridgeAnimals, sight = BridgeSight,
+        instanceof = instanceof,
+        pub = {}, fleeUntil = BridgeMelee.s.fleeUntil, fleeClearAt = BridgeMelee.s.fleeClearAt,
+        fleeNext = BridgeMelee.s.fleeNext, fleeFails = BridgeMelee.s.fleeFails,
+        fleeGoalX = BridgeMelee.s.fleeGoalX, fleeGoalY = BridgeMelee.s.fleeGoalY, fleeGoalZ = BridgeMelee.s.fleeGoalZ,
+        fleePathAt = BridgeMelee.s.fleePathAt, fleePathX = BridgeMelee.s.fleePathX, fleePathY = BridgeMelee.s.fleePathY,
+        footLeash = BridgeFight.footLeash, footClear = BridgeFight.footClear,
+        footPoint = BridgeFight.footPoint, footCandidate = BridgeFight.footCandidate,
+        escapePoint = BridgeFight.escapePoint,
+        footLeashFn = FOOT.footLeash, footClearFn = FOOT.footClear,
+        footPointFn = FOOT.footPoint, footCandidateFn = FOOT.footCandidate,
+        escapePointFn = FOOT.escapePoint,
+        stepOwner = BridgeFight.stepOwner, stepTarget = BridgeFight.stepTarget,
+        stepReadyAt = BridgeFight.stepReadyAt, stepBump = BridgeFight.stepBump,
+        stepGoalX = BridgeFight.stepGoalX, stepGoalY = BridgeFight.stepGoalY, stepGoalZ = BridgeFight.stepGoalZ,
+        stepUntil = BridgeFight.stepUntil, stepStart = BridgeFight.stepStart,
+        stepThreatX = BridgeFight.stepThreatX, stepThreatY = BridgeFight.stepThreatY,
+        stepLastCrowdDist = BridgeFight.stepLastCrowdDist,
+        stepScan = BridgeFight.stepScan, stepScanBody = BridgeFight.stepScanBody, stepScanAt = BridgeFight.stepScanAt,
+        stepStallAt = BridgeFight.stepStallAt, state = BridgeFight.state,
+        phase = BridgeMelee.s.phase, startShove = BridgeMelee.startShove, shoveReady = BridgeMelee.shoveReady,
+        pose = {},
+    }
+    for k, v in pairs(BridgeMelee.s.pub) do saved.pub[k] = v end
+    for _, name in ipairs({ "aim", "melee", "melee_step", "gun_step" }) do
+        local tok = BridgeFight.poseToken(name)
+        if tok ~= nil then
+            saved.pose[#saved.pose + 1] = { name = name, bump = tok.bump, backwards = tok.backwards, seq = tok.seq }
+        end
+    end
+    table.sort(saved.pose, function(a, b) return a.seq < b.seq end)
+
+    local function enemy(z, dSelf, kind, pressing)
+        return { z = z, dSelf = dSelf, dRed = dSelf, kind = kind or "standing", pressing = pressing == true,
+            targetable = true, danger = kind ~= "downed" and kind ~= "dead", downed = kind == "downed",
+            crawling = kind == "crawler" }
+    end
+    local ez1, ez2, ez3 = { tag = "z1" }, { tag = "z2" }, { tag = "z3" }
+    local Srank = { enemies = {
+        enemy(ez1, 3.0, "standing", false),
+        enemy(ez2, 2.0, "standing", true),
+        enemy(ez3, 2.0, "crawler", false),
+        enemy({ tag = "down" }, 1.0, "downed", false),
+        enemy({ tag = "dead" }, 1.0, "dead", false),
+    } }
+    local rankBody = { getX = function() return 0 end, getY = function() return 0 end }
+    local ranked = BridgeMelee.rankThreats(Srank, rankBody, nil, 10)
+    check("rank threats count", #ranked == 3)
+    check("rank threats pressing first", ranked[1] ~= nil and ranked[1].z == ez2)
+    check("rank threats crawler second", ranked[2] ~= nil and ranked[2].z == ez3)
+    check("rank threats far third", ranked[3] ~= nil and ranked[3].z == ez1)
+    check("rank threats maxD filter", #BridgeMelee.rankThreats(Srank, rankBody, nil, 1.5) == 0)
+
+    local bodyStub = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end,
+        getPrimaryHandItem = function() return nil end }
+    local redStub = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end }
+    local function zStub(x, y, extra)
+        local o = { x = x or 0, y = y or 0, z = 0, alive = true, dead = false, hp = 100, kill = false, world = true,
+            crawl = false, prone = false, st = "idle" }
+        if extra ~= nil then for k, v in pairs(extra) do o[k] = v end end
+        local obj = {}
+        obj.getX = function() return o.x end
+        obj.getY = function() return o.y end
+        obj.getZ = function() return o.z end
+        obj.isAlive = function() return o.alive ~= false end
+        obj.isDead = function() return o.dead == true end
+        obj.getHealth = function() return o.hp or 100 end
+        obj.isOnKillDone = function() return o.kill == true end
+        obj.isExistInTheWorld = function() return o.world ~= false end
+        obj.isCrawling = function() return o.crawl == true end
+        obj.isProne = function() return o.prone == true end
+        obj.getActionStateName = function() return o.st or "idle" end
+        return obj
+    end
+    BridgeFight.weaponReach = function() return { range = 1.0, hitTol = 0.3 } end
+    BridgeFight.visible = function() return true end
+    instanceof = function() return false end
+    BridgeFight.reachable = function() return true end
+    BridgeFight.zsRisen = function() return false end
+    BridgeFight.zsHarmless = function() return false end
+    BridgeFight.isBody = function() return false end
+    BridgeFight.remoteZombie = function() return false end
+    BridgeFight.barrierSide = function() return false end
+    BridgeFight.nightRelease = function(base) return base end
+    BridgeFight.nightRange = function(base) return base end
+    BridgeFight.guardOnly = false
+    Bridge.store = { combat = "bodyguard" }
+    Bridge.time = 100
+    Bridge.tick = 100
+    BridgeMeet = nil
+    BridgeKnoxNpc = nil
+    BridgeAnimals = nil
+    BridgeAim = nil
+    local modeBG = BridgeData.COMBAT.bodyguard
+    local zNear = zStub(1, 0)
+    local zFar = zStub(10, 0)
+    local zDead = zStub(1, 0, { dead = true })
+    local zThump = zStub(1, 0, { st = "thump" })
+    local function vt(z)
+        Bridge.time = Bridge.time + 1
+        Bridge.tick = Bridge.time
+        return BridgeMelee.validTarget(z, bodyStub, redStub, modeBG)
+    end
+    check("valid target near", vt(zNear) == true)
+    check("valid target far", vt(zFar) == false)
+    check("valid target dead", vt(zDead) == false)
+    BridgeFight.barrierSide = function() return true end
+    check("valid target thump barrier", vt(zThump) == false)
+    BridgeFight.barrierSide = function() return false end
+    BridgeFight.zsHarmless = function() return true end
+    check("valid target harmless", vt(zNear) == false)
+    BridgeFight.zsHarmless = function() return false end
+    BridgeFight.guardOnly = true
+    check("valid target guardOnly far", vt(zFar) == false)
+    check("valid target guardOnly near", vt(zNear) == true)
+    BridgeFight.guardOnly = false
+    BridgeFight.remoteZombie = function() return true end
+    check("valid target remote out of reach", vt(zFar) == false)
+    BridgeFight.remoteZombie = function() return false end
+
+    BridgeFight.guardOnly = true
+    check("mode guardOnly", BridgeMelee.mode() == BridgeData.COMBAT.bodyguard)
+    BridgeFight.guardOnly = false
+    Bridge.store = { combat = "escort" }
+    check("mode escort", BridgeMelee.mode() == BridgeData.COMBAT.escort)
+    Bridge.store = { combat = "backup" }
+    Bridge.time = 100
+    BridgeFight.playerFightUntil = 200
+    check("mode backup assist active", BridgeMelee.mode() == BridgeData.COMBAT.backup)
+    BridgeFight.playerFightUntil = 50
+    check("mode backup assist stayback", BridgeMelee.mode() == BridgeData.COMBAT.stayback)
+    Bridge.store = { combat = "bodyguard" }
+    BridgeFight.playerFightUntil = 0
+
+    BridgeFight.guardOnly = false
+    BridgeMeet = nil
+    check("engage radius bodyguard", near(BridgeMelee.engageRadius(bodyStub, redStub, BridgeData.COMBAT.bodyguard), 3.0))
+    BridgeFight.guardOnly = true
+    check("engage radius guardOnly", near(BridgeMelee.engageRadius(bodyStub, redStub, BridgeData.COMBAT.bodyguard), 2.5))
+    BridgeFight.guardOnly = false
+    check("engage radius no red", near(BridgeMelee.engageRadius(bodyStub, nil, BridgeData.COMBAT.bodyguard), 2.5))
+    BridgeMeet = { selfDefense = function() return true end }
+    check("engage radius meet defense", near(BridgeMelee.engageRadius(bodyStub, redStub, BridgeData.COMBAT.bodyguard), 8.0))
+    BridgeMeet = nil
+
+    Bridge.time = 1000
+    Bridge.tick = 1000
+    BridgeFight.guardOnly = false
+    BridgeMelee.s.pub.flee = false
+    BridgeMelee.s.fleeUntil = 0
+    BridgeMelee.s.fleeClearAt = nil
+    BridgeMelee.s.fleeNext = 0
+    BridgeMelee.s.fleeFails = 0
+    BridgeMelee.s.fleeGoalX, BridgeMelee.s.fleeGoalY, BridgeMelee.s.fleeGoalZ = nil, nil, nil
+    BridgeMelee.s.fleePathAt, BridgeMelee.s.fleePathX, BridgeMelee.s.fleePathY = nil, nil, nil
+    local fleeBody = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end,
+        setVariable = function() end, changeState = function() end, setAnimatingBackwards = function() end }
+    BridgeMove = { stopPath = function() end, walkType = "Walk" }
+    BridgeFight.footEnd = function() end
+    BridgeFight.clearAimBump = function() end
+    BridgeFight.handoffMelee = function() end
+    BridgeCallout = { breakOff = function() end }
+    ZombieIdleState = { instance = function() return {} end }
+    BridgeGunfight = nil
+    local fleeMode = BridgeData.COMBAT.bodyguard
+    local fleeS = { sectorN = 0, nearN = 0, pressN = 0, g2 = 0, opposite = 0, oppositeGun = 0, cx = nil, cy = nil }
+    check("flee start", BridgeMelee.fleeStart(fleeBody, redStub, fleeMode, fleeS, false, 5, false) == true)
+    check("flee start sets state", BridgeMelee.s.pub.flee == true and BridgeFight.flee == true)
+    check("flee start resets fails", BridgeMelee.s.fleeFails == 0 and BridgeMelee.s.fleeNext == 0 and BridgeMelee.s.fleeClearAt == nil)
+    BridgeMelee.s.fleeClearAt = Bridge.time - BridgeMelee.FLEE.CLEAR_TICKS
+    check("flee tick clear ends", BridgeMelee.fleeTick(fleeBody, redStub, fleeMode, fleeS, false) == false)
+    check("flee end clears state", BridgeMelee.s.pub.flee == false and BridgeFight.flee == false)
+    check("flee end lockout", BridgeMelee.s.fleeUntil == Bridge.time + BridgeMelee.FLEE.LOCKOUT)
+    check("flee end clears clearAt", BridgeMelee.s.fleeClearAt == nil)
+    BridgeMelee.s.pub.flee = true
+    BridgeMelee.publishFacade()
+    BridgeMelee.s.fleeClearAt = nil
+    BridgeMelee.s.fleePathAt = Bridge.time - BridgeMelee.FLEE.STUCK
+    BridgeMelee.s.fleePathX, BridgeMelee.s.fleePathY = 0, 0
+    BridgeMelee.s.fleeFails = BridgeMelee.FLEE.MAX_FAILS * 2 - 1
+    BridgeMelee.s.fleeGoalX, BridgeMelee.s.fleeGoalY, BridgeMelee.s.fleeGoalZ = 1, 1, 0
+    BridgeMelee.s.fleeNext = 0
+    local stuckS = { sectorN = 5, nearN = 5, pressN = 0, g2 = 0, opposite = 0, oppositeGun = 0 }
+    check("flee tick stuck ends", BridgeMelee.fleeTick(fleeBody, redStub, fleeMode, stuckS, false) == false)
+    check("flee stuck clears state", BridgeMelee.s.pub.flee == false and BridgeFight.flee == false)
+    check("flee stuck lockout", BridgeMelee.s.fleeUntil == Bridge.time + BridgeMelee.FLEE.LOCKOUT)
+
+    local poseBody = { bump = "", backwards = false }
+    poseBody.getBumpType = function() return poseBody.bump end
+    poseBody.setBumpType = function(_, v) poseBody.bump = tostring(v or "") end
+    poseBody.setAnimatingBackwards = function(_, v) poseBody.backwards = v == true end
+    BridgeFight.resetCombatPose(poseBody)
+    poseBody.bump = ""
+    poseBody.backwards = false
+    BridgeFight.setCombatPose(poseBody, "aim", "NA_Aim1H", false)
+    check("pose aim applied", poseBody.bump == "NA_Aim1H" and BridgeFight.aimBump == "NA_Aim1H")
+    BridgeFight.setCombatPose(poseBody, "melee", "Attack1H1", false)
+    check("pose melee top", poseBody.bump == "Attack1H1" and BridgeFight.poseToken("melee") ~= nil)
+    BridgeFight.clearCombatPose(poseBody, "melee", "Attack1H1")
+    check("pose clear melee restores aim", poseBody.bump == "NA_Aim1H" and BridgeFight.aimBump == "NA_Aim1H")
+    BridgeFight.clearCombatPose(poseBody, "aim", "NA_Aim1H")
+    check("pose clear aim clears bump", poseBody.bump == "" and BridgeFight.aimBump == nil)
+    BridgeFight.setCombatPose(poseBody, "gun_step", "NA_Backstep1H", true)
+    check("pose gun step backwards", poseBody.bump == "NA_Backstep1H" and poseBody.backwards == true and BridgeFight.stepBump == "NA_Backstep1H")
+    BridgeFight.setCombatPose(poseBody, "aim", "NA_Aim2H", false)
+    check("pose aim overrides step", poseBody.bump == "NA_Aim2H" and poseBody.backwards == false)
+    BridgeFight.clearCombatPose(poseBody, "aim", "NA_Aim2H")
+    check("pose clear aim restores step", poseBody.bump == "NA_Backstep1H" and poseBody.backwards == true)
+    BridgeFight.clearCombatPose(poseBody, "gun_step", "NA_Backstep1H")
+    check("pose clear step clears bump and backwards", poseBody.bump == "" and poseBody.backwards == false and BridgeFight.stepBump == nil)
+    BridgeFight.setCombatPose(poseBody, "melee", "Attack1H1", false)
+    poseBody.bump = "FollowWalkBwd"
+    poseBody.backwards = true
+    BridgeFight.resetCombatPose(poseBody)
+    check("reset pose keeps follow bump", poseBody.bump == "FollowWalkBwd" and poseBody.backwards == true)
+    check("reset pose clears tokens", BridgeFight.poseToken("melee") == nil and BridgeFight.poseToken("aim") == nil and BridgeFight.poseToken("gun_step") == nil)
+    BridgeFight.setCombatPose(poseBody, "melee", "Attack1H1", false)
+    BridgeFight.resetCombatPose(poseBody)
+    check("reset pose clears combat bump", poseBody.bump == "")
+
+    local stepBody = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end }
+    local stepRed = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end }
+    local stepThreat = { getX = function() return 0.5 end, getY = function() return 0 end, getZ = function() return 0 end }
+    BridgeFight.footLeash = function() return 10 end
+    BridgeFight.footClear = function() return true end
+    BridgeFight.footPoint = function(b, dx, dy, len) return b:getX() + dx * len, b:getY() + dy * len end
+    BridgeFight.footCandidate = function(b, r, m, dx, dy, want, how, lm)
+        local size = math.sqrt(dx * dx + dy * dy)
+        if size < 0.001 then return nil end
+        return b:getX() + dx / size * want, b:getY() + dy / size * want, how
+    end
+    BridgeFight.escapePoint = function() return nil end
+    local stepS = { pressN = 0, nearN = 0, otherNear = 0, pushX = 0, pushY = 0, cx = 0.5, cy = 0, threat = stepThreat }
+    local mx, my, mhow = BridgeFight.resolveStepGoal(stepBody, stepRed, stepThreat, BridgeData.COMBAT.bodyguard, stepS, {
+        escapeAsGoal = true, escapeRadii = { 1, 0.6 }, step = 1, gateThreat = stepThreat, maxGap = 1,
+        fallbackT = stepThreat, sideRef = stepThreat, outRadius = 1,
+        outFit = function(px, py)
+            local fx, fy = px - stepThreat:getX(), py - stepThreat:getY()
+            return fx * fx + fy * fy <= 1
+        end,
+    })
+    check("step goal melee gated", mx ~= nil and near(mx, -0.5) and near(my, 0) and mhow == "push")
+    local gx, gy, ghow = BridgeFight.resolveStepGoal(stepBody, stepRed, stepThreat, BridgeData.COMBAT.bodyguard, stepS, {
+        escapeAsGoal = false, escapeRadii = { 1, 1 }, step = 1, fallbackT = stepThreat, sideRef = stepThreat, outRadius = 2,
+        outFit = function(px, py)
+            local fx, fy = px - stepThreat:getX(), py - stepThreat:getY()
+            return fx * fx + fy * fy <= 1.9 * 1.9
+        end,
+    })
+    check("step goal gun ungated", gx ~= nil and near(gx, -1) and near(gy, 0) and ghow == "push")
+
+    BridgeMelee.s.phase = "idle"
+    BridgeFight.resetCombatPose(poseBody)
+    BridgeFight.setCombatPose(poseBody, "melee_step", "NA_Backstep1H", true)
+    check("ownsMove reads melee_step token", BridgeMelee.ownsMove() == true)
+    check("ownsBump reads melee_step token", BridgeMelee.ownsBump() == true)
+    BridgeFight.clearCombatPose(poseBody, "melee_step", "NA_Backstep1H")
+    check("ownsMove clears with token", BridgeMelee.ownsMove() == false)
+    check("ownsBump clears with token", BridgeMelee.ownsBump() == false)
+    BridgeMelee.s.phase = "swing"
+    check("ownsMove swing phase", BridgeMelee.ownsMove() == true)
+    check("ownsBump swing phase", BridgeMelee.ownsBump() == true)
+    BridgeMelee.s.phase = "idle"
+
+    BridgeFight.stepOwner = "gun"
+    BridgeFight.stepTarget = stepThreat
+    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = 1, 2, 0
+    BridgeFight.setCombatPose(poseBody, "gun_step", "NA_Backstep1H", true)
+    check("endGunStep clears gun step", BridgeFight.endGunStep(poseBody) == true)
+    check("endGunStep clears record", BridgeFight.stepOwner == nil and BridgeFight.stepTarget == nil and BridgeFight.stepGoalX == nil)
+    check("endGunStep clears token", BridgeFight.poseToken("gun_step") == nil)
+
+    check("gunShove public", type(BridgeFight.gunShove) == "function")
+    check("handoffMelee public", type(BridgeFight.handoffMelee) == "function")
+    check("endGunStep public", type(BridgeFight.endGunStep) == "function")
+    check("footStepGun public", type(BridgeFight.footStepGun) == "function")
+    check("vaultToward public", type(BridgeFight.vaultToward) == "function")
+    check("assistWindow public", type(BridgeFight.assistWindow) == "function")
+    BridgeFight.weaponReach = function() return { range = 1.0, hitTol = 0.3, shoveGunReach = 2.0 } end
+    BridgeMelee.shoveReady = function() return true end
+    BridgeMelee.startShove = function() return true end
+    BridgeGunfight = nil
+    local shoveTarget = zStub(1, 0)
+    check("gunShove executes", BridgeFight.gunShove(bodyStub, shoveTarget) == true)
+    BridgeFight.handoffMelee = saved.handoffMelee
+    BridgeMelee.publishFacade({ state = "idle", target = stepThreat })
+    BridgeFight.handoffMelee(bodyStub, "test handoff", "none")
+    check("handoffMelee clears target", BridgeFight.target == nil and BridgeFight.state == "idle")
+
+    local facadeTarget = { tag = "facade" }
+    BridgeMelee.publishFacade({ state = "swing", target = facadeTarget, info = "facade info",
+        targetInfo = "facade target", swingLen = 42, gunShoveSwing = true, flee = true, lastSwingAt = 123 })
+    check("facade state", BridgeFight.state == "swing")
+    check("facade target", BridgeFight.target == facadeTarget)
+    check("facade info", BridgeFight.info == "facade info")
+    check("facade targetInfo", BridgeFight.targetInfo == "facade target")
+    check("facade swingLen", BridgeFight.swingLen == 42)
+    check("facade gunShoveSwing", BridgeFight.gunShoveSwing == true)
+    check("facade flee", BridgeFight.flee == true)
+    check("facade lastSwingAt", BridgeFight.lastSwingAt == 123)
+    check("facade no anim mirror", BridgeFight.anim == nil)
+    check("facade no kind mirror", BridgeFight.kind == nil)
+    check("facade no attackReadyAt mirror", BridgeFight.attackReadyAt == nil)
+    check("facade no floorSwing mirror", BridgeFight.floorSwing == nil)
+    check("facade no swingStart mirror", BridgeFight.swingStart == nil)
+    check("facade no attackAt mirror", BridgeFight.attackAt == nil)
+    check("facade no hit mirror", BridgeFight.hit == nil)
+    check("facade no shoveReadyAt mirror", BridgeFight.shoveReadyAt == nil)
+    check("facade no shoveStreak mirror", BridgeFight.shoveStreak == nil)
+    check("facade no swingStartX mirror", BridgeFight.swingStartX == nil)
+    check("facade no swingStartY mirror", BridgeFight.swingStartY == nil)
+    check("facade no lastPick mirror", BridgeFight.lastPick == nil)
+    check("facade no approachStart mirror", BridgeFight.approachStart == nil)
+    check("facade no approachX mirror", BridgeFight.approachX == nil)
+    check("facade no approachY mirror", BridgeFight.approachY == nil)
+    check("facade no approachStuck mirror", BridgeFight.approachStuck == nil)
+    check("facade no swingCrit mirror", BridgeFight.swingCrit == nil)
+    check("facade no swingCritChance mirror", BridgeFight.swingCritChance == nil)
+    check("facade no swingCritMult mirror", BridgeFight.swingCritMult == nil)
+    check("publishMirror removed", BridgeMelee.publishMirror == nil)
+    check("escapeReset removed", BridgeMelee.escapeReset == nil)
+    check("footReset removed", BridgeFight.footReset == nil)
+    check("validTarget removed from BridgeFight", BridgeFight.validTarget == nil)
+    check("meleeEngageRadius removed", BridgeFight.meleeEngageRadius == nil)
+    check("numberBan removed", BridgeFight.numberBan == nil)
+
+    BridgeMelee.publishFacade({ state = "swing", target = stepThreat, info = "reset test", flee = true, gunShoveSwing = true })
+    BridgeFight.stepOwner = "melee"
+    BridgeFight.setCombatPose(poseBody, "melee_step", "NA_Backstep1H", true)
+    BridgeFight.reset(poseBody)
+    check("reset clears target", BridgeFight.target == nil)
+    check("reset clears state", BridgeFight.state == "idle")
+    check("reset clears flee", BridgeFight.flee == false and BridgeMelee.s.pub.flee == false)
+    check("reset clears gunShoveSwing", BridgeFight.gunShoveSwing == false)
+    check("reset clears step owner", BridgeFight.stepOwner == nil)
+    check("reset clears pose token", BridgeFight.poseToken("melee_step") == nil)
+
+    local savedLineClear = BridgeMove.lineClear
+    local savedWeaponReach = BridgeFight.weaponReach
+    local savedWeapon = BridgeFight.weapon
+    local savedThreat = BridgeFight.threat
+    local savedStartShove = BridgeMelee.startShove
+    local savedShoveReady = BridgeMelee.shoveReady
+    local savedPublishFacade = BridgeMelee.publishFacade
+    local savedSkills = BridgeSkills
+    local savedMoments = BridgeMoments
+    local savedAnimals = BridgeAnimals
+    local savedAnimalScan = BridgeAnimalScan
+    local savedAim = BridgeAim
+    local savedZS = BridgeZS
+    local savedFatigue = BridgeFight.fatigue
+    local savedLastTire = BridgeFight.lastTire
+    local savedSpeech = BridgeFight.fatigueSpeech
+    local savedCrowd = BridgeFight.crowd
+    local savedLastMiss = BridgeFight.lastMiss
+    local savedTarget = BridgeFight.target
+    local savedTick = Bridge.tick
+    local savedTime = Bridge.time
+    local savedState = BridgeFight.state
+    local savedPhase = BridgeMelee.s.phase
+    local savedGunShove = BridgeMelee.gunShove
+    local savedLastRawDmg = BridgeFight.lastRawDmg
+    local savedIsClient = isClient
+
+    BridgeMove.lineClear = function(b, x, y, z) return x ~= 1.2 end
+    local arcBody = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end,
+        getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end }
+    local arcRed = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end }
+    local function arcEnemy(x, y, extra)
+        local e = { x = x, y = y, dSelf = math.sqrt(x * x + y * y), kind = "standing", targetable = true,
+            shoveable = true, npc = false, z = { tag = x .. "," .. y } }
+        if extra ~= nil then for k, v in pairs(extra) do e[k] = v end end
+        return e
+    end
+    local ae1 = arcEnemy(1, 0)
+    local ae2 = arcEnemy(0, 1)
+    local ae3 = arcEnemy(1.2, 0)
+    local ae4 = arcEnemy(0.5, 0)
+    local ae5 = arcEnemy(0.2, 0, { npc = true })
+    local ae6 = arcEnemy(0.3, 0, { targetable = false, shoveable = false })
+    local arcS = { enemies = { ae1, ae2, ae3, ae4, ae5, ae6 } }
+    local arcOut = BridgeFight.arcTargets(arcBody, arcS, { red = arcRed, range = 1.5, minAngle = 0.5, cap = 2,
+        filter = function(e, z) return e.targetable == true end })
+    check("arcTargets order/cap", #arcOut == 2 and arcOut[1].z == ae4.z and arcOut[2].z == ae1.z)
+    local arcOut1 = BridgeFight.arcTargets(arcBody, arcS, { red = arcRed, range = 1.5, minAngle = 0.5, cap = 1,
+        filter = function(e, z) return e.targetable == true end })
+    check("arcTargets cap 1", #arcOut1 == 1 and arcOut1[1].z == ae4.z)
+    local arcShove = BridgeFight.arcTargets(arcBody, arcS, { red = arcRed, range = 1.5, minAngle = 0.5, cap = 3,
+        filter = function(e, z) return e.kind == "standing" and e.shoveable == true end })
+    check("arcTargets shove filter", #arcShove == 2 and arcShove[1].z == ae4.z and arcShove[2].z == ae1.z)
+
+    BridgeCallout.SWING_Z_TOL = 0.5
+    BridgeCallout.SWING_RANGE_TOL = 0.2
+    BridgeFight.weaponReach = function() return { range = 1.5, minAngle = 0.5, hitTol = 0.3 } end
+    local arcItem = { getMaxRange = function() return 99 end, getMinAngle = function() return 0 end }
+    local arcRedFront = { getX = function() return 1 end, getY = function() return 0 end, getZ = function() return 0 end }
+    local arcRedSide = { getX = function() return 0 end, getY = function() return 1 end, getZ = function() return 0 end }
+    local arcRedFar = { getX = function() return 2 end, getY = function() return 0 end, getZ = function() return 0 end }
+    check("playerInArc uses weaponReach front", BridgeFight.playerInArc(arcBody, arcRedFront, arcItem) == true)
+    check("playerInArc uses weaponReach angle", BridgeFight.playerInArc(arcBody, arcRedSide, arcItem) == false)
+    check("playerInArc uses weaponReach range", BridgeFight.playerInArc(arcBody, arcRedFar, arcItem) == false)
+
+    local swingBody = { bump = "", backwards = false, x = 0, y = 0, z = 0 }
+    swingBody.getX = function() return swingBody.x end
+    swingBody.getY = function() return swingBody.y end
+    swingBody.getZ = function() return swingBody.z end
+    swingBody.getBumpType = function() return swingBody.bump end
+    swingBody.setBumpType = function(_, v) swingBody.bump = tostring(v or "") end
+    swingBody.setAnimatingBackwards = function(_, v) swingBody.backwards = v == true end
+    swingBody.getActionStateName = function() return "idle" end
+    swingBody.changeState = function() end
+    swingBody.faceLocationF = function() end
+    swingBody.setVariable = function() end
+    BridgeMelee.resetCombat(swingBody, "test")
+    local okShove = BridgeMelee.beginSwing(swingBody, stepThreat, { anim = "Shove", kind = "shove", len = 50, at = 8,
+        info = "shove 50f", reason = "shove", sound = "AttackShove", voice = "MeleeShove", floorSwing = false, swingWasBwd = false })
+    check("beginSwing shove", okShove == true and BridgeMelee.s.phase == "swing" and BridgeMelee.s.pub.kind == "shove"
+        and BridgeMelee.s.pub.anim == "Shove" and BridgeMelee.s.pub.swingLen == 50 and BridgeMelee.s.pub.attackAt == 8
+        and BridgeMelee.s.pub.target == stepThreat and BridgeFight.state == "swing" and BridgeFight.target == stepThreat
+        and BridgeFight.swingLen == 50 and BridgeFight.poseToken("melee") ~= nil)
+    BridgeMelee.resetCombat(swingBody, "test")
+    local okHit = BridgeMelee.beginSwing(swingBody, stepThreat, { anim = "Attack1H1", kind = "hit", len = 60, at = 28,
+        info = "swing Attack1H1 60f", reason = "attack", voice = "MeleeAttack", floorSwing = false, swingWasBwd = false })
+    check("beginSwing hit", okHit == true and BridgeMelee.s.pub.kind == "hit" and BridgeMelee.s.pub.anim == "Attack1H1"
+        and BridgeMelee.s.pub.swingLen == 60 and BridgeMelee.s.pub.attackAt == 28 and BridgeFight.swingLen == 60
+        and BridgeFight.poseToken("melee") ~= nil and BridgeFight.poseToken("melee").bump == "Attack1H1")
+    BridgeMelee.resetCombat(swingBody, "test")
+
+    local pressEnemy = zStub(0.5, 0)
+    local otherEnemy = zStub(0.4, 0)
+    local pressS = { enemies = {
+        { z = pressEnemy, dSelf = 0.5, dRed = 0.5, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false },
+        { z = otherEnemy, dSelf = 0.4, dRed = 0.4, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false },
+    }, pressThreat = pressEnemy, pressN = 1, nearN = 0, otherNear = 0, crowded = false, threat = pressEnemy, cx = nil, cy = nil, pushX = 0, pushY = 0 }
+    local capturedShove = nil
+    BridgeMelee.shoveReady = function() return true end
+    BridgeMelee.startShove = function(b, z, anim) capturedShove = z; return true end
+    BridgeMelee.s.phase = "swing"
+    BridgeMelee.publishFacade({ target = stepThreat, kind = "hit", hit = false, anim = "Attack1H1", state = "swing",
+        swingStart = Bridge.time, swingLen = 60, attackAt = 28, lastSwingAt = Bridge.time, swingStartX = 0, swingStartY = 0 })
+    BridgeMelee.tick(swingBody, redStub, BridgeData.COMBAT.bodyguard, pressS)
+    check("pickShoveTarget pressOnly", capturedShove == pressEnemy)
+    BridgeMelee.resetCombat(swingBody, "test")
+
+    local candA = zStub(1, 0)
+    local candB = zStub(2, 0)
+    local candS = { enemies = {
+        { z = candA, dSelf = 1, dRed = 1, kind = "standing", targetable = true, danger = true, downed = false, threatScore = 5, npc = false },
+        { z = candB, dSelf = 2, dRed = 2, kind = "standing", targetable = true, danger = true, downed = false, threatScore = 1, npc = false },
+    }, pressN = 0, nearN = 0, otherNear = 0, crowded = false, threat = nil, cx = nil, cy = nil, pushX = 0, pushY = 0 }
+    local capturedTarget = nil
+    BridgeMelee.publishFacade = function(fields, clears)
+        if fields ~= nil and fields.target ~= nil then capturedTarget = fields.target end
+        return savedPublishFacade(fields, clears)
+    end
+    BridgeFight.weapon = function() return { getMaxRange = function() return 1.0 end } end
+    BridgeAim = { zone = { on = true }, inCone = function(x, y, z) return x == 2 end, TARGET_PENALTY = 30 }
+    BridgeMelee.s.phase = "idle"
+    BridgeMelee.publishFacade(nil, { "target" })
+    BridgeMelee.s.pub.lastPick = 0
+    BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 }, candS)
+    check("considerCandidate aim penalty", capturedTarget == candA)
+    BridgeAim = nil
+    capturedTarget = nil
+    BridgeMelee.s.phase = "idle"
+    BridgeMelee.publishFacade(nil, { "target" })
+    BridgeMelee.s.pub.lastPick = 0
+    BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 }, candS)
+    check("considerCandidate enemy score", capturedTarget == candB)
+
+    local animal = zStub(1, 0)
+    animal.isAlive = function() return true end
+    BridgeAnimals = { wanted = true, hostile = function() return true end }
+    BridgeAnimalScan = { find = function() return { { a = animal } } end }
+    BridgeFight.threat = function(z) return z == animal and 0.5 or 10 end
+    capturedTarget = nil
+    BridgeMelee.s.phase = "idle"
+    BridgeMelee.publishFacade(nil, { "target" })
+    BridgeMelee.s.pub.lastPick = 0
+    BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 },
+        { enemies = {}, pressN = 0, nearN = 0, otherNear = 0, crowded = false, threat = nil, cx = nil, cy = nil, pushX = 0, pushY = 0 })
+    check("considerCandidate animal", capturedTarget == animal)
+    BridgeAnimals = savedAnimals
+    BridgeAnimalScan = savedAnimalScan
+    BridgeFight.threat = savedThreat
+    BridgeMelee.resetCombat(swingBody, "test")
+
+    local zc1 = zStub(1, 0)
+    local zc2 = zStub(1.1, 0)
+    local zlist = { size = function() return 2 end, get = function(_, i) if i == 0 then return zc1 else return zc2 end end }
+    BridgeZS = { near = function() return zlist end }
+    isClient = function() return false end
+    BridgeMelee.publishFacade(nil, { "target" })
+    Bridge.tick = 5000
+    Bridge.time = 5000
+    local snap = BridgeFight.combatSnapshot(swingBody, redStub)
+    check("combatSnapshot crowded", snap ~= nil and snap.crowded == true)
+    BridgeZS = savedZS
+
+    local xpAdds = {}
+    BridgeSkills = {
+        add = function(k, v, why) xpAdds[#xpAdds + 1] = { k = k, v = v, why = why } end,
+        categoryFor = function() return "Axe" end,
+        rollMaintenance = function() return 2 end,
+    }
+    local xpBody = { getStats = function() return { get = function() return 1.0 end, getEnduranceWarning = function() return 0.5 end } end }
+    BridgeFight.lastRawDmg = 2.0
+    BridgeMelee.awardHitXP(xpBody, { tag = "axe" }, 3)
+    local xpStrength, xpWeapon, xpMaint, xpFit = 0, 0, 0, 0
+    for i = 1, #xpAdds do
+        local a = xpAdds[i]
+        if a.k == "Strength" then xpStrength = xpStrength + a.v
+        elseif a.k == "Axe" then xpWeapon = xpWeapon + a.v
+        elseif a.k == "Maintenance" then xpMaint = xpMaint + a.v
+        elseif a.k == "Fitness" then xpFit = xpFit + a.v end
+    end
+    check("awardHitXP primary/extras", xpStrength == 3 and xpWeapon == 1.8 and xpMaint == 2 and xpFit == 1)
+    xpAdds = {}
+    BridgeMelee.awardHitXP(xpBody, { tag = "axe" }, 0)
+    local xpStrength0 = 0
+    for i = 1, #xpAdds do if xpAdds[i].k == "Strength" then xpStrength0 = xpStrength0 + xpAdds[i].v end end
+    check("awardHitXP animal no strength", xpStrength0 == 0 and #xpAdds == 3)
+    BridgeSkills = savedSkills
+
+    local sayCount = 0
+    BridgeMoments = { say = function() sayCount = sayCount + 1; return true end }
+    BridgeFight.fatigue = 0.9
+    BridgeFight.lastTire = nil
+    BridgeFight.fatigueSpeech = { tired = false, level = 0, recovered = nil }
+    BridgeFight.addFatigue(0.5, { lastTire = 0.5, say = "always" })
+    check("addFatigue clamp high", BridgeFight.fatigue == 1 and BridgeFight.lastTire == 0.5)
+    BridgeFight.addFatigue(-2, { say = "always" })
+    check("addFatigue clamp low", BridgeFight.fatigue == 0)
+    BridgeFight.fatigue = 0.48
+    BridgeFight.fatigueSpeech = { tired = false, level = 0, recovered = nil }
+    sayCount = 0
+    BridgeFight.addFatigue(0.01, { say = "increase" })
+    check("addFatigue increase no level", BridgeFight.fatigueSpeech.tired == false and sayCount == 0)
+    BridgeFight.fatigue = 0.49
+    BridgeFight.fatigueSpeech = { tired = false, level = 0, recovered = nil }
+    sayCount = 0
+    BridgeFight.addFatigue(0.02, { say = "always" })
+    check("addFatigue always says", BridgeFight.fatigueSpeech.tired == true and sayCount == 1)
+    BridgeFight.fatigue = 0.49
+    BridgeFight.fatigueSpeech = { tired = false, level = 0, recovered = nil }
+    sayCount = 0
+    BridgeFight.addFatigue(0.02, { say = "increase" })
+    check("addFatigue increase says", BridgeFight.fatigueSpeech.tired == true and sayCount == 1)
+    BridgeFight.fatigueSpeech = { tired = true, level = 3, recovered = true }
+    BridgeFight.resetFatigue()
+    check("fatigueSpeech reset", BridgeFight.fatigue == 0 and BridgeFight.fatigueSpeech.tired == false
+        and BridgeFight.fatigueSpeech.level == 0 and BridgeFight.fatigueSpeech.recovered == nil)
+    BridgeFight.fatigueSpeech = { tired = true, level = 3, recovered = true }
+    BridgeFight.applyStamina({ fatigue = 0.5, fatigueAt = 0 })
+    check("fatigueSpeech apply", BridgeFight.fatigue == 0.5 and BridgeFight.fatigueSpeech.tired == false
+        and BridgeFight.fatigueSpeech.level == 0 and BridgeFight.fatigueSpeech.recovered == nil)
+
+    local delegated = false
+    BridgeMelee.gunShove = function(b, t) delegated = true; return "delegated" end
+    local gs = BridgeFight.gunShove(bodyStub, stepThreat)
+    check("gunShove delegates", delegated == true and gs == "delegated")
+    BridgeMelee.gunShove = savedGunShove
+
+    local groupCount = 0
+    for i = 1, #ranked do if ranked[i].d <= 2.6 then groupCount = groupCount + 1 end end
+    check("group count from ranked", groupCount == 2)
+
+    BridgeMove.lineClear = savedLineClear
+    BridgeFight.weaponReach = savedWeaponReach
+    BridgeFight.weapon = savedWeapon
+    BridgeFight.threat = savedThreat
+    BridgeMelee.startShove = savedStartShove
+    BridgeMelee.shoveReady = savedShoveReady
+    BridgeMelee.publishFacade = savedPublishFacade
+    BridgeSkills = savedSkills
+    BridgeMoments = savedMoments
+    BridgeAnimals = savedAnimals
+    BridgeAnimalScan = savedAnimalScan
+    BridgeAim = savedAim
+    BridgeZS = savedZS
+    BridgeFight.fatigue = savedFatigue
+    BridgeFight.lastTire = savedLastTire
+    BridgeFight.fatigueSpeech = savedSpeech
+    BridgeFight.crowd = savedCrowd
+    BridgeFight.lastMiss = savedLastMiss
+    BridgeFight.target = savedTarget
+    Bridge.tick = savedTick
+    Bridge.time = savedTime
+    BridgeFight.state = savedState
+    BridgeMelee.s.phase = savedPhase
+    BridgeMelee.gunShove = savedGunShove
+    BridgeFight.lastRawDmg = savedLastRawDmg
+    isClient = savedIsClient
+
+    BridgeFight.resetCombatPose(poseBody)
+    for i = 1, #saved.pose do
+        local t = saved.pose[i]
+        BridgeFight.setCombatPose(poseBody, t.name, t.bump, t.backwards)
+    end
+    FOOT.footLeash = saved.footLeashFn
+    FOOT.footClear = saved.footClearFn
+    FOOT.footPoint = saved.footPointFn
+    FOOT.footCandidate = saved.footCandidateFn
+    FOOT.escapePoint = saved.escapePointFn
+    BridgeFight.footLeash = saved.footLeash
+    BridgeFight.footClear = saved.footClear
+    BridgeFight.footPoint = saved.footPoint
+    BridgeFight.footCandidate = saved.footCandidate
+    BridgeFight.escapePoint = saved.escapePoint
+    BridgeFight.stepOwner = saved.stepOwner
+    BridgeFight.stepTarget = saved.stepTarget
+    BridgeFight.stepReadyAt = saved.stepReadyAt
+    BridgeFight.stepBump = saved.stepBump
+    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = saved.stepGoalX, saved.stepGoalY, saved.stepGoalZ
+    BridgeFight.stepUntil = saved.stepUntil
+    BridgeFight.stepStart = saved.stepStart
+    BridgeFight.stepThreatX, BridgeFight.stepThreatY = saved.stepThreatX, saved.stepThreatY
+    BridgeFight.stepLastCrowdDist = saved.stepLastCrowdDist
+    BridgeFight.stepScan, BridgeFight.stepScanBody, BridgeFight.stepScanAt = saved.stepScan, saved.stepScanBody, saved.stepScanAt
+    BridgeFight.stepStallAt = saved.stepStallAt
+    BridgeMelee.s.phase = saved.phase
+    BridgeMelee.startShove = saved.startShove
+    BridgeMelee.shoveReady = saved.shoveReady
+
+    BridgeFight.guardOnly = saved.guardOnly
+    Bridge.store = saved.store
+    Bridge.time = saved.time
+    Bridge.tick = savedTick
+    BridgeFight.playerFightUntil = saved.playerFightUntil
+    BridgeFight.weaponReach = saved.weaponReach
+    BridgeFight.visible = saved.visible
+    BridgeFight.reachable = saved.reachable
+    BridgeFight.zsRisen = saved.zsRisen
+    BridgeFight.zsHarmless = saved.zsHarmless
+    BridgeFight.isBody = saved.isBody
+    BridgeFight.remoteZombie = saved.remoteZombie
+    BridgeFight.barrierSide = saved.barrierSide
+    BridgeFight.nightRelease = saved.nightRelease
+    BridgeFight.nightRange = saved.nightRange
+    BridgeFight.fleeTick = saved.fleeTick
+    BridgeFight.footEnd = saved.footEnd
+    BridgeFight.clearAimBump = saved.clearAimBump
+    BridgeFight.handoffMelee = saved.handoffMelee
+    BridgeCallout = saved.callout
+    BridgeMove = saved.move
+    ZombieIdleState = saved.idleState
+    BridgeGunfight = saved.gunfight
+    BridgeMeet = saved.meet
+    BridgeAim = saved.aim
+    BridgeKnoxNpc = saved.knox
+    BridgeAnimals = saved.animals
+    BridgeSight = saved.sight
+    instanceof = saved.instanceof
+    BridgeMelee.s.fleeUntil = saved.fleeUntil
+    BridgeMelee.s.fleeClearAt = saved.fleeClearAt
+    BridgeMelee.s.fleeNext = saved.fleeNext
+    BridgeMelee.s.fleeFails = saved.fleeFails
+    BridgeMelee.s.fleeGoalX, BridgeMelee.s.fleeGoalY, BridgeMelee.s.fleeGoalZ = saved.fleeGoalX, saved.fleeGoalY, saved.fleeGoalZ
+    BridgeMelee.s.fleePathAt, BridgeMelee.s.fleePathX, BridgeMelee.s.fleePathY = saved.fleePathAt, saved.fleePathX, saved.fleePathY
+    for k, v in pairs(saved.pub) do BridgeMelee.s.pub[k] = v end
+    BridgeMelee.publishFacade()
+
     BridgeData.isZombie = savedIsZombie
     if #fails == 0 then return string.format("targetselftest PASS (%d checks)", checks) end
     return string.format("targetselftest FAIL (%d of %d): %s", #fails, checks, table.concat(fails, "; "))
@@ -3228,17 +3615,18 @@ end
 
 
 function BridgeFight.staleEnd(body)
-    if body == nil or body ~= Bridge.body or BridgeFight.state ~= "swing" or BridgeFight.hit then return false end
-    if Bridge.time - (BridgeFight.swingStart or 0) > STALE_END_MAX then return false end
+    local P = BridgeMelee ~= nil and BridgeMelee.s ~= nil and BridgeMelee.s.pub or {}
+    if body == nil or body ~= Bridge.body or BridgeFight.state ~= "swing" or P.hit then return false end
+    if Bridge.time - (P.swingStart or 0) > STALE_END_MAX then return false end
     local fin, st, bump = false, "?", ""
     pcall(function() fin = body:getVariableBoolean("BumpAnimFinished") == true end)
     if not fin then return false end
     pcall(function() st = tostring(body:getActionStateName()) bump = tostring(body:getBumpType()) end)
-    if st ~= "bumped" or bump ~= BridgeFight.anim then return false end
+    if st ~= "bumped" or bump ~= P.anim then return false end
     local ok = pcall(function() body:setVariable("BumpAnimFinished", false) end)
     if ok then
         vlog(string.format("old clip end during the swing ignored: %s at %.2f s", tostring(bump),
-            (Bridge.time - (BridgeFight.swingStart or 0)) / 60))
+            (Bridge.time - (P.swingStart or 0)) / 60))
     end
     return ok
 end

@@ -983,9 +983,6 @@ function Bridge.dropStale(id, oid, x, y, z)
                     if BridgeFight.target == b then
                         if type(BridgeFight.handoffMelee) == "function" then
                             pcall(BridgeFight.handoffMelee, nil, "body removed")
-                        else
-                            BridgeFight.target = nil
-                            BridgeFight.state = "idle"
                         end
                     end
                     if BridgeFight.blacklist ~= nil then BridgeFight.blacklist[b] = nil end

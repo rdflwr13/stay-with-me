@@ -1046,7 +1046,12 @@ local function updateZombieBody(body)
         okFight, fighting = pcall(bodyFightUpdate, body)
     end
     handProbe(body, "fight")
-    if not okFight then BridgeFight.info = "error: " .. tostring(fighting) Bridge.logError("fight", fighting) end
+    if not okFight then
+        if BridgeMelee ~= nil and type(BridgeMelee.publishFacade) == "function" then
+            pcall(BridgeMelee.publishFacade, { info = "error: " .. tostring(fighting) })
+        end
+        Bridge.logError("fight", fighting)
+    end
     if okFight and fighting then
         Bridge.pose = nil
         return
