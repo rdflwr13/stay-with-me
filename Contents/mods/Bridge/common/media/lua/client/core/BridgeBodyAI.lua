@@ -418,8 +418,9 @@ local function updateZombieBody(body)
     local okFootBump, footBumpRaw = pcall(body.getBumpType, body)
     if okFootBump then footBump = tostring(footBumpRaw) end
     local followBack = BridgeMove ~= nil and BridgeMove.backActive == true
-    if not followBack and not (BridgeFight ~= nil and BridgeFight.state == "step" and BridgeFight.stepBump ~= nil
-            and footBump == BridgeFight.stepBump) then
+    local meleeBump = BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function"
+        and BridgeMelee.ownsBump() == true
+    if not followBack and not meleeBump then
         pcall(body.setAnimatingBackwards, body, false)
     end
     pcall(BridgeVoice.applyPrefix, body)
@@ -1189,7 +1190,11 @@ local function updateZombieBody(body)
 
     BridgeMove.followDebug("main-before-update", body, "call")
     local m1 = probeT()
-    BridgeRoute.step(body)
+    local meleeMove = BridgeMelee ~= nil and type(BridgeMelee.ownsMove) == "function"
+        and BridgeMelee.ownsMove() == true
+    if not meleeMove then
+        BridgeRoute.step(body)
+    end
     probeAdd("move", m1, probeT())
     handProbe(body, "frame end")
 end

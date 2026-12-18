@@ -496,6 +496,9 @@ BridgeFastForward.POSE_ALT = POSE_ALT
 
 
 function BridgeFastForward.holdStand(b)
+    if BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function" and BridgeMelee.ownsBump() == true then
+        return false
+    end
     local asn, bump, fin = "?", "", false
     pcall(function() asn = tostring(b:getActionStateName()) end)
     if asn ~= "bumped" then return false end
@@ -574,6 +577,9 @@ end
 
 
 function BridgeFastForward.keepMoving(body)
+    if BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function" and BridgeMelee.ownsBump() == true then
+        return false
+    end
     if body == nil or BridgeFastForward.flagged ~= body then return end
     local asn = "?"
     pcall(function() asn = tostring(body:getActionStateName()) end)
