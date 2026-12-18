@@ -146,6 +146,10 @@ function LLMAgent.enable()
     local mode = LLMConfig.quietMode()
     LLMBridge.quiet(mode == "quiet")
     LLMAgent.quietApplied = mode
+    if Bridge ~= nil then
+        Bridge.talkNoise = LLMConfig.talkNoise()
+        Bridge.talkWhisper = LLMConfig.get("talkWhisper") == true
+    end
     LLMBridge.diagOn()
     local _, max = LLMBridge.readChat(0)
     LLMAgent.lastSeq = max or 0
@@ -162,6 +166,10 @@ function LLMAgent.disable()
     LLMAgent.quietApplied = nil
     gateAllows, gateSkips, gateLast = 0, 0, nil
     LLMBridge.quiet(false)
+    if Bridge ~= nil then
+        Bridge.talkNoise = "off"
+        Bridge.talkWhisper = false
+    end
     print("[LLM] disabled")
 end
 
@@ -242,6 +250,10 @@ function LLMAgent.tick()
             if LLMAgent.quietApplied ~= mode then
                 LLMBridge.quiet(mode == "quiet")
                 LLMAgent.quietApplied = mode
+            end
+            if Bridge ~= nil then
+                Bridge.talkNoise = LLMConfig.talkNoise()
+                Bridge.talkWhisper = LLMConfig.get("talkWhisper") == true
             end
         end
     end
@@ -372,4 +384,8 @@ Events.OnGameStart.Add(function()
     LLMAgent.frame = 0
     LLMStore.dir = nil
     LLMStore.init()
+    if Bridge ~= nil then
+        Bridge.talkNoise = "off"
+        Bridge.talkWhisper = false
+    end
 end)

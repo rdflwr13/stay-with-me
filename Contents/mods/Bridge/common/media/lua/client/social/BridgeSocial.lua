@@ -2385,6 +2385,12 @@ local function lastFightPool()
 end
 
 
+local function remarkTier(r)
+    local tier = BridgeData.relTier(r)
+    if tier == "Close" and not BridgeSocial.romanceOn() then return "Friend" end
+    return tier
+end
+
 local function remarkPool(r, red, inCar)
     local hurt = false
     pcall(function() hurt = red:getBodyDamage():getNumPartsBleeding() > 0 end)
@@ -2400,7 +2406,7 @@ local function remarkPool(r, red, inCar)
     pcall(function() hour = getGameTime():getHour() end)
     if (hour >= 22 or hour < 5) and ZombRand(3) == 0 then return "RemarkNight" end
     if BridgeSocial.romanceOn() and r.r >= 50 and ZombRand(2) == 0 then return "RemarkLove" end
-    return "Remark" .. BridgeData.relTier(r)
+    return "Remark" .. remarkTier(r)
 end
 
 
@@ -2432,7 +2438,7 @@ function BridgeSocial.idleRemark(red, inCar)
     if justSpoke then return false end
     BridgeSocial.nextRemark = Bridge.time + 5400 + ZombRand(9000)
     local pool = BridgeSocial.idlePool(r, red, inCar)
-    if say(pool, true) == nil then say("Remark" .. BridgeData.relTier(r), true) end
+    if say(pool, true) == nil then say("Remark" .. remarkTier(r), true) end
     BridgeSocial.lastRemark = Bridge.time
     return true
 end
@@ -2491,7 +2497,7 @@ function BridgeSocial.update(body)
 
         if not quiet then
             local pool = BridgeSocial.idlePool(r, red, false)
-            if say(pool, true) == nil then say("Remark" .. BridgeData.relTier(r), true) end
+            if say(pool, true) == nil then say("Remark" .. remarkTier(r), true) end
             BridgeSocial.lastRemark = Bridge.time
         end
     end

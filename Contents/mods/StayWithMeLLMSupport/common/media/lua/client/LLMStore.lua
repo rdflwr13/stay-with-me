@@ -466,29 +466,31 @@ end
 
 function LLMStore.packMessages(systemText, turns, playerText, awarenessText)
     local lines = {}
+    local sysParts = {}
     local sys = systemText or ""
-    lines[#lines + 1] = "system|" .. hex("---\n\n[WHO YOU ARE]\n" .. sys .. "\n")
+    sysParts[#sysParts + 1] = "---\n\n[WHO YOU ARE]\n" .. sys .. "\n"
     local inject = LLMStore.injectBlock()
     if inject ~= nil and inject ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. inject .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. inject .. "\n"
     end
     local recent = nil
     if type(LLMRecent) == "table" and type(LLMRecent.buildBlock) == "function" then
         pcall(function() recent = LLMRecent.buildBlock() end)
     end
     if recent ~= nil and recent ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. recent .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. recent .. "\n"
     end
     local events = nil
     if type(LLMRecent) == "table" and type(LLMRecent.buildEventBlock) == "function" then
         pcall(function() events = LLMRecent.buildEventBlock() end)
     end
     if events ~= nil and events ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. events .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. events .. "\n"
     end
     if #turns > 0 then
-        lines[#lines + 1] = "system|" .. hex("---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
+        sysParts[#sysParts + 1] = "---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n"
     end
+    lines[#lines + 1] = "system|" .. hex(table.concat(sysParts, "\n"))
     for i = 1, #turns do
         local stamp = turns[i].stamp
         local prefix = (type(stamp) == "string" and stamp ~= "") and ("[" .. stamp .. "]: ") or ""
@@ -497,11 +499,11 @@ function LLMStore.packMessages(systemText, turns, playerText, awarenessText)
     end
     local now = LLMStore.stamp()
     local nowPrefix = (type(now) == "string" and now ~= "") and ("[" .. now .. "]: ") or ""
-    lines[#lines + 1] = "system|" .. hex("---\n\n[PLAYER SAID]\nThis is the last thing the player said. Respond to it.\n")
-    lines[#lines + 1] = "user|" .. hex("user " .. nowPrefix .. tostring(playerText or ""))
+    local userText = "---\n\n[PLAYER SAID]\nThis is the last thing the player said. Respond to it.\n\nuser " .. nowPrefix .. tostring(playerText or "")
     if type(awarenessText) == "string" and awarenessText ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. awarenessText)
+        userText = userText .. "\n\n---\n\n" .. awarenessText
     end
+    lines[#lines + 1] = "user|" .. hex(userText)
     return table.concat(lines, "\n")
 end
 

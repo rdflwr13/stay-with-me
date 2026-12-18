@@ -27,6 +27,12 @@ LLMConfig.QUIET_MODES = {
     { id = "standard", label = "IGUI_StayWithMeLLM_QuietNormal" },
 }
 
+LLMConfig.TALK_NOISE_MODES = {
+    { id = "off", label = "IGUI_StayWithMeLLM_TalkNoiseOff" },
+    { id = "normal", label = "IGUI_StayWithMeLLM_TalkNoiseNormal" },
+    { id = "far", label = "IGUI_StayWithMeLLM_TalkNoiseFar" },
+}
+
 LLMConfig.REASONING_LEVELS = {
     { id = "off", label = "IGUI_StayWithMeLLM_ReasoningOff" },
     { id = "low", label = "IGUI_StayWithMeLLM_ReasoningLow" },
@@ -57,6 +63,8 @@ LLMConfig.defaults = {
     awarenessMaxBuildings = 8,
     awarenessLineOfSight = true,
     quietMode = 2,
+    talkNoise = 1,
+    talkWhisper = false,
     llmBondEnabled = true,
     recentSpeechCount = 10,
     recentSpeechHours = 2,
@@ -93,6 +101,13 @@ function LLMConfig.quietMode()
     local i = tonumber(LLMConfig.get("quietMode")) or 2
     local m = LLMConfig.QUIET_MODES[i]
     if m == nil then m = LLMConfig.QUIET_MODES[2] end
+    return m.id
+end
+
+function LLMConfig.talkNoise()
+    local i = tonumber(LLMConfig.get("talkNoise")) or 1
+    local m = LLMConfig.TALK_NOISE_MODES[i]
+    if m == nil then return "off" end
     return m.id
 end
 

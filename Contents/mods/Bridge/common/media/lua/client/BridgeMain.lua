@@ -2264,7 +2264,7 @@ Bridge.genderPending = nil
 
 
 
-function Bridge.say(text)
+function Bridge.say(text, opts)
     Bridge.lastSpokeText = tostring(text)
     Bridge.lastSpokeWhere = "none"
     Bridge.lastSpokeShown = false
@@ -2296,6 +2296,9 @@ function Bridge.say(text)
     local shown, where = visible == true, visible and "overhead" or "blocked"
     Bridge.lastSpokeShown = shown == true
     Bridge.lastSpokeWhere = where
+    if opts ~= nil and opts.talk == true and Bridge.alive() and Bridge.body ~= nil then
+        pcall(Bridge.speechNoise, Bridge.body)
+    end
     return "say body=" .. said .. " chat=" .. tostring(inChat)
 end
 

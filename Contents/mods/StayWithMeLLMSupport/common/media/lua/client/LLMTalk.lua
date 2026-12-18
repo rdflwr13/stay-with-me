@@ -33,7 +33,7 @@ end
 local function speak(text)
     if Bridge == nil then return end
     if type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
-    if type(Bridge.say) == "function" then pcall(Bridge.say, text) end
+    if type(Bridge.say) == "function" then pcall(Bridge.say, text, { talk = true }) end
 end
 
 local function storeTurn(phrase, reply)

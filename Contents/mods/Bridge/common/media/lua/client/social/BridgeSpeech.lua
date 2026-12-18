@@ -438,6 +438,10 @@ local function speechWrapMeasured(font, text, maxWidth, hardSplit)
     return rows
 end
 
+function Bridge.speechWrapRows(font, text, maxWidth, hardSplit)
+    return speechWrapMeasured(font, text, maxWidth, hardSplit)
+end
+
 function Bridge.speechOverlayDraw()
     if Bridge == nil then return end
     if not Bridge.speechBubblesOn() then
@@ -789,6 +793,44 @@ function Bridge.speechAllowed(event, kind, ctx)
     if Bridge.speechGapActive(ctx) then return false end
     if ctx == "foot" and Bridge.speechInCombat() then return kind == "combat" end
     return true
+end
+
+function Bridge.speechNoise(body)
+    local mode = Bridge.talkNoise
+    if mode ~= "normal" and mode ~= "far" then return end
+    if body == nil then return end
+    local radius, volume = 6, 1
+    if mode == "far" then radius, volume = 12, 2 end
+    if Bridge.talkWhisper == true then
+        local sneaking = false
+        pcall(function()
+            local red = BridgeData ~= nil and type(BridgeData.owner) == "function" and BridgeData.owner() or nil
+            if red ~= nil and red:isSneaking() == true then sneaking = true end
+        end)
+        if not sneaking then
+            pcall(function()
+                if body:getVariableBoolean("NotAloneSneak") == true then sneaking = true end
+            end)
+        end
+        local near = false
+        pcall(function()
+            if BridgeZScan ~= nil and type(BridgeZScan.count) == "function" then
+                near = BridgeZScan.count(body:getX(), body:getY(), body:getZ(), 12, "social", { tag = "speech.noise" }) > 0
+            end
+        end)
+        local calm = true
+        pcall(function()
+            if BridgeSocial ~= nil and type(BridgeSocial.recentFight) == "function" then
+                calm = BridgeSocial.recentFight() ~= true
+            end
+        end)
+        if (sneaking or near) and calm then
+            radius, volume = 2, 1
+        end
+    end
+    pcall(function()
+        addSound(body, math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()), radius, volume)
+    end)
 end
 
 function Bridge.speakText(text, opts)

@@ -24,6 +24,16 @@ for i, m in ipairs(LLMConfig.QUIET_MODES) do
     quietCombo:addItem(m.label, i == LLMConfig.defaults.quietMode)
 end
 
+local talkNoiseCombo = options:addComboBox("talkNoise", "IGUI_StayWithMeLLM_OptTalkNoise",
+    "IGUI_StayWithMeLLM_OptTalkNoiseTip")
+for i, m in ipairs(LLMConfig.TALK_NOISE_MODES) do
+    talkNoiseCombo:addItem(m.label, i == LLMConfig.defaults.talkNoise)
+end
+
+options:addTickBox("talkWhisper", "IGUI_StayWithMeLLM_OptTalkWhisper",
+    LLMConfig.defaults.talkWhisper,
+    "IGUI_StayWithMeLLM_OptTalkWhisperTip")
+
 options:addTickBox("llmBondEnabled", "IGUI_StayWithMeLLM_OptBond",
     LLMConfig.defaults.llmBondEnabled,
     "IGUI_StayWithMeLLM_OptBondTip")
