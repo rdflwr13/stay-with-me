@@ -44,6 +44,7 @@ end
 
 function LLMTalk.request(id, pool, text)
     if type(text) ~= "string" or text == "" then return end
+    if type(LLMAgent) ~= "table" or type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("enabled") ~= true then
         if Bridge ~= nil and type(Bridge.speakText) == "function" then pcall(Bridge.speakText, text) end
         return
@@ -125,6 +126,7 @@ function LLMTalk.onResult(id, ok, text)
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     if talk == nil then return end
+    if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
     local reply = nil
     if ok == "1" then reply = cleanReply(text) end
     if reply == nil or reply == "" then reply = talk.text end
@@ -140,6 +142,7 @@ function LLMTalk.timeout()
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     if talk == nil then return end
+    if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
     speak(talk.text)
     storeTurn(talk.phrase, talk.text)
 end

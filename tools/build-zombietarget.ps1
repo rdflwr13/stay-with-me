@@ -71,7 +71,8 @@ try {
         "swmzombietarget/Patch_HitPacketLog.class",
         "swmzombietarget/Patch_HitPacketPlayerId.class",
         "swmzombietarget/Patch_AntiCheatTarget.class",
-        "swmzombietarget/Patch_PathToCharacter.class"
+        "swmzombietarget/Patch_PathToCharacter.class",
+        "swmzombietarget/Patch_FenceLunge.class"
     )) {
         if ($entries -notcontains $required) {
             throw "Jar is missing $required"

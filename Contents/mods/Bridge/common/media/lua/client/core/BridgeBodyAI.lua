@@ -327,7 +327,7 @@ local function updateZombieBody(body)
 
 
 
-    applyOnce("eat", function() clearBodyEat(body) end)
+    pcall(clearBodyEat, body)
 
     if not Bridge.mortal then applyOnce("avoidDamage", function() body:setAvoidDamage(true) end) end
     Bridge.noFire(body)
@@ -1930,6 +1930,11 @@ function Bridge.onZombieUpdate(zombie)
         Bridge.follow = true
         Bridge.hideBody(zombie, false)
         log("adopted existing body")
+    end
+    if Bridge.body ~= zombie then
+        release(zombie)
+        log("released stray NotAloneBody zombie")
+        return
     end
     runBodyUpdate(zombie, BridgeData.owner())
 end

@@ -2481,6 +2481,7 @@ function Bridge.onHitZombie(zombie, attacker, bodyPart, weapon)
     local ok, isBody = pcall(function() return zombie:getVariableBoolean(CFG.BODY.VAR) end)
     if ok then pcall(function() Bridge.spyHit(zombie, attacker, isBody and not reusedBody(zombie)) end) end
     if not ok or not isBody or reusedBody(zombie) then return end
+    if not Bridge.mp and Bridge.body ~= nil and zombie ~= Bridge.body then return end
     pcall(function() zombie:setAvoidDamage(true) end)
     if instanceof(attacker, "IsoPlayer") then
         local hp = nil
