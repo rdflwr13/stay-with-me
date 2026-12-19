@@ -32,17 +32,57 @@ local function bodyAlive()
     return true
 end
 
-local function bodyPos()
-    if type(Bridge) ~= "table" or Bridge.body == nil then return nil end
+local function anchorAlive(a)
+    if a == nil then return false end
+    local alive = false
+    pcall(function() alive = a:isAlive() == true end)
+    return alive
+end
+
+local function inCarAnchor()
+    if type(BridgeCar) ~= "table" or type(BridgeCar.withRed) ~= "function" then return nil end
+    if type(BridgeData) ~= "table" or type(BridgeData.owner) ~= "function" then return nil end
+    local red = nil
+    pcall(function() red = BridgeData.owner() end)
+    if red == nil then return nil end
+    local ok, inCar = pcall(BridgeCar.withRed, red)
+    if not ok or inCar ~= true then return nil end
+    if type(BridgeSeatPuppet) == "table" then
+        local p = nil
+        pcall(function() p = BridgeSeatPuppet.p end)
+        if anchorAlive(p) then return p end
+    end
+    if bodyAlive() then return Bridge.body end
+    local car = nil
+    pcall(function() car = BridgeCar.car end)
+    if car ~= nil then return car end
+    return nil
+end
+
+local function voiceAnchor()
+    local car = inCarAnchor()
+    if car ~= nil then return car end
+    if bodyAlive() then return Bridge.body end
+    return nil
+end
+
+local function anchorPos(anchor)
+    if anchor == nil then return nil end
     local x, y, z = nil, nil, 0
     pcall(function()
-        x = Bridge.body:getX()
-        y = Bridge.body:getY()
-        z = Bridge.body:getZ()
+        x = anchor:getX()
+        y = anchor:getY()
+        z = anchor:getZ()
     end)
     if type(x) ~= "number" or type(y) ~= "number" then return nil end
     if type(z) ~= "number" then z = 0 end
     return x, y, z
+end
+
+local function markGap()
+    if type(Bridge) == "table" and type(Bridge.markSpeech) == "function" then
+        pcall(Bridge.markSpeech)
+    end
 end
 
 local function soundVolume()
@@ -224,7 +264,7 @@ function LLMVoice.start(file, isAuto)
     if api == nil or type(api.voicePlay) ~= "function" then return false end
     if type(file) ~= "string" or file == "" then return false end
     stopPlaying(api)
-    local x, y, z = bodyPos()
+    local x, y, z = anchorPos(voiceAnchor())
     if x == nil then return false end
     local vol = soundVolume() * volumeFactor()
     local res = api.voicePlay(file, x, y, z, vol, RANGE_TILES, false)
@@ -241,7 +281,7 @@ function LLMVoice.onAutoLine(kind, text, release)
     if type(release) ~= "function" then return false end
     if not LLMVoice.enabledFor("auto") then return false end
     if type(text) ~= "string" or text == "" then return false end
-    if not bodyAlive() then return false end
+    if voiceAnchor() == nil then return false end
     if type(Bridge) == "table" and type(Bridge.speechGraced) == "function" then
         local ok, graced = pcall(Bridge.speechGraced)
         if ok and graced then return false end
@@ -270,6 +310,7 @@ function LLMVoice.onAutoLine(kind, text, release)
         deadline = now + HOLD_MS,
         startedAt = now,
     }
+    markGap()
     return true
 end
 
@@ -394,7 +435,7 @@ function LLMVoice.say(kind, text, release, tone)
         return false
     end
     LLMVoice.writeResponse(text)
-    if not bodyAlive() then
+    if voiceAnchor() == nil then
         releaseNow()
         return false
     end
@@ -451,6 +492,7 @@ function LLMVoice.say(kind, text, release, tone)
         deadline = now + HOLD_MS,
         startedAt = now,
     }
+    markGap()
     return true
 end
 
@@ -489,12 +531,12 @@ function LLMVoice.tick()
     end
     if LLMVoice.playing ~= nil then
         local p = LLMVoice.playing
-        if not bodyAlive() then
+        local x, y, z = anchorPos(voiceAnchor())
+        if x == nil then
             stopPlaying(api)
         else
-            local x, y, z = bodyPos()
             local alive = false
-            if x ~= nil and type(api.voiceUpdate) == "function" then
+            if type(api.voiceUpdate) == "function" then
                 alive = api.voiceUpdate(p.handle, x, y, z, soundVolume() * volumeFactor()) == true
             end
             if not alive then LLMVoice.playing = nil end
@@ -636,6 +678,66 @@ function LLMVoice.stopAll()
     LLMVoice.autoUntil = 0
 end
 
+function LLMVoice.rewriteMode()
+    if type(LLMConfig) ~= "table" or type(LLMConfig.quietMode) ~= "function" then return false end
+    local ok, mode = pcall(LLMConfig.quietMode)
+    return ok and mode == "rewrite"
+end
+
+local function canRewriteLine(opts)
+    if opts ~= nil and opts.ack == true then return false end
+    if type(Bridge) ~= "table" then return false end
+    if type(Bridge.quiet) == "function" then
+        local ok, quiet = pcall(Bridge.quiet)
+        if ok and quiet then return false end
+    end
+    if type(Bridge.speechGraced) == "function" then
+        local ok, graced = pcall(Bridge.speechGraced)
+        if ok and graced then return false end
+    end
+    return voiceAnchor() ~= nil
+end
+
+function LLMVoice.deliverRewritten(kind, line, original, opts, raw)
+    local text = original
+    if LLMVoice.rewriteMode() and type(line) == "string" and line ~= "" then
+        text = line
+    end
+    local released = false
+    local function release()
+        if released then return end
+        released = true
+        return raw(text, opts)
+    end
+    local held = false
+    pcall(function()
+        held = LLMVoice.onAutoLine(kind, text, release) == true
+    end)
+    if held then
+        if type(Bridge) == "table" then
+            Bridge.lastSpokeText = tostring(text)
+            Bridge.lastSpokeWhere = "held"
+            Bridge.lastSpokeShown = false
+        end
+        return
+    end
+    if type(LLMVoice.flushAutoHeld) == "function" then pcall(LLMVoice.flushAutoHeld) end
+    release()
+end
+
+function LLMVoice.rewriteAuto(kind, text, opts, raw)
+    if not LLMVoice.rewriteMode() then return false end
+    if not canRewriteLine(opts) then return false end
+    if type(LLMTalk) ~= "table" or type(LLMTalk.requestAuto) ~= "function" then return false end
+    local accepted = false
+    pcall(function()
+        accepted = LLMTalk.requestAuto(kind, text, function(line)
+            LLMVoice.deliverRewritten(kind, line, text, opts, raw)
+        end) == true
+    end)
+    return accepted
+end
+
 function LLMVoice.installSpeechHook()
     if Bridge == nil or type(Bridge.speakText) ~= "function" then return false end
     if Bridge.speakText == LLMVoice.wrappedSpeakText then return true end
@@ -647,6 +749,19 @@ function LLMVoice.installSpeechHook()
         local held = false
         if (LLMVoice.autoSuppress or 0) <= 0 then
             local kind = (opts ~= nil and opts.kind) or "line"
+            local rewriting = false
+            pcall(function()
+                rewriting = LLMVoice.rewriteAuto(kind, text, opts, raw) == true
+            end)
+            if rewriting then
+                if type(Bridge) == "table" then
+                    Bridge.lastSpokeText = tostring(text)
+                    Bridge.lastSpokeWhere = "held"
+                    Bridge.lastSpokeShown = false
+                end
+                markGap()
+                return text
+            end
             pcall(function()
                 held = LLMVoice.onAutoLine(kind, text, function() return raw(text, opts) end) == true
             end)

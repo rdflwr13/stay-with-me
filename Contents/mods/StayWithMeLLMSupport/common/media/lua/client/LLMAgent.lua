@@ -135,6 +135,7 @@ function LLMAgent.speakError(reason)
 end
 
 function LLMAgent.enable()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "reset") end
     LLMAgent.on = true
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
@@ -160,6 +161,7 @@ function LLMAgent.enable()
 end
 
 function LLMAgent.disable()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "disabled") end
     LLMAgent.on = false
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
@@ -184,6 +186,7 @@ function LLMAgent.onResult(id, ok, text)
     end
     if not LLMAgent.canRespond() then
         local failed = ok ~= "1"
+        if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "norespond") end
         LLMAgent.pending = nil
         LLMAgent.pendingText = nil
         LLMAgent.pendingKind = nil
@@ -222,6 +225,9 @@ function LLMAgent.onResult(id, ok, text)
         local df, dr = nil, nil
         if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
             text, df, dr = LLMConfig.stripBond(text)
+        end
+        if type(LLMConfig) == "table" and type(LLMConfig.stripQuotes) == "function" then
+            text = LLMConfig.stripQuotes(text)
         end
         if #text > 300 then text = string.sub(text, 1, 300) end
         if text ~= "" then
@@ -404,6 +410,7 @@ end
 
 Events.OnTick.Add(LLMAgent.tick)
 Events.OnGameStart.Add(function()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "reset") end
     LLMAgent.on = false
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil

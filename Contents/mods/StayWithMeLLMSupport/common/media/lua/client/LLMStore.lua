@@ -558,6 +558,7 @@ end
 
 function LLMStore.injectBlock()
     local parts = {}
+    parts[#parts + 1] = "[OUTPUT FORMAT]\nWrite only the words she says. Never wrap the reply in quotation marks and never put quotation marks around the whole line."
     local bond = LLMStore.bondLine()
     if bond ~= nil then parts[#parts + 1] = bond end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then

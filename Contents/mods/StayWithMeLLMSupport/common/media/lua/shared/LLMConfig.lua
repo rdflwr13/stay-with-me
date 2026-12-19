@@ -25,6 +25,7 @@ LLMConfig.PROVIDERS = {
 LLMConfig.QUIET_MODES = {
     { id = "quiet", label = "IGUI_StayWithMeLLM_QuietMuted" },
     { id = "standard", label = "IGUI_StayWithMeLLM_QuietNormal" },
+    { id = "rewrite", label = "IGUI_StayWithMeLLM_QuietRewrite" },
 }
 
 LLMConfig.TALK_NOISE_MODES = {
@@ -419,6 +420,31 @@ function LLMConfig.stripTone(text)
     s = string.gsub(s, "^%s+", "")
     s = string.gsub(s, "%s+$", "")
     return s, tone
+end
+
+function LLMConfig.stripQuotes(text)
+    if type(text) ~= "string" then return text end
+    local s = string.gsub(text, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    local dq = string.char(34)
+    local lq = string.char(226) .. string.char(128) .. string.char(156)
+    local rq = string.char(226) .. string.char(128) .. string.char(157)
+    local changed = true
+    while changed and #s >= 2 do
+        changed = false
+        if string.sub(s, 1, 1) == dq and string.sub(s, -1) == dq then
+            s = string.sub(s, 2, -2)
+            changed = true
+        elseif string.sub(s, 1, 3) == lq and string.sub(s, -3) == rq then
+            s = string.sub(s, 4, -4)
+            changed = true
+        end
+        if changed then
+            s = string.gsub(s, "^%s+", "")
+            s = string.gsub(s, "%s+$", "")
+        end
+    end
+    return s
 end
 
 function LLMConfig.stripBond(text)

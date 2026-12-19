@@ -37,6 +37,9 @@ local function cleanReply(text)
     if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
         text = LLMConfig.stripBond(text)
     end
+    if type(LLMConfig) == "table" and type(LLMConfig.stripQuotes) == "function" then
+        text = LLMConfig.stripQuotes(text)
+    end
     if #text > 300 then text = string.sub(text, 1, 300) end
     return text, tone
 end
@@ -63,23 +66,9 @@ local function storeTurn(phrase, reply)
     end
 end
 
-function LLMTalk.request(id, pool, text)
-    if type(text) ~= "string" or text == "" then return end
-    if type(LLMAgent) ~= "table" or type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
-    if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("enabled") ~= true then
-        if Bridge ~= nil and type(Bridge.speakText) == "function" then pcall(Bridge.speakText, text) end
-        return
-    end
-    if LLMAgent == nil or LLMAgent.pending ~= nil then
-        speak(text)
-        return
-    end
+local function submit(source, user, record)
     local api = LLMConfig.class()
-    if api == nil then
-        speak(text)
-        return
-    end
-    local phrase = LLMTalk.ACTION_PHRASE[id] or ("You " .. tostring(id) .. ".")
+    if api == nil then return false end
     local name = "the companion"
     if LLMAgent ~= nil and type(LLMAgent.name) == "function" then
         local ok, n = pcall(LLMAgent.name)
@@ -90,22 +79,23 @@ function LLMTalk.request(id, pool, text)
         system = LLMAgent.systemPrompt(name)
     end
     if type(system) ~= "string" or system == "" then system = "You are the companion." end
-    local user = "Player action: " .. phrase .. " She would normally say: \"" .. text
-        .. "\". Reword it in her voice with the same meaning and tone. Reply with only the line."
     local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
     local temp = tonumber(LLMConfig.get("temperature")) or 0.8
     local level = LLMConfig.reasoning()
     local dialect = LLMConfig.reasoningDialect(LLMConfig.get("provider"))
     local packed = nil
     if LLMStore ~= nil and type(LLMStore.packMessages) == "function" and LLMStore.dir ~= nil then
-        local lines = 50
-        if LLMConfig ~= nil and type(LLMConfig.recentLines) == "function" then
-            lines = LLMConfig.recentLines()
-        end
-        local turns = LLMStore.recentTurns(math.max(1, math.floor(lines / 2)))
+        local turns = {}
         local awareness = nil
-        if type(LLMAwareness) == "table" and type(LLMAwareness.build) == "function" then
-            pcall(function() awareness = LLMAwareness.build() end)
+        if source ~= "auto" then
+            local lines = 50
+            if LLMConfig ~= nil and type(LLMConfig.recentLines) == "function" then
+                lines = LLMConfig.recentLines()
+            end
+            turns = LLMStore.recentTurns(math.max(1, math.floor(lines / 2)))
+            if type(LLMAwareness) == "table" and type(LLMAwareness.build) == "function" then
+                pcall(function() awareness = LLMAwareness.build() end)
+            end
         end
         packed = LLMStore.packMessages(system, turns, user, awareness)
     end
@@ -129,14 +119,68 @@ function LLMTalk.request(id, pool, text)
         }, meta)
         pending = api.request(system, user, tokens, temp, level, dialect)
     end
-    if pending == nil then
-        speak(text)
-        return
-    end
+    if pending == nil then return false end
     LLMAgent.pending = pending
     LLMAgent.pendingKind = "talk"
     LLMAgent.pendingAt = getTimestampMs()
-    LLMAgent.pendingTalk = { id = id, pool = pool, text = text, phrase = phrase }
+    record.source = source
+    LLMAgent.pendingTalk = record
+    return true
+end
+
+function LLMTalk.request(id, pool, text)
+    if type(text) ~= "string" or text == "" then return end
+    if type(LLMAgent) ~= "table" or type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
+    if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("enabled") ~= true then
+        if Bridge ~= nil and type(Bridge.speakText) == "function" then pcall(Bridge.speakText, text) end
+        return
+    end
+    if LLMAgent == nil or LLMAgent.pending ~= nil then
+        speak(text)
+        return
+    end
+    local phrase = LLMTalk.ACTION_PHRASE[id] or ("You " .. tostring(id) .. ".")
+    local user = "Player action: " .. phrase .. " She would normally say: \"" .. text
+        .. "\". Reword it in her voice with the same meaning and tone. Reply with only the line, without quotation marks."
+    local record = { id = id, pool = pool, text = text, phrase = phrase }
+    if not submit("talk", user, record) then
+        speak(text)
+    end
+end
+
+function LLMTalk.requestAuto(kind, text, deliver)
+    if type(text) ~= "string" or text == "" then return false end
+    if type(deliver) ~= "function" then return false end
+    if type(LLMAgent) ~= "table" or type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return false end
+    if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("enabled") ~= true then return false end
+    if LLMAgent.pending ~= nil then return false end
+    local user = "She would normally say: \"" .. text
+        .. "\". Reword it in her voice with the same meaning and tone. Reply with only the line, without quotation marks."
+    return submit("auto", user, { id = "auto", text = text, kind = kind, deliver = deliver })
+end
+
+function LLMTalk.deliver(talk, line, tone)
+    if type(talk) ~= "table" then return end
+    local deliver = talk.deliver
+    talk.deliver = nil
+    if type(deliver) == "function" then pcall(deliver, line, tone) end
+end
+
+function LLMTalk.cancel(reason)
+    local talk = nil
+    if LLMAgent ~= nil then
+        talk = LLMAgent.pendingTalk
+        LLMAgent.pending = nil
+        LLMAgent.pendingKind = nil
+        LLMAgent.pendingAt = nil
+        LLMAgent.pendingTalk = nil
+    end
+    if talk == nil or talk.source ~= "auto" then return end
+    if reason == "norespond" or reason == "mode" then
+        LLMTalk.deliver(talk, talk.text, nil)
+    else
+        talk.deliver = nil
+    end
 end
 
 function LLMTalk.onResult(id, ok, text)
@@ -147,10 +191,21 @@ function LLMTalk.onResult(id, ok, text)
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     if talk == nil then return end
-    if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
+    if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then
+        if talk.source == "auto" then LLMTalk.deliver(talk, talk.text, nil) end
+        return
+    end
     local reply = nil
     local tone = nil
     if ok == "1" then reply, tone = cleanReply(text) end
+    if talk.source == "auto" then
+        if reply == nil or reply == "" then
+            LLMTalk.deliver(talk, talk.text, nil)
+        else
+            LLMTalk.deliver(talk, reply, tone)
+        end
+        return
+    end
     if reply == nil or reply == "" then
         reply = talk.text
         tone = nil
@@ -167,6 +222,10 @@ function LLMTalk.timeout()
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     if talk == nil then return end
+    if talk.source == "auto" then
+        LLMTalk.deliver(talk, talk.text, nil)
+        return
+    end
     if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
     speak(talk.text)
     storeTurn(talk.phrase, talk.text)
