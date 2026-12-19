@@ -128,7 +128,9 @@ function LLMAgent.speakError(reason)
     if Bridge ~= nil and type(Bridge.say) == "function" then
         pcall(Bridge.say, text)
     elseif Bridge ~= nil and type(Bridge.speakText) == "function" then
+        if type(LLMVoice) == "table" then LLMVoice.autoSuppress = (LLMVoice.autoSuppress or 0) + 1 end
         pcall(Bridge.speakText, text)
+        if type(LLMVoice) == "table" then LLMVoice.autoSuppress = math.max(0, (LLMVoice.autoSuppress or 1) - 1) end
     end
 end
 
@@ -143,6 +145,7 @@ function LLMAgent.enable()
     gateAllows, gateSkips, gateLast = 0, 0, nil
     LLMStore.init()
     if not LLMAgent.configure() then LLMAgent.speakError("LLM configure failed") end
+    if type(LLMVoice) == "table" and type(LLMVoice.configure) == "function" then pcall(LLMVoice.configure) end
     local mode = LLMConfig.quietMode()
     LLMBridge.quiet(mode == "quiet")
     LLMAgent.quietApplied = mode
@@ -165,6 +168,7 @@ function LLMAgent.disable()
     LLMAgent.pendingTalk = nil
     LLMAgent.quietApplied = nil
     gateAllows, gateSkips, gateLast = 0, 0, nil
+    if type(LLMVoice) == "table" and type(LLMVoice.stopAll) == "function" then pcall(LLMVoice.stopAll) end
     LLMBridge.quiet(false)
     if Bridge ~= nil then
         Bridge.talkNoise = "off"
@@ -175,6 +179,9 @@ end
 
 function LLMAgent.onResult(id, ok, text)
     if id ~= LLMAgent.pending then return end
+    if LLMStore ~= nil and type(LLMStore.writeLLMResponse) == "function" then
+        pcall(LLMStore.writeLLMResponse, text)
+    end
     if not LLMAgent.canRespond() then
         local failed = ok ~= "1"
         LLMAgent.pending = nil
@@ -199,12 +206,23 @@ function LLMAgent.onResult(id, ok, text)
         text = string.gsub(text, "[\r\n]+", " ")
         text = string.gsub(text, "^%s+", "")
         text = string.gsub(text, "%s+$", "")
+        local tone = nil
+        if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+            text, tone = LLMConfig.stripTone(text)
+        end
         text = string.gsub(text, "^%s*You%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
         text = string.gsub(text, "^%s*You%s*:%s*", "")
         text = string.gsub(text, "^%s*user%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
         text = string.gsub(text, "^%s*user%s*:%s*", "")
-        local df, dr = string.match(text, "<<BOND%s+([%-%d]+)%s+([%-%d]+)>>")
-        text = string.gsub(text, "%s*<<BOND%s+[%-%d]+%s+[%-%d]+>>%s*", "")
+        if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+            local tone2 = nil
+            text, tone2 = LLMConfig.stripTone(text)
+            if tone == nil then tone = tone2 end
+        end
+        local df, dr = nil, nil
+        if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
+            text, df, dr = LLMConfig.stripBond(text)
+        end
         if #text > 300 then text = string.sub(text, 1, 300) end
         if text ~= "" then
             if df ~= nil or dr ~= nil then
@@ -220,8 +238,18 @@ function LLMAgent.onResult(id, ok, text)
                     pcall(BridgeSocial.llmAward, df or 0, dr or 0)
                 end
             end
-            if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
-            LLMBridge.say(text)
+            local released = false
+            local function release()
+                if released then return end
+                released = true
+                if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
+                LLMBridge.say(text)
+            end
+            if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
+                LLMVoice.say("chat", text, release, tone)
+            else
+                release()
+            end
             if asked ~= nil and LLMStore.dir ~= nil then
                 pcall(LLMStore.addTurn, asked, text)
             end
@@ -238,6 +266,7 @@ function LLMAgent.requestTalk(id, pool, text)
 end
 
 function LLMAgent.tick()
+    if type(LLMVoice) == "table" and type(LLMVoice.tick) == "function" then pcall(LLMVoice.tick) end
     LLMAgent.frame = LLMAgent.frame + 1
     if LLMAgent.frame % TICK_EVERY ~= 0 then return end
 
@@ -274,6 +303,10 @@ function LLMAgent.tick()
             elseif string.sub(id, 1, 7) == "models-" then
                 if type(LLMModels) == "table" and type(LLMModels.onResult) == "function" then
                     LLMModels.onResult(id, ok, text)
+                end
+            elseif string.sub(id, 1, 10) == "ttsmodels-" then
+                if type(LLMModels) == "table" and type(LLMModels.onTTSResult) == "function" then
+                    LLMModels.onTTSResult(id, ok, text)
                 end
             else
                 LLMAgent.onResult(id, ok, text)
@@ -384,6 +417,7 @@ Events.OnGameStart.Add(function()
     LLMAgent.frame = 0
     LLMStore.dir = nil
     LLMStore.init()
+    if type(LLMVoice) == "table" and type(LLMVoice.stopAll) == "function" then pcall(LLMVoice.stopAll) end
     if Bridge ~= nil then
         Bridge.talkNoise = "off"
         Bridge.talkWhisper = false

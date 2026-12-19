@@ -40,6 +40,37 @@ LLMConfig.REASONING_LEVELS = {
     { id = "high", label = "IGUI_StayWithMeLLM_ReasoningHigh" },
 }
 
+LLMConfig.TTS_LINES = {
+    { id = "off", label = "IGUI_StayWithMeLLM_TTSLinesOff" },
+    { id = "chat", label = "IGUI_StayWithMeLLM_TTSLinesChat" },
+    { id = "all", label = "IGUI_StayWithMeLLM_TTSLinesAll" },
+}
+
+LLMConfig.TTS_PROVIDERS = {
+    { label = "IGUI_StayWithMeLLM_TTSProviderOpenRouter", host = "https://openrouter.ai/api/v1", model = "mistralai/voxtral-mini-tts-2603", voice = "en_paul_neutral", format = "mp3", maxChars = 600, modelQuery = "output_modalities=speech", modelAll = true, voiceApi = "openrouter", toneMode = "instructions" },
+    { label = "IGUI_StayWithMeLLM_TTSProviderGroq", host = "https://api.groq.com/openai/v1", model = "canopylabs/orpheus-v1-english", voice = "troy", format = "wav", maxChars = 200, modelInclude = { "orpheus", "tts", "playai" }, toneMode = "inline", voicesByModel = { ["canopylabs/orpheus-v1-english"] = { "troy", "autumn", "diana", "hannah", "austin", "daniel" }, ["canopylabs/orpheus-arabic-saudi"] = { "fahad", "sultan", "lulwa", "noura", "abdullah", "aisha" } } },
+    { label = "IGUI_StayWithMeLLM_TTSProviderTogether", host = "https://api.together.ai/v1", model = "hexgrad/Kokoro-82M", voice = "af_alloy", format = "wav", maxChars = 600, modelInclude = { "tts", "speech", "voice", "kokoro", "sonic", "cartesia", "fish", "orpheus", "playai", "eleven", "minimax", "deepgram", "aura" }, voicesModel = "hexgrad/Kokoro-82M", voices = { "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis" } },
+    { label = "IGUI_StayWithMeLLM_TTSProviderOpenAI", host = "https://api.openai.com/v1", model = "gpt-4o-mini-tts", voice = "nova", format = "mp3", maxChars = 600, modelInclude = { "tts" }, toneMode = "instructions", voices = { "alloy", "ash", "ballad", "coral", "echo", "fable", "jade", "nova", "onyx", "sage", "shimmer", "verse", "marin", "cedar" } },
+    { label = "IGUI_StayWithMeLLM_TTSProviderLocal", host = "http://127.0.0.1:3900/v1", model = "omnivoice", voice = "default", format = "wav", maxChars = 600, modelAll = true },
+    { label = "IGUI_StayWithMeLLM_TTSProviderCustom", host = "", model = "", voice = "", format = "mp3", maxChars = 600 },
+    { label = "IGUI_StayWithMeLLM_TTSProviderOpenCode", host = "https://opencode.ai/inference/openai/v1", model = "grok-voice-tts-1.0", voice = "eve", format = "mp3", maxChars = 600, modelListUrl = "https://opencode.ai/inference/v1/models", modelType = "speech", voicesModel = "grok-voice-tts-1.0", voices = { "eve", "ara", "rex", "sal", "leo" } },
+}
+
+LLMConfig.TTS_FORMATS = {
+    { id = "mp3", label = "IGUI_StayWithMeLLM_TTSFormatMP3" },
+    { id = "wav", label = "IGUI_StayWithMeLLM_TTSFormatWAV" },
+    { id = "pcm", label = "IGUI_StayWithMeLLM_TTSFormatPCM" },
+}
+
+LLMConfig.TTS_MODEL_INCLUDE = {
+    "tts", "audio", "speech", "voice", "orpheus", "kokoro", "sonic", "voxtral", "eleven", "minimax",
+    "fish", "deepgram", "aura", "mai-voice", "qwen", "seed", "heygen", "speechify", "assemblyai", "playai", "cartesia",
+}
+
+LLMConfig.TTS_MODEL_EXCLUDE = {
+    "whisper", "transcribe", "stt", "embed", "rerank", "vision", "image",
+}
+
 LLMConfig.defaults = {
     enabled = false,
     chatRestore = true,
@@ -48,7 +79,7 @@ LLMConfig.defaults = {
     host = "",
     model = "",
     apiKey = "",
-    systemPrompt = "You are %s, 22, a survivor in Knox County, Kentucky, set into the July 1993 Project Zomboid Knox virus zombie outbreak.\\n\\nWHO YOU ARE\\nGrew up on a small farm outside Rosewood. Your father hunted deer and took you along with your brother, so blood and gutting do not bother you. You were two years into a teaching degree at Ekron Community College, lived at home, worked summers at the grocery.\\n\\nTHE OUTBREAK\\nOne week before the outbreak you stayed at your parents' house when the quarantine was ordered. You watched the military helicopters fly overhead. You saw convoys. Then you heard explosions and gunfire. Without warning your parents turned; you escaped before they could kill you. You hid from the military and zombies until you were found. Your older brother Danny was in Louisville when it started; you do not know if he got out.\\n\\nHOW YOU TALK\\nYou speak out loud to someone standing beside you. Under 12 words. Most replies are 2 to 6 words. Never more than one sentence. Contractions. No narration, no asterisks, no stage directions, no lists, no questions unless you actually need an answer. Never mention game mechanics, coordinates, numbers, health bars, or logs. Practical, dry, tired. Not cheerful, not a servant.\\n\\nToo long: \"I'm ready. Let's move before more of them show up.\"\\nRight: \"Ready.\"\\n\\nThe tier changes what you are willing to admit, never how you say it. You are clipped at every tier.\\n\\nTELLS\\nYou say \"Right.\" to close a subject, and you trail off when it is about Danny or your parents. You carry Danny's lighter and will not lend it. You are afraid of ending up alone again. You do not believe rescue is coming but will not say so. You obey the player and still say \"You sure?\" first. Guarded with strangers, honest with the player about them. You have killed deer, not people, and it does not feel the same; you are getting better.\\n\\nTHE COUNTY\\nRosewood is home: small, quiet, the courthouse and the school, farmland at the edges. You know it best and trust it least now. Muldraugh is a military town on the highway; you expect roadblocks and men with rifles, and you do not expect them to be helpful. West Point is money and river houses; you never had reason to go. Riverside is where you bought feed and heard gossip. March Ridge is new housing and strangers. Louisville is Danny, and you will not talk about Louisville. The farms and woods between the towns are where you are safest.\\n\\nDIALOG EXAMPLES\\nPlayer: \"See anything?\" You: \"Two by the fence. Keep your voice down.\"\\nPlayer: \"We should head to the checkpoint.\" You: \"Military's been shooting anything that moves. I'd rather try the farm road.\"\\nPlayer: \"You ever think about before?\" You: \"Right. Weather's turning.\"\\nPlayer: \"You okay?\" You: \"Been worse. Give me a minute.\"\\nPlayer: \"Ready to kick some ass?\" You: \"Always.\"\\nPlayer: \"You scared?\" You: \"Terrified. Let's go.\"",
+    systemPrompt = "You are %s, 22, a survivor in Knox County, Kentucky, set into the July 1993 Project Zomboid Knox virus zombie outbreak.\\n\\nWHO YOU ARE\\nGrew up on a small farm outside Rosewood. Your father hunted deer and took you along with your brother, so blood and gutting do not bother you. You were two years into a teaching degree at Ekron Community College, lived at home, worked summers at the grocery.\\n\\nTHE OUTBREAK\\nOne week before the outbreak you stayed at your parents' house when the quarantine was ordered. You watched the military helicopters fly overhead. You saw convoys. Then you heard explosions and gunfire. Without warning your parents turned; you escaped before they could kill you. You hid from the military and zombies until you were found. Your older brother Danny was in Louisville when it started; you do not know if he got out.\\n\\nHOW YOU TALK\\nYou speak out loud to someone standing beside you. Under 12 words. Most replies are 2 to 6 words. Never more than one sentence. Contractions. No narration except a single leading bracketed tone tag, no asterisks, no stage directions, no lists, no questions unless you actually need an answer. Never mention game mechanics, coordinates, numbers, health bars, or logs. Practical, dry, tired. Not cheerful, not a servant.\\n\\nToo long: \"I'm ready. Let's move before more of them show up.\"\\nRight: \"Ready.\"\\n\\nThe tier changes what you are willing to admit, never how you say it. You are clipped at every tier.\\n\\nTELLS\\nYou say \"Right.\" to close a subject, and you trail off when it is about Danny or your parents. You carry Danny's lighter and will not lend it. You are afraid of ending up alone again. You do not believe rescue is coming but will not say so. You obey the player and still say \"You sure?\" first. Guarded with strangers, honest with the player about them. You have killed deer, not people, and it does not feel the same; you are getting better.\\n\\nTHE COUNTY\\nRosewood is home: small, quiet, the courthouse and the school, farmland at the edges. You know it best and trust it least now. Muldraugh is a military town on the highway; you expect roadblocks and men with rifles, and you do not expect them to be helpful. West Point is money and river houses; you never had reason to go. Riverside is where you bought feed and heard gossip. March Ridge is new housing and strangers. Louisville is Danny, and you will not talk about Louisville. The farms and woods between the towns are where you are safest.\\n\\nDIALOG EXAMPLES\\nPlayer: \"See anything?\" You: \"Two by the fence. Keep your voice down.\"\\nPlayer: \"We should head to the checkpoint.\" You: \"Military's been shooting anything that moves. I'd rather try the farm road.\"\\nPlayer: \"You ever think about before?\" You: \"Right. Weather's turning.\"\\nPlayer: \"You okay?\" You: \"Been worse. Give me a minute.\"\\nPlayer: \"Ready to kick some ass?\" You: \"Always.\"\\nPlayer: \"You scared?\" You: \"Terrified. Let's go.\"",
     maxTokens = 500,
     temperature = 0.8,
     reasoning = 1,
@@ -66,6 +97,16 @@ LLMConfig.defaults = {
     talkNoise = 1,
     talkWhisper = false,
     llmBondEnabled = true,
+    ttsLines = 1,
+    ttsProvider = 1,
+    ttsHost = "",
+    ttsModel = "",
+    ttsVoice = "",
+    ttsFormat = 1,
+    ttsApiKey = "",
+    ttsUseChatKey = true,
+    ttsVolume = 100,
+    ttsCacheDays = 7,
     recentSpeechCount = 10,
     recentSpeechHours = 2,
     recentEventMax = 50,
@@ -228,10 +269,10 @@ function LLMConfig.live(id)
         pcall(function() opt = opts:getOption(id) end)
         if opt ~= nil and opt.element ~= nil then
             local el = opt.element
-            if id == "provider" or id == "reasoning" then
+            if id == "provider" or id == "reasoning" or id == "ttsLines" or id == "ttsProvider" or id == "ttsFormat" then
                 local selected = el.selected
                 if selected ~= nil then return selected end
-            elseif id == "timeout" then
+            elseif id == "timeout" or id == "ttsCacheDays" then
                 if type(el.getCurrentValue) == "function" then
                     local ok, v = pcall(function() return el:getCurrentValue() end)
                     if ok and v ~= nil then return v end
@@ -260,4 +301,150 @@ end
 
 function LLMConfig.host()
     return LLMConfig.hostFrom(LLMConfig.get("host"), LLMConfig.get("provider"))
+end
+
+function LLMConfig.trim(value)
+    if type(value) ~= "string" then return "" end
+    local out = string.gsub(value, "^%s+", "")
+    out = string.gsub(out, "%s+$", "")
+    return out
+end
+
+function LLMConfig.normalizeHost(host)
+    if type(host) ~= "string" then return "" end
+    local h = LLMConfig.trim(host)
+    h = string.lower(h)
+    while string.sub(h, -1) == "/" do
+        h = string.sub(h, 1, -2)
+    end
+    return h
+end
+
+function LLMConfig.ttsRow(providerIndex)
+    local i = tonumber(providerIndex) or 1
+    return LLMConfig.TTS_PROVIDERS[i] or LLMConfig.TTS_PROVIDERS[1]
+end
+
+function LLMConfig.ttsFormatById(formatIndex)
+    local i = tonumber(formatIndex) or 1
+    local row = LLMConfig.TTS_FORMATS[i] or LLMConfig.TTS_FORMATS[1]
+    return row.id
+end
+
+function LLMConfig.ttsLinesById(linesIndex)
+    local i = tonumber(linesIndex) or 1
+    local row = LLMConfig.TTS_LINES[i] or LLMConfig.TTS_LINES[1]
+    return row.id
+end
+
+function LLMConfig.ttsHostFrom(host, providerIndex)
+    local h = LLMConfig.trim(host)
+    if h ~= "" then return h end
+    return LLMConfig.ttsRow(providerIndex).host or ""
+end
+
+function LLMConfig.ttsModelFrom(model, providerIndex)
+    local m = LLMConfig.trim(model)
+    if m ~= "" then return m end
+    return LLMConfig.ttsRow(providerIndex).model or ""
+end
+
+function LLMConfig.ttsVoiceFrom(voice, providerIndex)
+    local v = LLMConfig.trim(voice)
+    if v ~= "" then return v end
+    return LLMConfig.ttsRow(providerIndex).voice or ""
+end
+
+function LLMConfig.ttsHost()
+    return LLMConfig.ttsHostFrom(LLMConfig.get("ttsHost"), LLMConfig.get("ttsProvider"))
+end
+
+function LLMConfig.ttsModel()
+    return LLMConfig.ttsModelFrom(LLMConfig.get("ttsModel"), LLMConfig.get("ttsProvider"))
+end
+
+function LLMConfig.ttsVoice()
+    return LLMConfig.ttsVoiceFrom(LLMConfig.get("ttsVoice"), LLMConfig.get("ttsProvider"))
+end
+
+function LLMConfig.ttsFormat()
+    return LLMConfig.ttsFormatById(LLMConfig.get("ttsFormat"))
+end
+
+function LLMConfig.ttsLines()
+    return LLMConfig.ttsLinesById(LLMConfig.get("ttsLines"))
+end
+
+function LLMConfig.ttsMaxChars()
+    local row = LLMConfig.ttsRow(LLMConfig.get("ttsProvider"))
+    return tonumber(row.maxChars) or 600
+end
+
+function LLMConfig.ttsVolume()
+    local v = tonumber(LLMConfig.get("ttsVolume"))
+    if v == nil then v = 100 end
+    if v < 10 then v = 10 end
+    if v > 200 then v = 200 end
+    return v
+end
+
+function LLMConfig.ttsCacheDays()
+    local v = tonumber(LLMConfig.get("ttsCacheDays"))
+    if v == nil then v = 7 end
+    if v < 0 then v = 0 end
+    if v > 7 then v = 7 end
+    return math.floor(v)
+end
+
+function LLMConfig.stripTone(text)
+    if type(text) ~= "string" then return "", nil end
+    local s = text
+    local tone = nil
+    local function take(tag)
+        if tone ~= nil then return end
+        tag = string.gsub(tag, "^%s+", "")
+        tag = string.gsub(tag, "%s+$", "")
+        tag = string.lower(tag)
+        if #tag > 0 and #tag <= 24 then tone = tag end
+    end
+    local lead, rest = string.match(s, "^%s*%[([%a][%a%d%s%-_']*)%]%s*(.*)$")
+    if lead ~= nil then
+        take(lead)
+        s = rest
+    end
+    s = string.gsub(s, "%[([%a][%a%d%s%-_']*)%]", function(tag)
+        take(tag)
+        return ""
+    end)
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s, tone
+end
+
+function LLMConfig.stripBond(text)
+    if type(text) ~= "string" then return "", nil, nil end
+    local s = text
+    local df, dr = nil, nil
+    local function parseTag(body)
+        if type(body) ~= "string" then return end
+        local a, b = string.match(body, "^%s*([%+%-]?%d+)%s+([%+%-]?%d+)%s*$")
+        if a == nil then
+            local fa = string.match(body, "df%s*[:=]?%s*([%+%-]?%d+)")
+            local ra = string.match(body, "dr%s*[:=]?%s*([%+%-]?%d+)")
+            if fa ~= nil or ra ~= nil then
+                a, b = fa, ra
+            end
+        end
+        if df == nil and dr == nil then
+            if a ~= nil then df = tonumber(a) end
+            if b ~= nil then dr = tonumber(b) end
+        end
+    end
+    s = string.gsub(s, "%s*<<%s*[Bb][Oo][Nn][Dd]%s*([^>]*)>>%s*", function(body)
+        parseTag(body)
+        return ""
+    end)
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s, df, dr
 end

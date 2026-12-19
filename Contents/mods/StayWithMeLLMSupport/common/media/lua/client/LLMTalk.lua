@@ -17,23 +17,44 @@ LLMTalk.ACTION_PHRASE = {
 }
 
 local function cleanReply(text)
-    if type(text) ~= "string" then return "" end
+    if type(text) ~= "string" then return "", nil end
     text = string.gsub(text, "[\r\n]+", " ")
     text = string.gsub(text, "^%s+", "")
     text = string.gsub(text, "%s+$", "")
+    local tone = nil
+    if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+        text, tone = LLMConfig.stripTone(text)
+    end
     text = string.gsub(text, "^%s*You%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
     text = string.gsub(text, "^%s*You%s*:%s*", "")
     text = string.gsub(text, "^%s*user%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
     text = string.gsub(text, "^%s*user%s*:%s*", "")
-    text = string.gsub(text, "%s*<<BOND%s+[%-%d]+%s+[%-%d]+>>%s*", "")
+    if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+        local tone2 = nil
+        text, tone2 = LLMConfig.stripTone(text)
+        if tone == nil then tone = tone2 end
+    end
+    if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
+        text = LLMConfig.stripBond(text)
+    end
     if #text > 300 then text = string.sub(text, 1, 300) end
-    return text
+    return text, tone
 end
 
-local function speak(text)
+local function speak(text, tone)
     if Bridge == nil then return end
-    if type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
-    if type(Bridge.say) == "function" then pcall(Bridge.say, text, { talk = true }) end
+    local released = false
+    local function release()
+        if released then return end
+        released = true
+        if type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
+        if type(Bridge.say) == "function" then pcall(Bridge.say, text, { talk = true }) end
+    end
+    if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
+        LLMVoice.say("talk", text, release, tone)
+    else
+        release()
+    end
 end
 
 local function storeTurn(phrase, reply)
@@ -128,9 +149,13 @@ function LLMTalk.onResult(id, ok, text)
     if talk == nil then return end
     if type(LLMAgent.canRespond) ~= "function" or not LLMAgent.canRespond() then return end
     local reply = nil
-    if ok == "1" then reply = cleanReply(text) end
-    if reply == nil or reply == "" then reply = talk.text end
-    speak(reply)
+    local tone = nil
+    if ok == "1" then reply, tone = cleanReply(text) end
+    if reply == nil or reply == "" then
+        reply = talk.text
+        tone = nil
+    end
+    speak(reply, tone)
     storeTurn(talk.phrase, reply)
 end
 

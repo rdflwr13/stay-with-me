@@ -561,7 +561,14 @@ function LLMStore.injectBlock()
     local bond = LLMStore.bondLine()
     if bond ~= nil then parts[#parts + 1] = bond end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then
-        parts[#parts + 1] = "[BOND RULES]\nEnd every reply with a hidden tag <<BOND df dr>> where df and dr are integers from -2 to 2.\ndf changes friendship; dr changes romance. Positive when the player is kind, 0 when neutral,\nnegative when cruel. The tag is removed before speaking. Never mention it."
+        parts[#parts + 1] = "[BOND RULES]\nEnd every reply with one hidden tag in this exact form: <<BOND X Y>>\nX is a plain integer from -2 to 2 for friendship; Y is a plain integer from -2 to 2 for romance.\nX comes first, Y comes second. Write only the two numbers between <<BOND and >>.\nPositive when the player is kind, 0 when neutral, negative when cruel.\nGood example: <<BOND 1 0>>\nBad examples: <<BOND df 1 dr 0>>, <<BOND friendship=1 romance=0>>, <<BOND 1>>\nThe tag is removed before speaking. Never mention it and never put it anywhere except the very end of the reply."
+    end
+    local ttsOn = false
+    if LLMConfig ~= nil and type(LLMConfig.ttsLines) == "function" then
+        pcall(function() ttsOn = LLMConfig.ttsLines() ~= "off" end)
+    end
+    if ttsOn then
+        parts[#parts + 1] = "[VOICE TONE]\nStart every reply with one bracketed tone tag from this list: [sassy], [angry], [calm], [tired], [worried], [happy], [sad], [urgent], [whisper], [flirty], [cold], [scared], [relieved], [playful].\nUse only one tag, put it before the words you say, and never use any other brackets. The tag is removed before display and sets how the line is voiced."
     end
     local mems = LLMStore.topMemoryRecords(LLMStore.memoryInject())
     if #mems > 0 then
@@ -636,6 +643,17 @@ end
 
 function LLMStore.writeLastPromptPacked(packed, meta)
     return LLMStore.writeLastPrompt(LLMStore.decodePacked(packed), meta)
+end
+
+LLMStore.RESPONSE_FILE = "bridge/llm/llmresponse.txt"
+
+function LLMStore.writeLLMResponse(text)
+    if type(text) ~= "string" then text = tostring(text or "") end
+    local w = getModStorage():writer(LLMStore.RESPONSE_FILE)
+    if w == nil then return false end
+    w:write(text)
+    w:close()
+    return true
 end
 
 if Events ~= nil and Events.OnReceiveGlobalModData ~= nil then

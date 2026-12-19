@@ -23,8 +23,7 @@ function LLMModelWindow.Panel:createChildren()
     list.drawBorder = true
     list.backgroundColor = { r = 0.05, g = 0.05, b = 0.05, a = 0.9 }
     list:setOnMouseDoubleClick(self, function(panel, modelId)
-        LLMModels.setModel(modelId)
-        LLMModelWindow.close()
+        LLMModelWindow.pick(modelId)
     end)
     for _, modelId in ipairs(self.models or {}) do
         list:addItem(modelId, modelId)
@@ -46,7 +45,18 @@ function LLMModelWindow.Panel:onUse()
     if self.list == nil then return end
     local item = self.list.items[self.list.selected]
     if item == nil then return end
-    LLMModels.setModel(item.item)
+    LLMModelWindow.pick(item.item)
+end
+
+function LLMModelWindow.pick(modelId)
+    local win = LLMModelWindow.instance
+    local callback = nil
+    if win ~= nil then callback = win.onPick end
+    if type(callback) == "function" then
+        pcall(callback, modelId)
+    else
+        LLMModels.setModel(modelId)
+    end
     LLMModelWindow.close()
 end
 
@@ -73,7 +83,7 @@ function LLMModelWindow.Panel:new(x, y, w, h)
     return o
 end
 
-function LLMModelWindow.open(models)
+function LLMModelWindow.open(models, onPick)
     if LLMModelWindow.instance ~= nil then return end
     local sw, sh = 800, 600
     pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)
@@ -84,6 +94,7 @@ function LLMModelWindow.open(models)
 
     local win = LLMModelWindow.Panel:new(x, y, w, h)
     win.models = models or {}
+    win.onPick = onPick
     win:initialise()
     win:addToUIManager()
     win:setAlwaysOnTop(true)
