@@ -14,7 +14,6 @@ local COOLDOWN_MS = 30000
 local TEST_TIMEOUT_MS = 60000
 local RANGE_TILES = 20
 local AUTO_COOLDOWN_MS = 3000
-local AUTO_MAX_WAIT_MS = 5000
 local SAMPLE_TEXT = "Testing voice. Can you hear me?"
 
 local function nowMs()
@@ -121,6 +120,25 @@ local function setVoiceStatus(msg)
     end
 end
 
+local function setTestStatus(msg, good)
+    if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
+        LLMTest.setStatus("ttsStatus", msg)
+    end
+    if type(LLMVoice.testStatusCb) == "function" then
+        pcall(LLMVoice.testStatusCb, msg, good)
+    end
+end
+
+local function restoreTTS()
+    if type(LLMVoice.configure) == "function" then LLMVoice.configure(true) end
+end
+
+local function lineShown()
+    if type(Bridge) ~= "table" then return true end
+    local where = Bridge.lastSpokeWhere
+    return where ~= "quiet" and where ~= "grace" and where ~= "blocked"
+end
+
 function LLMVoice.writeResponse(text)
     if type(text) ~= "string" then return end
     pcall(function()
@@ -145,7 +163,7 @@ local function staticVoices(row, model)
     return nil
 end
 
-function LLMVoice.configure(live)
+function LLMVoice.configure(live, overrides)
     local api = LLMConfig.class()
     if api == nil or type(api.ttsConfigure) ~= "function" then return false end
     local function read(id)
@@ -156,6 +174,12 @@ function LLMVoice.configure(live)
     local host = LLMConfig.ttsHostFrom(read("ttsHost"), providerIndex)
     local model = LLMConfig.ttsModelFrom(read("ttsModel"), providerIndex)
     local voice = LLMConfig.ttsVoiceFrom(read("ttsVoice"), providerIndex)
+    if type(overrides) == "table" then
+        local overrideModel = LLMConfig.trim(overrides.model)
+        if overrideModel ~= "" then model = overrideModel end
+        local overrideVoice = LLMConfig.trim(overrides.voice)
+        if overrideVoice ~= "" then voice = overrideVoice end
+    end
     local format = LLMConfig.ttsFormatById(read("ttsFormat"))
     local key = LLMConfig.trim(read("ttsApiKey"))
     if key == "" and read("ttsUseChatKey") == true then
@@ -213,7 +237,8 @@ function LLMVoice.start(file, isAuto)
     return true
 end
 
-function LLMVoice.onAutoLine(kind, text)
+function LLMVoice.onAutoLine(kind, text, release)
+    if type(release) ~= "function" then return false end
     if not LLMVoice.enabledFor("auto") then return false end
     if type(text) ~= "string" or text == "" then return false end
     if not bodyAlive() then return false end
@@ -224,45 +249,64 @@ function LLMVoice.onAutoLine(kind, text)
     local now = nowMs()
     if now < (LLMVoice.downUntil or 0) then return false end
     if now < (LLMVoice.autoUntil or 0) then return false end
-    if LLMVoice.held ~= nil or LLMVoice.late ~= nil then return false end
-    if LLMVoice.autoTicket ~= nil then return false end
+    local prev = LLMVoice.held
+    if prev ~= nil and prev.auto ~= true then return false end
+    if LLMVoice.late ~= nil then return false end
     if LLMVoice.playing ~= nil then return false end
     local api = LLMConfig.class()
     if api == nil or type(api.ttsRequest) ~= "function" then return false end
     local clean = cleanText(text, LLMConfig.ttsMaxChars())
     if clean == "" then return false end
+    LLMVoice.flushAutoHeld()
     local id = api.ttsRequest(clean, 1.0, "")
     if id == nil then return false end
     LLMVoice.autoUntil = now + AUTO_COOLDOWN_MS
-    LLMVoice.autoTicket = { id = id, deadline = now + AUTO_MAX_WAIT_MS, kind = kind, text = clean }
+    LLMVoice.held = {
+        id = id,
+        text = text,
+        release = release,
+        kind = kind,
+        auto = true,
+        deadline = now + HOLD_MS,
+        startedAt = now,
+    }
     return true
 end
 
-local function handleAutoResult(api, ok, text)
-    local a = LLMVoice.autoTicket
-    LLMVoice.autoTicket = nil
-    if a == nil then return end
-    if ok ~= "1" or type(text) ~= "string" or text == "" then
-        LLMVoice.downUntil = nowMs() + COOLDOWN_MS
-        print("[LLM] voice failed: " .. tostring(text))
-        return
+function LLMVoice.flushAutoHeld()
+    local h = LLMVoice.held
+    if h == nil or h.auto ~= true then return end
+    LLMVoice.held = nil
+    if type(h.release) == "function" then pcall(h.release) end
+    local api = LLMConfig.class()
+    if api ~= nil and type(api.cancel) == "function" and h.id ~= nil then pcall(api.cancel, h.id) end
+end
+
+local function releaseHeld(h)
+    local released = false
+    if type(h.release) == "function" then
+        pcall(function()
+            h.release()
+            released = true
+        end)
     end
-    local now = nowMs()
-    if now > (a.deadline or 0) then
-        if type(api.cancel) == "function" and a.id ~= nil then pcall(api.cancel, a.id) end
-        return
-    end
-    if not LLMVoice.enabledFor("auto") then return end
-    if not bodyAlive() then return end
-    if LLMVoice.held ~= nil or LLMVoice.late ~= nil then return end
-    if LLMVoice.playing ~= nil then return end
-    LLMVoice.start(text, true)
+    return released
 end
 
 local function handleTicket(api, id, ok, text)
     local h = LLMVoice.held
     if h ~= nil and h.id == id then
         LLMVoice.held = nil
+        if h.auto == true then
+            local released = releaseHeld(h)
+            if ok == "1" then
+                if released and lineShown() then LLMVoice.start(text, true) end
+            else
+                LLMVoice.downUntil = nowMs() + COOLDOWN_MS
+                print("[LLM] voice failed: " .. tostring(text))
+            end
+            return
+        end
         if ok == "1" then
             LLMVoice.start(text)
         else
@@ -276,7 +320,9 @@ local function handleTicket(api, id, ok, text)
     if l ~= nil and l.id == id then
         LLMVoice.late = nil
         if ok == "1" then
-            LLMVoice.start(text)
+            if l.auto ~= true or l.shown == true then
+                LLMVoice.start(text, l.auto == true)
+            end
         else
             LLMVoice.downUntil = nowMs() + COOLDOWN_MS
             print("[LLM] voice failed: " .. tostring(text))
@@ -286,12 +332,11 @@ end
 
 local function finishTest(api, ok, text)
     LLMVoice.testTicket = nil
+    restoreTTS()
     if ok ~= "1" or type(text) ~= "string" or text == "" then
         LLMVoice.writeResponse(tostring(text))
         print("[LLM] voice test failed: " .. tostring(text))
-        if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-            LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestFailed", tostring(text)))
-        end
+        setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestFailed", tostring(text)), false)
         return
     end
     local res = nil
@@ -300,15 +345,11 @@ local function finishTest(api, ok, text)
     end
     local handle, ms = parsePlay(res)
     if handle == nil then
-        if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-            LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestFailed", tostring(res)))
-        end
+        setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestFailed", tostring(res)), false)
         return
     end
     LLMVoice.testPlaying = { handle = handle, endsAt = nowMs() + ms + 500 }
-    if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-        LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestOk", string.format("%.1f", ms / 1000)))
-    end
+    setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestOk", string.format("%.1f", ms / 1000)), true)
 end
 
 local function handleResult(api, id, ok, text)
@@ -331,10 +372,6 @@ local function handleResult(api, id, ok, text)
     end
     if LLMVoice.testTicket ~= nil and id == LLMVoice.testTicket then
         finishTest(api, ok, text)
-        return
-    end
-    if LLMVoice.autoTicket ~= nil and id == LLMVoice.autoTicket.id then
-        handleAutoResult(api, ok, text)
         return
     end
     handleTicket(api, id, ok, text)
@@ -434,20 +471,16 @@ function LLMVoice.tick()
         local ticket = LLMVoice.testTicket
         LLMVoice.testTicket = nil
         if type(api.cancel) == "function" then pcall(api.cancel, ticket) end
-        if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-            LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestFailed", "timeout"))
-        end
-    end
-    if LLMVoice.autoTicket ~= nil and now >= LLMVoice.autoTicket.deadline then
-        local ticket = LLMVoice.autoTicket
-        LLMVoice.autoTicket = nil
-        if type(api.cancel) == "function" and ticket.id ~= nil then pcall(api.cancel, ticket.id) end
+        restoreTTS()
+        setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestFailed", "timeout"), false)
     end
     if LLMVoice.held ~= nil and now >= LLMVoice.held.deadline then
         local h = LLMVoice.held
         LLMVoice.held = nil
-        if type(h.release) == "function" then pcall(h.release) end
-        LLMVoice.late = { id = h.id, deadline = now + LATE_MS }
+        local released = releaseHeld(h)
+        local shown = true
+        if h.auto == true then shown = released and lineShown() end
+        LLMVoice.late = { id = h.id, deadline = now + LATE_MS, auto = h.auto == true, shown = shown }
     end
     if LLMVoice.late ~= nil and now >= LLMVoice.late.deadline then
         local l = LLMVoice.late
@@ -474,19 +507,16 @@ function LLMVoice.tick()
     end
 end
 
-function LLMVoice.test()
+function LLMVoice.test(onStatus, overrides)
+    LLMVoice.testStatusCb = type(onStatus) == "function" and onStatus or nil
     local api = LLMConfig.class()
     if api == nil or type(api.ttsRequest) ~= "function" then
-        if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-            LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestUnavailable"))
-        end
+        setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestUnavailable"), false)
         return
     end
     LLMVoice.stopAll()
-    LLMVoice.configure(true)
-    if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-        LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestRequested"))
-    end
+    LLMVoice.configure(true, overrides)
+    setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestRequested"), nil)
     local id = nil
     if type(api.ttsPreview) == "function" then
         id = api.ttsPreview(SAMPLE_TEXT, 1.0, "")
@@ -494,9 +524,8 @@ function LLMVoice.test()
         id = api.ttsRequest(SAMPLE_TEXT, 1.0, "")
     end
     if id == nil then
-        if type(LLMTest) == "table" and type(LLMTest.setStatus) == "function" then
-            LLMTest.setStatus("ttsStatus", getText("IGUI_StayWithMeLLM_TTSTestUnavailable"))
-        end
+        LLMVoice.configure(true)
+        setTestStatus(getText("IGUI_StayWithMeLLM_TTSTestUnavailable"), false)
         return
     end
     LLMVoice.testTicket = id
@@ -506,7 +535,14 @@ end
 function LLMVoice.hasPending()
     return LLMVoice.held ~= nil or LLMVoice.late ~= nil or LLMVoice.testTicket ~= nil
         or LLMVoice.voicesTicket ~= nil or LLMVoice.playing ~= nil or LLMVoice.testPlaying ~= nil
-        or LLMVoice.autoTicket ~= nil
+end
+
+local function openVoiceList(list)
+    LLMModelWindow.open(list, function(voiceId) LLMModels.setTTSVoice(voiceId) end, {
+        onTest = function(voiceId, report)
+            LLMVoice.test(report, { voice = voiceId })
+        end,
+    })
 end
 
 function LLMVoice.fetchVoices()
@@ -518,7 +554,7 @@ function LLMVoice.fetchVoices()
         local list = {}
         for i = 1, #static do list[i] = tostring(static[i]) end
         setVoiceStatus(getText("IGUI_StayWithMeLLM_VoicesCount", #list))
-        LLMModelWindow.open(list, function(voiceId) LLMModels.setTTSVoice(voiceId) end)
+        openVoiceList(list)
         return
     end
     local api = LLMConfig.class()
@@ -567,7 +603,7 @@ function LLMVoice.onVoicesResult(id, ok, text)
     end
     table.sort(list)
     setVoiceStatus(getText("IGUI_StayWithMeLLM_VoicesCount", #list))
-    LLMModelWindow.open(list, function(voiceId) LLMModels.setTTSVoice(voiceId) end)
+    openVoiceList(list)
 end
 
 function LLMVoice.stopAll()
@@ -575,6 +611,7 @@ function LLMVoice.stopAll()
     if LLMVoice.held ~= nil then
         local h = LLMVoice.held
         LLMVoice.held = nil
+        if h.auto == true then releaseHeld(h) end
         if api ~= nil and type(api.cancel) == "function" and h.id ~= nil then pcall(api.cancel, h.id) end
     end
     if LLMVoice.late ~= nil then
@@ -592,11 +629,6 @@ function LLMVoice.stopAll()
         LLMVoice.voicesTicket = nil
         if api ~= nil and type(api.cancel) == "function" then pcall(api.cancel, ticket) end
     end
-    if LLMVoice.autoTicket ~= nil then
-        local ticket = LLMVoice.autoTicket
-        LLMVoice.autoTicket = nil
-        if api ~= nil and type(api.cancel) == "function" and ticket.id ~= nil then pcall(api.cancel, ticket.id) end
-    end
     if api ~= nil and type(api.voiceStopAll) == "function" then pcall(api.voiceStopAll) end
     LLMVoice.playing = nil
     LLMVoice.testPlaying = nil
@@ -612,16 +644,23 @@ function LLMVoice.installSpeechHook()
     end
     local raw = LLMVoice.rawSpeakText
     local wrapped = function(text, opts)
-        local out = raw(text, opts)
+        local held = false
         if (LLMVoice.autoSuppress or 0) <= 0 then
-            if type(Bridge) == "table" and Bridge.lastSpokeText == tostring(text) then
-                local where = Bridge.lastSpokeWhere
-                if where ~= "quiet" and where ~= "grace" and where ~= "blocked" then
-                    pcall(LLMVoice.onAutoLine, (opts ~= nil and opts.kind) or "line", text)
-                end
-            end
+            local kind = (opts ~= nil and opts.kind) or "line"
+            pcall(function()
+                held = LLMVoice.onAutoLine(kind, text, function() return raw(text, opts) end) == true
+            end)
         end
-        return out
+        if held then
+            if type(Bridge) == "table" then
+                Bridge.lastSpokeText = tostring(text)
+                Bridge.lastSpokeWhere = "held"
+                Bridge.lastSpokeShown = false
+            end
+            return text
+        end
+        if type(LLMVoice.flushAutoHeld) == "function" then pcall(LLMVoice.flushAutoHeld) end
+        return raw(text, opts)
     end
     LLMVoice.wrappedSpeakText = wrapped
     Bridge.speakText = wrapped
