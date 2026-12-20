@@ -2019,7 +2019,19 @@ function FOOT.resolveStepGoal(body, red, t, mode, S, opts)
         return x, y, how
     end
     local dirX, dirY = 0, 0
-    if opts.escapeAsGoal then
+    if opts.directThreat ~= nil then
+        dirX, dirY = bx - opts.directThreat:getX(), by - opts.directThreat:getY()
+        local dl = math.sqrt(dirX * dirX + dirY * dirY)
+        if dl < 0.001 then
+            if S ~= nil and S.cx ~= nil then
+                dirX, dirY = bx - S.cx, by - S.cy
+                dl = math.sqrt(dirX * dirX + dirY * dirY)
+            end
+            if dl < 0.001 and opts.fallbackT ~= nil then
+                dirX, dirY = bx - opts.fallbackT:getX(), by - opts.fallbackT:getY()
+            end
+        end
+    elseif opts.escapeAsGoal then
         local ex, ey = tryEscape()
         if ex ~= nil then
             local gx, gy, how = tryGate(ex, ey, "escape")
@@ -2978,27 +2990,6 @@ function BridgeFight.selftest()
     end
     table.sort(saved.pose, function(a, b) return a.seq < b.seq end)
 
-    local function enemy(z, dSelf, kind, pressing)
-        return { z = z, dSelf = dSelf, dRed = dSelf, kind = kind or "standing", pressing = pressing == true,
-            targetable = true, danger = kind ~= "downed" and kind ~= "dead", downed = kind == "downed",
-            crawling = kind == "crawler" }
-    end
-    local ez1, ez2, ez3 = { tag = "z1" }, { tag = "z2" }, { tag = "z3" }
-    local Srank = { enemies = {
-        enemy(ez1, 3.0, "standing", false),
-        enemy(ez2, 2.0, "standing", true),
-        enemy(ez3, 2.0, "crawler", false),
-        enemy({ tag = "down" }, 1.0, "downed", false),
-        enemy({ tag = "dead" }, 1.0, "dead", false),
-    } }
-    local rankBody = { getX = function() return 0 end, getY = function() return 0 end }
-    local ranked = BridgeMelee.rankThreats(Srank, rankBody, nil, 10)
-    check("rank threats count", #ranked == 3)
-    check("rank threats pressing first", ranked[1] ~= nil and ranked[1].z == ez2)
-    check("rank threats crawler second", ranked[2] ~= nil and ranked[2].z == ez3)
-    check("rank threats far third", ranked[3] ~= nil and ranked[3].z == ez1)
-    check("rank threats maxD filter", #BridgeMelee.rankThreats(Srank, rankBody, nil, 1.5) == 0)
-
     local bodyStub = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end,
         getPrimaryHandItem = function() return nil end }
     local redStub = { getX = function() return 0 end, getY = function() return 0 end, getZ = function() return 0 end }
@@ -3377,8 +3368,8 @@ function BridgeFight.selftest()
     local pressEnemy = zStub(0.5, 0)
     local otherEnemy = zStub(0.4, 0)
     local pressS = { enemies = {
-        { z = pressEnemy, dSelf = 0.5, dRed = 0.5, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false },
-        { z = otherEnemy, dSelf = 0.4, dRed = 0.4, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false },
+        { z = pressEnemy, dSelf = 0.5, dRed = 0.5, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false, pressing = true },
+        { z = otherEnemy, dSelf = 0.4, dRed = 0.4, kind = "standing", shoveable = true, npc = false, targetable = true, danger = true, downed = false, pressing = true },
     }, pressThreat = pressEnemy, pressN = 1, nearN = 0, otherNear = 0, crowded = false, threat = pressEnemy, cx = nil, cy = nil, pushX = 0, pushY = 0 }
     local capturedShove = nil
     BridgeMelee.shoveReady = function() return true end
@@ -3387,7 +3378,7 @@ function BridgeFight.selftest()
     BridgeMelee.publishFacade({ target = stepThreat, kind = "hit", hit = false, anim = "Attack1H1", state = "swing",
         swingStart = Bridge.time, swingLen = 60, attackAt = 28, lastSwingAt = Bridge.time, swingStartX = 0, swingStartY = 0 })
     BridgeMelee.tick(swingBody, redStub, BridgeData.COMBAT.bodyguard, pressS)
-    check("pickShoveTarget pressOnly", capturedShove == pressEnemy)
+    check("swing ignores presser shove", capturedShove == nil)
     BridgeMelee.resetCombat(swingBody, "test")
 
     local candA = zStub(1, 0)
@@ -3402,19 +3393,19 @@ function BridgeFight.selftest()
         return savedPublishFacade(fields, clears)
     end
     BridgeFight.weapon = function() return { getMaxRange = function() return 1.0 end } end
-    BridgeAim = { zone = { on = true }, inCone = function(x, y, z) return x == 2 end, TARGET_PENALTY = 30 }
+    BridgeAim = { zone = { on = true }, inCone = function(x, y, z) return x == 1 end, TARGET_PENALTY = 30 }
     BridgeMelee.s.phase = "idle"
     BridgeMelee.publishFacade(nil, { "target" })
     BridgeMelee.s.pub.lastPick = 0
     BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 }, candS)
-    check("considerCandidate aim penalty", capturedTarget == candA)
+    check("selectThreat aim penalty", capturedTarget == candB)
     BridgeAim = nil
     capturedTarget = nil
     BridgeMelee.s.phase = "idle"
     BridgeMelee.publishFacade(nil, { "target" })
     BridgeMelee.s.pub.lastPick = 0
     BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 }, candS)
-    check("considerCandidate enemy score", capturedTarget == candB)
+    check("selectThreat closest", capturedTarget == candA)
 
     local animal = zStub(1, 0)
     animal.isAlive = function() return true end
@@ -3427,7 +3418,7 @@ function BridgeFight.selftest()
     BridgeMelee.s.pub.lastPick = 0
     BridgeMelee.tick(swingBody, redStub, { rank = "player", engageSelf = 2.5, engageRed = 3.0, targetMax = 6.0, approach = 0, leash = 4.0 },
         { enemies = {}, pressN = 0, nearN = 0, otherNear = 0, crowded = false, threat = nil, cx = nil, cy = nil, pushX = 0, pushY = 0 })
-    check("considerCandidate animal", capturedTarget == animal)
+    check("selectThreat animal", capturedTarget == animal)
     BridgeAnimals = savedAnimals
     BridgeAnimalScan = savedAnimalScan
     BridgeFight.threat = savedThreat
@@ -3508,10 +3499,6 @@ function BridgeFight.selftest()
     local gs = BridgeFight.gunShove(bodyStub, stepThreat)
     check("gunShove delegates", delegated == true and gs == "delegated")
     BridgeMelee.gunShove = savedGunShove
-
-    local groupCount = 0
-    for i = 1, #ranked do if ranked[i].d <= 2.6 then groupCount = groupCount + 1 end end
-    check("group count from ranked", groupCount == 2)
 
     BridgeMove.lineClear = savedLineClear
     BridgeFight.weaponReach = savedWeaponReach
