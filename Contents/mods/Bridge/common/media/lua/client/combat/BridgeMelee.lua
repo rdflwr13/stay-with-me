@@ -747,6 +747,22 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
     local ctx = BridgeMelee.reachContext(range)
     local wallRange = range or 0
     local walled = d <= wallRange + ctx.attackGap and BridgeFight.wallBetween(body, t)
+    if S ~= nil and (S.n or 0) >= 2 and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+        local bsq = body:getCurrentSquare()
+        local bK = -1
+        if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
+        if bK ~= -1 then
+            local plan = nil
+            pcall(function()
+                plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(body:getZ()),
+                    body:getX(), body:getY(), body:getX(), body:getY(), true, true,
+                    BridgeMove ~= nil and BridgeMove.badDoors or nil)
+            end)
+            if plan ~= nil and plan.far ~= nil and retreatTick ~= nil then
+                if retreatTick(body, red, t, mode, S, range, d, now) then return true end
+            end
+        end
+    end
     local P = M.pub
     if M.phase ~= "approach" then
         M.approachStuck = 0
@@ -924,24 +940,52 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
     local deficit = ctx.standoff - d
     local want = math.max(RETREAT_MIN, math.min(RETREAT_CAP, deficit + RETREAT_EXTRA))
     local maxGap = ctx.gateGap
-    local gx, gy, how = BridgeFight.resolveStepGoal(body, red, t, mode, S, {
-        directThreat = t,
-        step = want,
-        gateThreat = t,
-        maxGap = maxGap,
-        fallbackT = t,
-        sideRef = t,
-        outRadius = want,
-        outFit = function(px, py)
-            if range ~= nil and t ~= nil then
-                local fx, fy = px - t:getX(), py - t:getY()
-                return fx * fx + fy * fy <= maxGap * maxGap
-            end
-            return true
-        end,
-    })
     local gz = body:getZ()
-    if gx ~= nil and not retreatClear(body, gx, gy, gz) then
+    local gx, gy, how = nil, nil, nil
+    if S ~= nil and (S.n or 0) >= 2 and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function"
+            and BridgeRoute ~= nil and type(BridgeRoute.openingWay) == "function" then
+        local bsq = body:getCurrentSquare()
+        local bK = -1
+        if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
+        if bK ~= -1 then
+            local plan = nil
+            pcall(function()
+                plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(gz),
+                    body:getX(), body:getY(), body:getX(), body:getY(), true, true,
+                    BridgeMove ~= nil and BridgeMove.badDoors or nil)
+            end)
+            if plan ~= nil and plan.far ~= nil then
+                local ex, ey, ez = nil, nil, nil
+                pcall(function()
+                    ex, ey, ez = BridgeRoute.openingWay(body, plan.far:getX() + 0.5, plan.far:getY() + 0.5, plan.far:getZ())
+                end)
+                if ex ~= nil then
+                    gx, gy, gz, how = ex, ey, ez or gz, "exit"
+                end
+            end
+        elseif BridgeMove ~= nil and BridgeMove.openingWay ~= nil then
+            BridgeMove.openingWay = nil
+        end
+    end
+    if gx == nil then
+        gx, gy, how = BridgeFight.resolveStepGoal(body, red, t, mode, S, {
+            directThreat = t,
+            step = want,
+            gateThreat = t,
+            maxGap = maxGap,
+            fallbackT = t,
+            sideRef = t,
+            outRadius = want,
+            outFit = function(px, py)
+                if range ~= nil and t ~= nil then
+                    local fx, fy = px - t:getX(), py - t:getY()
+                    return fx * fx + fy * fy <= maxGap * maxGap
+                end
+                return true
+            end,
+        })
+    end
+    if gx ~= nil and how ~= "exit" and not retreatClear(body, gx, gy, gz) then
         gx, gy = clearRetreatPoint(body, red, t, mode, S)
         how = gx ~= nil and "around" or nil
     end
