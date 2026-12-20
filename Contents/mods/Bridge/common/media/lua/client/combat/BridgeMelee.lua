@@ -741,7 +741,9 @@ function BridgeMelee.fleeTick(body, red, mode, S, gunMode)
     return BridgeFight.fleeTick(body, red, mode, S, gunMode)
 end
 
-local function approachTick(body, red, t, mode, item, range, d, modeName, now)
+local retreatTick
+
+local function approachTick(body, red, t, mode, item, range, d, modeName, now, S)
     local ctx = BridgeMelee.reachContext(range)
     local wallRange = range or 0
     local walled = d <= wallRange + ctx.attackGap and BridgeFight.wallBetween(body, t)
@@ -784,6 +786,11 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
     end
     BridgeMelee.publishFacade({ approachStuck = M.approachStuck })
     if (M.approachStuck or 0) >= STUCK_TICKS then
+        pcall(function() BridgeMove.stopPath(body) end)
+        BridgeFight.clearAimBump(body, "approach stuck")
+        if retreatTick ~= nil and retreatTick(body, red, t, mode, S, range, d, now) then
+            return true
+        end
         BridgeMelee.blacklistBan(t, now)
         log(string.format("approach stuck: d=%.2f st=%s bump=%s path=%s elapsed=%.1f range=%.2f mode=%s walled=%s stuck=%d moved=%.2f hp=%.2f blacklistUntil=%.0f",
             d, tostring(t:getActionStateName()), tostring(body:getBumpType()), tostring(BridgeMove.pathResult),
@@ -792,9 +799,7 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now)
             math.sqrt((body:getX() - (P.approachX or body:getX())) ^ 2
                 + (body:getY() - (P.approachY or body:getY())) ^ 2),
             t:getHealth(), now + BLACKLIST_TICKS))
-        pcall(function() BridgeMove.stopPath(body) end)
         BridgeMelee.resetCombat(body, "approach stuck", "stuck approaching, blacklisted")
-        BridgeFight.clearAimBump(body, "approach stuck")
         return false
     end
     BridgeMelee.publishFacade({ targetInfo = string.format("d=%.1f hp=%.2f st=%s", d, t:getHealth(), tostring(t:getActionStateName())) })
@@ -855,7 +860,66 @@ local function sampleTarget(body, t, now)
     return closing
 end
 
-local function retreatTick(body, red, t, mode, S, range, d, now, ctx)
+local function retreatClear(body, gx, gy, gz)
+    if body == nil or gx == nil or gy == nil then return false end
+    local bx, by = body:getX(), body:getY()
+    local dx, dy = gx - bx, gy - by
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 0.001 then return false end
+    if not BridgeFight.footClear(body, gx, gy, gz) then return false end
+    local probe = math.max(len, 0.85)
+    local px, py = bx + dx / len * probe, by + dy / len * probe
+    if not BridgeFight.footClear(body, px, py, gz) then return false end
+    return true
+end
+
+local function clearRetreatPoint(body, red, t, mode, S)
+    if body == nil or red == nil or t == nil then return nil end
+    local bx, by = body:getX(), body:getY()
+    local ax, ay = bx - t:getX(), by - t:getY()
+    local al = math.sqrt(ax * ax + ay * ay)
+    if al < 0.001 then
+        if S ~= nil then ax, ay = S.pushX or 1, S.pushY or 0
+        else ax, ay = 1, 0 end
+        al = math.sqrt(ax * ax + ay * ay)
+        if al < 0.001 then ax, ay, al = 1, 0, 1 end
+    end
+    ax, ay = ax / al, ay / al
+    local base = math.atan2(ay, ax)
+    local rx, ry = red:getX(), red:getY()
+    local leash = BridgeFight.footLeash(mode)
+    local probes = { 0.9, 0.7, 0.5 }
+    local angles = { 0, 45, -45, 90, -90, 135, -135, 180 }
+    for pi = 1, #probes do
+        local probe = probes[pi]
+        for ai = 1, #angles do
+            local a = base + angles[ai] * math.pi / 180
+            local dx, dy = math.cos(a), math.sin(a)
+            local px, py = BridgeFight.footPoint(body, dx, dy, probe)
+            if px ~= nil then
+                local lx, ly = px - rx, py - ry
+                if lx * lx + ly * ly <= leash * leash then
+                    return px, py, probe
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function nearestCloseEnemy(S, limit)
+    if S == nil or S.enemies == nil then return nil end
+    local best, bestD = nil, limit or 2.0
+    for i = 1, #S.enemies do
+        local e = S.enemies[i]
+        if e.z ~= nil and e.danger == true and e.downed ~= true and e.dSelf ~= nil and e.dSelf < bestD then
+            best, bestD = e.z, e.dSelf
+        end
+    end
+    return best, bestD
+end
+
+function retreatTick(body, red, t, mode, S, range, d, now, ctx)
     ctx = ctx or BridgeMelee.reachContext(range)
     local deficit = ctx.standoff - d
     local want = math.max(RETREAT_MIN, math.min(RETREAT_CAP, deficit + RETREAT_EXTRA))
@@ -876,6 +940,11 @@ local function retreatTick(body, red, t, mode, S, range, d, now, ctx)
             return true
         end,
     })
+    local gz = body:getZ()
+    if gx ~= nil and not retreatClear(body, gx, gy, gz) then
+        gx, gy = clearRetreatPoint(body, red, t, mode, S)
+        how = gx ~= nil and "around" or nil
+    end
     if gx == nil then
         if now >= (M.cooldownLogAt or 0) then
             M.cooldownLogAt = now + 60
@@ -883,16 +952,11 @@ local function retreatTick(body, red, t, mode, S, range, d, now, ctx)
         end
         return false
     end
-    local gz = body:getZ()
     local bump = BridgeFight.footBump(body)
     local ok = BridgeMove.goStraight(body, gx, gy, gz, false,
         function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end, true)
     if not ok then
-        if now >= (M.cooldownLogAt or 0) then
-            M.cooldownLogAt = now + 60
-            vlog(string.format("retreat blocked reason=no move d=%.2f", d))
-        end
-        return false
+        pcall(function() BridgeMove.goToward(body, gx, gy, gz, true) end)
     end
     BridgeFight.setCombatPose(body, "melee_step", bump, true)
     local fx, fy = t:getX(), t:getY()
@@ -1340,10 +1404,14 @@ function BridgeMelee.tick(body, red, mode, S)
     if not targetDowned and threatGap > approachGate then approachGate = threatGap end
     local walled = d <= range + ctx.attackGap and BridgeFight.wallBetween(body, t)
     if d > approachGate or walled then
+        local nearZ, nearD = nearestCloseEnemy(S, ctx.retreatGap + 0.6)
+        if nearZ ~= nil and nearZ ~= t then
+            if retreatTick(body, red, nearZ, mode, S, range, nearD, now, ctx) then return true end
+        end
         if meleeStepActive() then
             clearOwnedPose(body, false)
         end
-        return approachTick(body, red, t, mode, item, range, d, modeName, now)
+        return approachTick(body, red, t, mode, item, range, d, modeName, now, S)
     end
 
     pcall(function() BridgeMove.stopPath(body) end)
@@ -1368,20 +1436,40 @@ function BridgeMelee.tick(body, red, mode, S)
     end
 
     local danger = T.danger == true and not targetDowned
+    local backAttackOk = false
+    if closing > 0 then
+        local estLen = tonumber(M.pub.swingLen) or 60
+        if d - closing * estLen < ctx.retreatGap then backAttackOk = true end
+    end
+    if picked and danger and d <= range + ctx.attackGap then
+        if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
+    end
     local pressing = danger and T.pressing == true
     local shoveable = danger and T.shoveable == true and T.npc ~= true
     local shoveBlocked = not BridgeMelee.shoveReady(now)
     local SHOVE = BridgeFight.SHOVE or {}
     local shoveBand = pressing and ctx.shoveCrowdRange or ctx.shoveTrigger
     local allowEmergency = pressing and d <= ctx.shoveCrowdRange
+    local preferAttack = M.pub.kind == "shove" and ready and d <= range + ctx.attackGap
+    local closeN = 0
+    if S ~= nil and S.enemies ~= nil then
+        for i = 1, #S.enemies do
+            local e = S.enemies[i]
+            if e.z ~= nil and e.danger == true and e.downed ~= true and e.dSelf ~= nil and e.dSelf <= 2.2 then
+                closeN = closeN + 1
+            end
+        end
+    end
     if danger and SHOVE.ON == 1 and not shoveBlocked and shoveable
-            and (ready or allowEmergency) and d <= shoveBand then
+            and (ready or allowEmergency) and d <= shoveBand and d <= range
+            and closeN <= 1 and not preferAttack then
         return BridgeMelee.startShove(body, t, nil)
     end
 
     local inShoveBand = danger and d <= shoveBand
     local cannotShove = danger and not shoveable
-    local defend = inShoveBand and (cannotShove or shoveBlocked or not ready)
+    local defend = (inShoveBand and (cannotShove or shoveBlocked or not ready))
+        or (danger and not ready)
     local tooClose = danger and d < threatGap
     if not tooClose and not defend then
         local aimIdle = BridgeFight.aimBumpFor(item, false)
@@ -1400,6 +1488,9 @@ function BridgeMelee.tick(body, red, mode, S)
     end
 
     if ready and d <= range + ctx.attackGap then
+        if not cls.floorAnim and not backAttackOk then
+            if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
+        end
         clearOwnedPose(body, false)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
@@ -1407,7 +1498,7 @@ function BridgeMelee.tick(body, red, mode, S)
 
     if tooClose and not defended then
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
-        if ready then
+        if ready and (cls.floorAnim or backAttackOk) then
             clearOwnedPose(body, false)
             return startAttack(body, red, t, mode, item, range, d, S, now, closing)
         end

@@ -364,7 +364,7 @@ FIT.RECOVER_BASE = 1.00
 FIT.RECOVER_PER_LEVEL = 0.06
 FIT.RECOVER_MAX = 1.60
 local TIRED_CRIT = 20
-local MISS_CHANCE = 15
+local MISS_CHANCE = 0
 CROWD.RADIUS = 2.0
 CROWD.MISS = 0
 CROWD.MISS_MAX = 0
@@ -389,7 +389,7 @@ local FATIGUE_REST = 1 / 10800
 local FATIGUE_REST_SIT = 2
 local FATIGUE_REST_BUSY = 0.5
 local TIRED_SWING = 0.5
-local TIRED_MISS = 15
+local TIRED_MISS = 0
 local TIRED_DAMAGE = 0.25
 local MULTIHIT_ON = 1
 local NO_CLIMB_ON = 1
@@ -1156,7 +1156,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
         local miss = 0
         if not noMiss then
             miss = missChance(body)
-            if ZombRand(100) >= 100 - miss then
+            if miss > 0 and ZombRand(100) >= 100 - miss then
                 return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd), false
             end
         end
@@ -1186,7 +1186,7 @@ local function hitTarget(body, item, victim, noMiss, fixedDmg, reach, kind)
     local miss = 0
     if not noMiss then
         miss = missChance(body)
-        if ZombRand(100) >= 100 - miss then
+        if miss > 0 and ZombRand(100) >= 100 - miss then
             if not isAnimal then pcall(function() victim:setHitFromBehind(false) end) end
             if (BridgeFight.crowd or 0) >= 2 then pcall(function() BridgeCallout.noRoom() end) end
             return string.format("miss roll (%.0f%% f=%.2f crowd=%d)", miss, BridgeFight.fatigue, BridgeFight.crowd), false
