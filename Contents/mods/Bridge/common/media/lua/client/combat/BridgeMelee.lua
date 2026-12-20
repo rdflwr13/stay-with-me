@@ -751,16 +751,10 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
         local bsq = body:getCurrentSquare()
         local bK = -1
         if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
-        if bK ~= -1 then
-            local plan = nil
-            pcall(function()
-                plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(body:getZ()),
-                    body:getX(), body:getY(), body:getX(), body:getY(), true, true,
-                    BridgeMove ~= nil and BridgeMove.badDoors or nil)
-            end)
-            if plan ~= nil and plan.far ~= nil and retreatTick ~= nil then
-                if retreatTick(body, red, t, mode, S, range, d, now) then return true end
-            end
+        if bK ~= -1 and retreatTick ~= nil then
+            local any = 0
+            pcall(function() any = #BridgeDoors.exteriorOpenings(BridgeDoors.buildingOf(bsq), math.floor(body:getZ())) end)
+            if any > 0 and retreatTick(body, red, t, mode, S, range, d, now) then return true end
         end
     end
     local P = M.pub
@@ -948,16 +942,29 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
         local bK = -1
         if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
         if bK ~= -1 then
-            local plan = nil
-            pcall(function()
-                plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(gz),
-                    body:getX(), body:getY(), body:getX(), body:getY(), true, true,
-                    BridgeMove ~= nil and BridgeMove.badDoors or nil)
-            end)
-            if plan ~= nil and plan.far ~= nil then
+            local cur = BridgeMove ~= nil and BridgeMove.openingWay or nil
+            if cur ~= nil and (cur.interior or cur.bld ~= bK) then cur = nil end
+            local far = cur ~= nil and cur.far or nil
+            if far == nil then
+                local plan = nil
+                pcall(function()
+                    plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(gz),
+                        body:getX(), body:getY(), body:getX(), body:getY(), true, true,
+                        BridgeMove ~= nil and BridgeMove.badDoors or nil)
+                end)
+                if plan ~= nil and plan.far ~= nil then
+                    far = plan.far
+                    if plan.near ~= nil and BridgeMove ~= nil then
+                        BridgeMove.openingWay = { x = plan.near:getX() + 0.5, y = plan.near:getY() + 0.5,
+                            z = math.floor(gz), key = plan.key, bld = bK, obj = plan.obj, kind = plan.kind,
+                            far = plan.far, near = plan.near, best = math.huge, bestAt = Bridge.time }
+                    end
+                end
+            end
+            if far ~= nil then
                 local ex, ey, ez = nil, nil, nil
                 pcall(function()
-                    ex, ey, ez = BridgeRoute.openingWay(body, plan.far:getX() + 0.5, plan.far:getY() + 0.5, plan.far:getZ())
+                    ex, ey, ez = BridgeRoute.openingWay(body, far:getX() + 0.5, far:getY() + 0.5, far:getZ())
                 end)
                 if ex ~= nil then
                     gx, gy, gz, how = ex, ey, ez or gz, "exit"
@@ -988,6 +995,84 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
     if gx ~= nil and how ~= "exit" and not retreatClear(body, gx, gy, gz) then
         gx, gy = clearRetreatPoint(body, red, t, mode, S)
         how = gx ~= nil and "around" or nil
+    end
+    if S ~= nil and (S.n or 0) >= 2 and (S.crowded == true or (S.pressN or 0) >= 1)
+            and (M.fleeFails or 0) == 0
+            and M.fleeGoalX == nil and BridgeMove ~= nil and type(BridgeMove.edgeBetween) == "function"
+            and type(BridgeMove.vaultSafe) == "function" and type(BridgeMove.askClimb) == "function" then
+        local cell = getCell()
+        local cur = body:getCurrentSquare()
+        if cell ~= nil and cur ~= nil then
+            local cz = cur:getZ()
+            local bx, by = body:getX(), body:getY()
+            local best, bestGain = nil, nil
+            for _, e in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                local nx, ny = cur:getX() + e[1], cur:getY() + e[2]
+                local nextSq = cell:getGridSquare(nx, ny, cz)
+                if nextSq ~= nil then
+                    local edgeKind = nil
+                    pcall(function() edgeKind = BridgeMove.edgeBetween(body, cur, nextSq) end)
+                    if edgeKind == "fence" then
+                        local tx, ty = nx + 0.5, ny + 0.5
+                        local safe, beyond, free = false, false, false
+                        pcall(function() safe = BridgeMove.vaultSafe(body, cur, nextSq) == true end)
+                        pcall(function() beyond = BridgeMove.beyondEdge(cur, nextSq, tx, ty, 0) == true end)
+                        pcall(function() free = nextSq:isFree(false) == true end)
+                        if safe and beyond and free then
+                            local gain = nil
+                            local okZ = true
+                            if S.enemies ~= nil then
+                                for i = 1, #S.enemies do
+                                    local en = S.enemies[i]
+                                    local ez = en.z
+                                    if ez ~= nil and en.kind == "standing" then
+                                        local oldD = math.sqrt((ez:getX() - bx) ^ 2 + (ez:getY() - by) ^ 2)
+                                        local newD = math.sqrt((ez:getX() - tx) ^ 2 + (ez:getY() - ty) ^ 2)
+                                        local g2 = newD - oldD
+                                        if g2 < 0.5 then okZ = false end
+                                        if gain == nil or g2 < gain then gain = g2 end
+                                    end
+                                end
+                            end
+                            if okZ and gain ~= nil and (bestGain == nil or gain > bestGain) then
+                                best = { x = tx, y = ty, z = cz, from = cur, to = nextSq }
+                                bestGain = gain
+                            end
+                        end
+                    end
+                end
+            end
+            if best ~= nil then
+                clearOwnedPose(body, false)
+                pcall(function() BridgeMove.stopPath(body) end)
+                pcall(function() body:faceLocationF(best.x, best.y) end)
+                local okAsk = false
+                pcall(function() okAsk = BridgeMove.askClimb(body, "fence", nil) == true end)
+                if okAsk and BridgeMove.pendingClimb ~= nil then
+                    local dir = nil
+                    pcall(function()
+                        if BridgeMove.stepDir ~= nil then dir = BridgeMove.stepDir(best.from, best.to) end
+                    end)
+                    if dir ~= nil then BridgeMove.pendingClimb.dir = dir end
+                    M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = best.x, best.y, best.z
+                    M.fleePathAt = now
+                    M.fleePathX, M.fleePathY = body:getX(), body:getY()
+                    BridgeFight.stepOwner = "melee"
+                    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = best.x, best.y, best.z
+                    BridgeFight.stepTarget = t
+                    BridgeFight.stepWhy = "escape"
+                    BridgeFight.stepStart = now
+                    BridgeFight.stepUntil = now + 120
+                    BridgeMelee.publishFacade({ state = "step", info = string.format("escape fence %.1f", bestGain) })
+                    setPhase("retreat_move", "fence escape")
+                    log(string.format("escape fence start from=%d,%d to=%d,%d goal=%.1f,%.1f gain=%.2f body=%.2f,%.2f",
+                        best.from:getX(), best.from:getY(), best.to:getX(), best.to:getY(),
+                        best.x, best.y, bestGain, body:getX(), body:getY()))
+                    pcall(function() BridgeMove.climbStep(body) end)
+                    return true
+                end
+            end
+        end
     end
     if gx == nil then
         if now >= (M.cooldownLogAt or 0) then
@@ -1356,6 +1441,53 @@ function BridgeMelee.tick(body, red, mode, S)
     local modeName = BridgeFight.guardOnly and "bodyguard"
         or (BridgeData ~= nil and BridgeData.combatOf ~= nil and BridgeData.combatOf(Bridge.store) or "?")
     if M.phase == "swing" then return swingTick(body, red, mode, S, now) end
+
+    if M.fleeGoalX ~= nil then
+        local gx, gy, gz = M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ
+        local edgeKind = nil
+        if BridgeMove ~= nil and type(BridgeMove.edgeOnLine) == "function" then
+            pcall(function() edgeKind = BridgeMove.edgeOnLine(body, gx, gy, gz, 2) end)
+        end
+        if edgeKind ~= "fence" then
+            M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+            M.fleeFails = 1
+            BridgeMelee.publishFacade({ state = "idle", info = "escape done" })
+            log(string.format("escape done body=%.2f,%.2f goal=%.1f,%.1f", body:getX(), body:getY(), gx, gy))
+            return true
+        end
+        if BridgeMove.pendingClimb ~= nil then
+            pcall(function() BridgeMove.climbStep(body) end)
+            return true
+        end
+        local asn = ""
+        pcall(function() asn = tostring(body:getActionStateName()) end)
+        if asn == "climbfence" then return true end
+        if M.fleePathAt == nil then
+            M.fleePathAt = now
+            M.fleePathX, M.fleePathY = body:getX(), body:getY()
+        elseif now - M.fleePathAt >= FLEE.STUCK then
+            local moved = math.sqrt((body:getX() - (M.fleePathX or body:getX())) ^ 2
+                + (body:getY() - (M.fleePathY or body:getY())) ^ 2)
+            if moved < 0.4 then
+                M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+                M.fleeFails = 1
+                BridgeMelee.publishFacade({ state = "idle", info = "escape stalled" })
+                log(string.format("escape stalled moved=%.2f body=%.2f,%.2f goal=%.1f,%.1f",
+                    moved, body:getX(), body:getY(), gx, gy))
+                return true
+            end
+            M.fleePathAt = now
+            M.fleePathX, M.fleePathY = body:getX(), body:getY()
+        end
+        if now >= (BridgeMove.climbUntil or 0) then
+            M.fleeGoalX, M.fleeGoalY, M.fleeGoalZ = nil, nil, nil
+            M.fleeFails = 1
+            BridgeMelee.publishFacade({ state = "idle", info = "escape ended" })
+            log(string.format("escape ended no climb body=%.2f,%.2f goal=%.1f,%.1f", body:getX(), body:getY(), gx, gy))
+            return true
+        end
+        return true
+    end
 
     local prev = P.target
     local prevValid = prev ~= nil and BridgeMelee.validTarget(prev, body, red, mode)
