@@ -17,6 +17,18 @@ BridgeTask.SHOWER_MOUNT_REACH = 0.35
 
 local APPROACH_LEEWAY = 1.8
 
+local function spendFreeView(sink)
+    local tainted = false
+    if sink ~= nil then pcall(function() tainted = sink:isTaintedWater() == true end) end
+    local view = {}
+    view.getFluidAmount = function() return 99999 end
+    view.isTaintedWater = function() return tainted end
+    view.useFluid = function() return 0 end
+    view.getSquare = function() return nil end
+    view.transmitModData = function() end
+    return view
+end
+
 BridgeTask.kinds.shower = {}
 
 BridgeTask.kinds.shower.noTargets = true
@@ -656,6 +668,12 @@ function BridgeTask.kinds.shower.stop(body)
             BridgeShower.restorePreShower(body)
         end
     end)
+    pcall(function()
+        if BridgeTask.showerWaterDry ~= true and BridgeWash ~= nil and BridgeWash.clean ~= nil then
+            BridgeWash.clean(body, spendFreeView(BridgeTask.showerSink), "self")
+            if Bridge ~= nil and type(Bridge.saveOutfit) == "function" then Bridge.saveOutfit() end
+        end
+    end)
     if BridgeTask.chore ~= true then Bridge.speak("ShowerDone") end
     U.log("shower: done")
     return BridgeTask.finish()
@@ -805,18 +823,6 @@ local function bathNextStance(body)
     BridgeTask.bathStanceAt = nil
     pcall(function() BridgeTask.bathStanceAt = getGameTime():getWorldAgeHours() end)
     bathSetBump(body, list[i])
-end
-
-local function bathSpendFreeView(sink)
-    local tainted = false
-    if sink ~= nil then pcall(function() tainted = sink:isTaintedWater() == true end) end
-    local view = {}
-    view.getFluidAmount = function() return 99999 end
-    view.isTaintedWater = function() return tainted end
-    view.useFluid = function() return 0 end
-    view.getSquare = function() return nil end
-    view.transmitModData = function() end
-    return view
 end
 
 function BridgeTask.kinds.bath.update(body)
@@ -1113,7 +1119,6 @@ function BridgeTask.kinds.bath.update(body)
             pcall(function() body:setVariable("BathWashPart", parts[1]) end)
             pcall(function() body:setBumpType("Stand") end)
             pcall(function() body:setBumpType("BathWash") end)
-            pcall(function() BridgeWash.clean(body, bathSpendFreeView(BridgeTask.bathSink), "self") end)
             pcall(function() BridgeSound.sfxAt(body, "tabas_bath_wave01", 0.6) end)
             BridgeTask.info = "bath: washing " .. tostring(parts[1])
             U.log("bath: wash part " .. tostring(parts[1]))
@@ -1215,6 +1220,12 @@ function BridgeTask.kinds.bath.stop(body)
     pcall(function()
         if BridgeShower ~= nil and BridgeShower.hasPreShower ~= nil and BridgeShower.hasPreShower() then
             BridgeShower.restorePreShower(body)
+        end
+    end)
+    pcall(function()
+        if BridgeWash ~= nil and BridgeWash.clean ~= nil then
+            BridgeWash.clean(body, spendFreeView(BridgeTask.bathSink), "self")
+            if Bridge ~= nil and type(Bridge.saveOutfit) == "function" then Bridge.saveOutfit() end
         end
     end)
     pcall(function() BridgeSound.sfxAt(body, "tabas_bath_getup", 0.8) end)

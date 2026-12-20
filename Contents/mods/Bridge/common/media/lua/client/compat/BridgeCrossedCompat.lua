@@ -60,57 +60,94 @@ local function isSWMBody(z)
     return false
 end
 
+local function installMixerCompat()
+    local CM = rawget(_G, "CrossedMixer")
+    if type(CM) ~= "table" then return false end
+    local installed = false
+    if type(CM.isRegular) == "function" and CM.isRegular ~= CM.__swmRegularWrapper then
+        local isRegular = CM.isRegular
+        local wrapper = function(z)
+            if isSWMBody(z) then return false end
+            return isRegular(z)
+        end
+        CM.isRegular = wrapper
+        CM.__swmRegularWrapper = wrapper
+        installed = true
+        log("mixer regular wrapped")
+    end
+    if type(CM.isCrossed) == "function" and CM.isCrossed ~= CM.__swmCrossedWrapper then
+        local isCrossed = CM.isCrossed
+        local wrapper = function(z)
+            if isSWMBody(z) then return false end
+            return isCrossed(z)
+        end
+        CM.isCrossed = wrapper
+        CM.__swmCrossedWrapper = wrapper
+        installed = true
+        log("mixer crossed wrapped")
+    end
+    return installed
+end
+
 function M.install()
     local Core = rawget(_G, "CrossedCore")
     if type(Core) ~= "table" then return false end
 
-    if not Core.__swmCrossedCompat then
+    local coreWrapped = false
+    if type(Core.isNPCBody) == "function" and Core.isNPCBody ~= Core.__swmIsNPCBody then
         local isNPCBody = Core.isNPCBody
-        if type(isNPCBody) == "function" then
-            Core.isNPCBody = function(z)
-                if isSWMBody(z) then return true end
-                return isNPCBody(z)
-            end
+        local wrapper = function(z)
+            if isSWMBody(z) then return true end
+            return isNPCBody(z)
         end
-
-        local isPrey = Core.isPrey
-        if type(isPrey) == "function" then
-            Core.isPrey = function(c)
-                if isSWMBody(c) then return false end
-                return isPrey(c)
-            end
-        end
-
-        local getNPCs = Core.getNPCs
-        if type(getNPCs) == "function" then
-            local filteredCache, filteredTick = nil, nil
-            Core.getNPCs = function()
-                local cache = getNPCs()
-                if type(cache) ~= "table" or type(cache.list) ~= "table" or type(cache.count) ~= "number" then
-                    return cache
-                end
-                if filteredCache ~= nil and filteredTick == cache.tick then return filteredCache end
-                local list, count = {}, 0
-                for i = 1, cache.count do
-                    local n = cache.list[i]
-                    if n ~= nil and not isSWMBody(n) then
-                        count = count + 1
-                        list[count] = n
-                    end
-                end
-                if count == cache.count then
-                    filteredCache = cache
-                else
-                    filteredCache = { list = list, count = count, tick = cache.tick }
-                end
-                filteredTick = cache.tick
-                return filteredCache
-            end
-        end
-
-        Core.__swmCrossedCompat = true
-        log("core wrapped")
+        Core.isNPCBody = wrapper
+        Core.__swmIsNPCBody = wrapper
+        coreWrapped = true
     end
+
+    if type(Core.isPrey) == "function" and Core.isPrey ~= Core.__swmIsPrey then
+        local isPrey = Core.isPrey
+        local wrapper = function(c)
+            if isSWMBody(c) then return false end
+            return isPrey(c)
+        end
+        Core.isPrey = wrapper
+        Core.__swmIsPrey = wrapper
+        coreWrapped = true
+    end
+
+    if type(Core.getNPCs) == "function" and Core.getNPCs ~= Core.__swmGetNPCs then
+        local getNPCs = Core.getNPCs
+        local filteredCache, filteredTick = nil, nil
+        local wrapper = function()
+            local cache = getNPCs()
+            if type(cache) ~= "table" or type(cache.list) ~= "table" or type(cache.count) ~= "number" then
+                return cache
+            end
+            if filteredCache ~= nil and filteredTick == cache.tick then return filteredCache end
+            local list, count = {}, 0
+            for i = 1, cache.count do
+                local n = cache.list[i]
+                if n ~= nil and not isSWMBody(n) then
+                    count = count + 1
+                    list[count] = n
+                end
+            end
+            if count == cache.count then
+                filteredCache = cache
+            else
+                filteredCache = { list = list, count = count, tick = cache.tick }
+            end
+            filteredTick = cache.tick
+            return filteredCache
+        end
+        Core.getNPCs = wrapper
+        Core.__swmGetNPCs = wrapper
+        coreWrapped = true
+    end
+
+    if coreWrapped then log("core wrapped") end
+    Core.__swmCrossedCompat = true
 
     local compat = rawget(_G, "CrossedNPCCompat")
     if type(compat) == "table" and type(compat.hit) == "function" and not compat.__swmWrapped then
@@ -122,6 +159,8 @@ function M.install()
         compat.__swmWrapped = true
         log("npc hit wrapped")
     end
+
+    installMixerCompat()
 
     return true
 end
@@ -190,11 +229,16 @@ end
 function M.selftest()
     local Core = rawget(_G, "CrossedCore")
     local compat = rawget(_G, "CrossedNPCCompat")
+    local CM = rawget(_G, "CrossedMixer")
+    local mixer = type(CM) == "table"
     return table.concat({
         "active=" .. tostring(crossedActive()),
         "core=" .. tostring(Core ~= nil),
-        "wrapped=" .. tostring(Core ~= nil and Core.__swmCrossedCompat == true),
+        "wrapped=" .. tostring(Core ~= nil and Core.__swmIsNPCBody ~= nil and Core.isNPCBody == Core.__swmIsNPCBody),
         "hitWrapped=" .. tostring(compat ~= nil and compat.__swmWrapped == true),
+        "mixer=" .. tostring(mixer),
+        "mixerRegularWrapped=" .. tostring(mixer and CM.__swmRegularWrapper ~= nil and CM.isRegular == CM.__swmRegularWrapper),
+        "mixerCrossedWrapped=" .. tostring(mixer and CM.__swmCrossedWrapper ~= nil and CM.isCrossed == CM.__swmCrossedWrapper),
     }, " ")
 end
 
