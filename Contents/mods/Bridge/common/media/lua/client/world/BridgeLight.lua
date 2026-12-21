@@ -405,13 +405,19 @@ function BridgeLight.at(body)
     end)
 
     local reason = nil
+    local prevZ = e.z
     if e.cell ~= nil and cell ~= nil and e.cell ~= cell then reason = "cell" end
-    if reason == nil and e.tileX ~= nil and (e.tileX ~= tx or e.tileY ~= ty or e.z ~= tz) then reason = "tile" end
-    if reason == nil and e.roomId ~= nil and roomId ~= nil and e.roomId ~= roomId then reason = "room" end
-    if reason ~= nil then
+    if reason == nil and e.tileX ~= nil and (e.tileX ~= tx or e.tileY ~= ty or prevZ ~= tz) then
+        if prevZ ~= nil and tz ~= nil and prevZ ~= tz then reason = "floor" else reason = "tile" end
+    end
+    if reason == nil and e.sampledTick ~= nil and e.roomId ~= roomId then reason = "room" end
+    if reason == "cell" or reason == "room" or reason == "floor" then
         noteDirty(reason)
         e.sampledTick = nil
         e.scanTick = nil
+    elseif reason == "tile" then
+        noteDirty(reason)
+        e.sampledTick = nil
     end
     e.cell, e.tileX, e.tileY, e.z = cell, tx, ty, tz
     e.body = body
@@ -419,6 +425,7 @@ function BridgeLight.at(body)
 
     local cheapDue = e.sampledTick == nil or (tick - e.sampledTick) >= BridgeLight.CHEAP_TICKS
     local scanDue = e.scanTick == nil or (tick - e.scanTick) >= BridgeLight.SCAN_TICKS
+    local wasOutside = e.outside
     local providerUsed = false
     if cheapDue then
         providerUsed = useProvider(e, body)
@@ -428,6 +435,11 @@ function BridgeLight.at(body)
         BridgeLight.stats.samples = BridgeLight.stats.samples + 1
     else
         BridgeLight.stats.hits = BridgeLight.stats.hits + 1
+    end
+    if wasOutside ~= nil and e.outside ~= nil and e.outside ~= wasOutside then
+        e.scanTick = nil
+        scanDue = true
+        noteDirty("outside")
     end
     if scanDue and not providerUsed then
         local t0 = getTimestampMs()

@@ -848,27 +848,28 @@ function BridgeDeposit.markedTargets(prune)
     local list, kept = {}, {}
     local rec = store()
     local refs = type(rec) == "table" and type(rec.storeRefs) == "table" and rec.storeRefs or {}
-    if prune == false and markedCacheRefs == refs and markedCacheOut ~= nil
-            and (Bridge.time or 0) - (markedCacheAt or 0) < MARKED_CACHE_TTL then
+    local now = Bridge.time or 0
+    if markedCacheRefs == refs and markedCacheOut ~= nil
+            and now - (markedCacheAt or 0) < MARKED_CACHE_TTL then
         return markedCacheOut
     end
-    for i = 1, #refs do
+    local totalRefs = #refs
+    for i = 1, totalRefs do
         local t = BridgeDeposit.resolveStoredRef(refs[i])
         if t ~= nil then
             list[#list + 1] = t
             kept[#kept + 1] = refs[i]
         end
     end
-    local pruned = #refs - #kept
+    local pruned = totalRefs - #kept
     if prune ~= false and pruned > 0 and BridgeDeposit.homeHere() then
         rec.storeRefs = kept
+        refs = kept
         BridgeDeposit.sendStoreRefs()
         log(string.format("marked prune removed=%d total=%d", pruned, #kept))
     end
-    log(string.format("marked resolve total=%d valid=%d pruned=%d", #refs, #list, pruned))
-    if prune == false then
-        markedCacheRefs, markedCacheAt, markedCacheOut = refs, Bridge.time or 0, list
-    end
+    log(string.format("marked resolve total=%d valid=%d pruned=%d", totalRefs, #list, pruned))
+    markedCacheRefs, markedCacheAt, markedCacheOut = refs, now, list
     return list
 end
 
@@ -1071,10 +1072,12 @@ function BridgeDeposit.scoreDest(job, item)
     local cat = catOf(item)
     local full = jobFull(job, item)
     local match = BridgeData.optionOf(store(), "storeMatch") == true
-    local best, bestScore = nil, nil
+    local best = nil
+    local bestTier, bestFree, bestEnclose, bestDist, bestKey = nil, nil, nil, nil, nil
     for i = 1, #job.dests do
         local t = job.dests[i]
-        if not job.bad[refKey(t)] then
+        local key = refKey(t)
+        if not job.bad[key] then
             local fits = false
             pcall(function()
                 fits = t.cont:hasRoomFor(player, item) ~= false and t.cont:isItemAllowed(item) ~= false
@@ -1092,43 +1095,39 @@ function BridgeDeposit.scoreDest(job, item)
                 end
                 local free = freeSpace(t, item, player)
                 if free == nil or free >= -0.001 then
+                    free = free or math.huge
                     local enclose = destEnclose(job, t)
                     local dx, dy = 0, 0
                     if body ~= nil then dx, dy = body:getX() - (t.x + 0.5), body:getY() - (t.y + 0.5) end
                     local dist = math.sqrt(dx * dx + dy * dy) + 20 * math.abs((t.z or 0) - (body ~= nil and math.floor(body:getZ()) or 0))
-                    local score = {
-                        t = t,
-                        tier = tier,
-                        free = free or math.huge,
-                        enclose = enclose,
-                        dist = dist,
-                        key = refKey(t),
-                    }
                     local better = false
-                    if bestScore == nil then
+                    if best == nil then
                         better = true
-                    elseif score.tier ~= bestScore.tier then
-                        better = score.tier < bestScore.tier
+                    elseif tier ~= bestTier then
+                        better = tier < bestTier
                     elseif not match then
-                        if math.abs(score.dist - bestScore.dist) > 0.001 then
-                            better = score.dist < bestScore.dist
-                        elseif math.abs(score.free - bestScore.free) > 0.001 then
-                            better = score.free < bestScore.free
-                        elseif score.enclose ~= bestScore.enclose then
-                            better = score.enclose
+                        if math.abs(dist - bestDist) > 0.001 then
+                            better = dist < bestDist
+                        elseif math.abs(free - bestFree) > 0.001 then
+                            better = free < bestFree
+                        elseif enclose ~= bestEnclose then
+                            better = enclose
                         else
-                            better = score.key < bestScore.key
+                            better = key < bestKey
                         end
-                    elseif math.abs(score.free - bestScore.free) > 0.001 then
-                        better = score.free < bestScore.free
-                    elseif score.enclose ~= bestScore.enclose then
-                        better = score.enclose
-                    elseif math.abs(score.dist - bestScore.dist) > 0.001 then
-                        better = score.dist < bestScore.dist
+                    elseif math.abs(free - bestFree) > 0.001 then
+                        better = free < bestFree
+                    elseif enclose ~= bestEnclose then
+                        better = enclose
+                    elseif math.abs(dist - bestDist) > 0.001 then
+                        better = dist < bestDist
                     else
-                        better = score.key < bestScore.key
+                        better = key < bestKey
                     end
-                    if better then best, bestScore = score.t, score end
+                    if better then
+                        best = t
+                        bestTier, bestFree, bestEnclose, bestDist, bestKey = tier, free, enclose, dist, key
+                    end
                 end
             end
         end
@@ -1276,7 +1275,7 @@ function BridgeDeposit.start(destTargets, opts)
     local quiet = cfg.quiet == true
     local body = selfBody()
     if body == nil then return "no body" end
-    local items = BridgeDeposit.storableItems(body)
+    local items = type(cfg.items) == "table" and cfg.items or BridgeDeposit.storableItems(body)
     local waiting = (#items == 0) and takingBusy()
     if #items == 0 and not waiting then
         local why = BridgeDeposit.explain(body)
@@ -1357,10 +1356,12 @@ function BridgeDeposit.start(destTargets, opts)
 end
 
 function BridgeDeposit.startHome(opts)
-    local targets = BridgeDeposit.depositTargets()
     local cfg = opts or {}
+    local targets = BridgeDeposit.depositTargets()
     log(string.format("startHome stored=%d resolved=%d", BridgeDeposit.markedCount(), #targets))
-    return BridgeDeposit.start(targets, { remote = true, home = true, quiet = cfg.quiet == true, chore = cfg.chore == true })
+    local startOpts = { remote = true, home = true, quiet = cfg.quiet == true, chore = cfg.chore == true }
+    if type(cfg.items) == "table" then startOpts.items = cfg.items end
+    return BridgeDeposit.start(targets, startOpts)
 end
 
 function BridgeDeposit.homeHere()

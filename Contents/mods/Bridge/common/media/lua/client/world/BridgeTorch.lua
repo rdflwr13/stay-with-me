@@ -1106,6 +1106,47 @@ local function placeBeam(cell, z, key, px, py, zz, dir, now)
     BridgeTorch.lamps[key] = { x = px, y = py, z = zz, dir = dir, at = now, bx = bx, by = by, sources = sources }
 end
 
+local liveSet = {}
+
+local function renderCandidate(z, cell, now, live)
+    if z == nil then return false, false end
+    local marked, on = false, false
+    pcall(function() marked = z:getVariableBoolean("NotAloneBody") == true end)
+    if not marked then return false, false end
+    pcall(function() on = z:getVariableBoolean(BridgeTorchShared.VAR) == true end)
+    if not on then return true, false end
+    local inCar = false
+    pcall(function() inCar = z:getVehicle() ~= nil end)
+    if inCar then return true, true end
+    local key = BridgeTorchShared.keyOf(z)
+    live[key] = true
+    local px, py, zz = nil, nil, nil
+    pcall(function() px, py, zz = math.floor(z:getX()), math.floor(z:getY()), math.floor(z:getZ()) end)
+    if px == nil then return true, true end
+    local dir = 0
+    pcall(function() dir = quantize(z:getDirectionAngle()) end)
+    local e = BridgeTorch.lamps[key]
+    if BridgeTorch.probe[key] == nil and (e == nil or (now - (e.at or 0)) >= BridgeTorch.BEAM_MS) then
+        if BridgeTorch.beamMode == "native" then
+            if e == nil or e.native ~= true then
+                if e ~= nil then releaseEntry(cell, key) end
+                placeBeam(cell, z, key, px, py, zz, dir, now)
+            end
+        else
+            releaseEntry(cell, key)
+            placeBeam(cell, z, key, px, py, zz, dir, now)
+        end
+        if Bridge ~= nil and Bridge.verbose and now - lastTraceMs > 2000 then
+            lastTraceMs = now
+            local red = BridgeData.owner()
+            local rx, ry = -1, -1
+            if red ~= nil then rx, ry = math.floor(red:getX()), math.floor(red:getY()) end
+            log(string.format("beam tile=%d,%d z=%s dir=%d | player tile=%d,%d", px, py, tostring(zz), dir, rx, ry))
+        end
+    end
+    return true, true
+end
+
 function BridgeTorch.renderFrame()
     local bt = tonumber(Bridge ~= nil and Bridge.time or nil)
     if bt ~= nil then
@@ -1124,60 +1165,20 @@ function BridgeTorch.renderFrame()
     if cell == nil then return end
     local now = getTimestampMs()
 
-    local live = {}
+    local live = liveSet
+    for k in pairs(live) do live[k] = nil end
     local markedN, litN = 0, 0
-    local candidates = {}
-    if Bridge ~= nil then
-        if Bridge.body ~= nil then candidates[Bridge.body] = true end
-        for z in pairs(Bridge.seen or {}) do candidates[z] = true end
-    end
     pcall(function()
-        for z in pairs(candidates) do
-            if z ~= nil then
-                local marked, on = false, false
-                pcall(function() marked = z:getVariableBoolean("NotAloneBody") == true end)
-                if marked then
-                    markedN = markedN + 1
-                    pcall(function() on = z:getVariableBoolean(BridgeTorchShared.VAR) == true end)
-                    if on then litN = litN + 1 end
-                end
-                if marked and on then
-                    local key = BridgeTorchShared.keyOf(z)
-                    local inCar = false
-                    pcall(function() inCar = z:getVehicle() ~= nil end)
-                    if not inCar then
-                        live[key] = true
-
-                        local px, py, zz = nil, nil, nil
-                        pcall(function() px, py, zz = math.floor(z:getX()), math.floor(z:getY()), math.floor(z:getZ()) end)
-                        if px ~= nil then
-                            local dir = 0
-                            pcall(function() dir = quantize(z:getDirectionAngle()) end)
-
-                            local e = BridgeTorch.lamps[key]
-
-
-                            if BridgeTorch.probe[key] == nil and (e == nil or (now - (e.at or 0)) >= BridgeTorch.BEAM_MS) then
-                                if BridgeTorch.beamMode == "native" then
-                                    if e == nil or e.native ~= true then
-                                        if e ~= nil then releaseEntry(cell, key) end
-                                        placeBeam(cell, z, key, px, py, zz, dir, now)
-                                    end
-                                else
-                                    releaseEntry(cell, key)
-                                    placeBeam(cell, z, key, px, py, zz, dir, now)
-                                end
-
-                                if Bridge ~= nil and Bridge.verbose and now - lastTraceMs > 2000 then
-                                    lastTraceMs = now
-                                    local red = BridgeData.owner()
-                                    local rx, ry = -1, -1
-                                    if red ~= nil then rx, ry = math.floor(red:getX()), math.floor(red:getY()) end
-                                    log(string.format("beam tile=%d,%d z=%s dir=%d | player tile=%d,%d", px, py, tostring(zz), dir, rx, ry))
-                                end
-                            end
-                        end
-                    end
+        local body = Bridge ~= nil and Bridge.body or nil
+        local m, l = renderCandidate(body, cell, now, live)
+        if m then markedN = markedN + 1 end
+        if l then litN = litN + 1 end
+        if Bridge ~= nil then
+            for z in pairs(Bridge.seen or {}) do
+                if z ~= nil and z ~= body then
+                    m, l = renderCandidate(z, cell, now, live)
+                    if m then markedN = markedN + 1 end
+                    if l then litN = litN + 1 end
                 end
             end
         end

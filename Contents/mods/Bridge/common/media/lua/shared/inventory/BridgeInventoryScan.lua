@@ -83,58 +83,69 @@ local function wornSetOf(body)
     return set
 end
 
+local function walkDirect(container, depth, seen, out, worn, skip, maxDepth)
+    if container == nil or seen[container] then return end
+    seen[container] = true
+    local items = container:getItems()
+    if items == nil then return end
+    local n = items:size()
+    for i = 0, n - 1 do
+        local item = items:get(i)
+        if item ~= nil then
+            local omit = false
+            if worn ~= nil and worn[item] then omit = true end
+            if skip ~= nil and skip[item] then omit = true end
+            if not omit then out[#out + 1] = item end
+            local inner = nil
+            if item:IsInventoryContainer() then inner = item:getInventory() end
+            if inner ~= nil and (maxDepth == nil or depth < maxDepth) then
+                walkDirect(inner, depth + 1, seen, out, worn, skip, maxDepth)
+            end
+        end
+    end
+end
+
+local function walkScan(container, depth, seen, out, worn, skip, maxDepth)
+    if container == nil or seen[container] then return end
+    seen[container] = true
+    local okItems, items = pcall(containerItems, container)
+    if not okItems or items == nil then return end
+    local n = items:size()
+    for i = 0, n - 1 do
+        local okItem, item = pcall(itemsGet, items, i)
+        if okItem and item ~= nil then
+            local omit = false
+            if worn ~= nil and worn[item] then omit = true end
+            if skip ~= nil and skip[item] then omit = true end
+            if not omit then out[#out + 1] = item end
+            local okInner, inner = pcall(itemInnerInventory, item)
+            if okInner and inner ~= nil then
+                if maxDepth == nil or depth < maxDepth then
+                    walkScan(inner, depth + 1, seen, out, worn, skip, maxDepth)
+                end
+            end
+        end
+    end
+end
+
 local function walk(root, opts, out)
     if root == nil then return out end
     local excludeWorn = type(opts) == "table" and opts.excludeWorn == true
     local skip = type(opts) == "table" and opts.skip or nil
     local maxDepth = type(opts) == "table" and tonumber(opts.maxDepth) or nil
     local worn = excludeWorn and opts.wornSet or nil
-
     local seen = {}
-    local function scan(container, depth)
-        if container == nil or seen[container] then return end
-        seen[container] = true
-
-        local okItems, items = pcall(containerItems, container)
-        if not okItems or items == nil then return end
-
-        local n = items:size()
-        for i = 0, n - 1 do
-            local okItem, item = pcall(itemsGet, items, i)
-            if okItem and item ~= nil then
-                local omit = false
-                if worn ~= nil and worn[item] then omit = true end
-                if skip ~= nil and skip[item] then omit = true end
-                if not omit then out[#out + 1] = item end
-
-                local okInner, inner = pcall(itemInnerInventory, item)
-                if okInner and inner ~= nil then
-                    if maxDepth == nil or depth < maxDepth then
-                        scan(inner, depth + 1)
-                    end
-                end
-            end
-        end
+    local ok = pcall(walkDirect, root, 0, seen, out, worn, skip, maxDepth)
+    if not ok then
+        for i = #out, 1, -1 do out[i] = nil end
+        local safeSeen = {}
+        pcall(walkScan, root, 0, safeSeen, out, worn, skip, maxDepth)
     end
-
-    pcall(scan, root, 0)
     return out
 end
 
 local function runWalk(body, opts, out)
     return walk(bodyInventory(body), opts, out)
-end
-
-function S.itemsFrom(container, opts)
-    if container == nil then return {} end
-    local out = {}
-    local o = opts
-    if type(o) == "table" and o.excludeWorn == true and o.wornSet == nil then
-        o = {}
-        for k, v in pairs(opts) do o[k] = v end
-        o.excludeWorn = false
-    end
-    return walk(container, o, out)
 end
 
 local function optsKey(opts)
@@ -145,6 +156,49 @@ local function optsKey(opts)
     if tonumber(opts.maxDepth) ~= nil then parts[#parts + 1] = "m" .. tostring(math.floor(tonumber(opts.maxDepth))) end
     if #parts == 0 then return "d" end
     return table.concat(parts, ",")
+end
+
+function S.itemsFrom(container, opts)
+    if container == nil then return {} end
+    local o = opts
+    if type(o) == "table" and o.excludeWorn == true and o.wornSet == nil then
+        o = {}
+        for k, v in pairs(opts) do o[k] = v end
+        o.excludeWorn = false
+    end
+    local key = optsKey(o)
+    local cacheable = key ~= nil and not (type(o) == "table" and o.wornSet ~= nil)
+    local now = tickNow()
+    local seq = seqNow()
+    if cacheable then
+        local slot = memo[container]
+        local cached = slot ~= nil and slot[key] or nil
+        if cached ~= nil and cached.seq == seq and now - cached.tick < ttl() then
+            S.stats.hits = S.stats.hits + 1
+            return cached.list
+        end
+    end
+    local t0 = nowMs()
+    local out = {}
+    local ok, err = pcall(walk, container, o, out)
+    if not ok then
+        S.stats.lastError = tostring(err)
+        return {}
+    end
+    if cacheable then
+        local slot = memo[container]
+        if slot == nil then
+            slot = {}
+            memo[container] = slot
+        end
+        slot[key] = { tick = now, seq = seq, list = out }
+    end
+    S.stats.builds = S.stats.builds + 1
+    S.stats.misses = S.stats.misses + 1
+    local ms = nowMs() - t0
+    S.stats.lastMs = ms
+    if ms > S.stats.maxMs then S.stats.maxMs = ms end
+    return out
 end
 
 function S.items(body, opts)
