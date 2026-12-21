@@ -575,7 +575,10 @@ local function weapon(body)
 
 
     local thrown = false
-    pcall(function() thrown = item ~= nil and item:getSwingAnim() == "Throw" end)
+    if item ~= nil and type(item.getSwingAnim) == "function" then
+        local okSwing, swing = pcall(item.getSwingAnim, item)
+        thrown = okSwing and swing == "Throw"
+    end
     if item ~= nil and instanceof(item, "HandWeapon") and not item:isRanged() and not thrown then return item end
     return bareHands()
 end
@@ -622,8 +625,14 @@ function BridgeFight.weaponReach(body, item)
     local it = item or weapon(body)
     local range, minAngle = 1.0, 0
     if it ~= nil then
-        pcall(function() range = it:getMaxRange() end)
-        pcall(function() minAngle = it:getMinAngle() end)
+        if type(it.getMaxRange) == "function" then
+            local okRange, gotRange = pcall(it.getMaxRange, it)
+            if okRange then range = gotRange end
+        end
+        if type(it.getMinAngle) == "function" then
+            local okMin, gotMin = pcall(it.getMinAngle, it)
+            if okMin then minAngle = gotMin end
+        end
     end
     if type(range) ~= "number" or range <= 0 then range = SHOVE.RANGE end
     if type(minAngle) ~= "number" then minAngle = 0 end
@@ -704,8 +713,11 @@ local function classifyUncached(z)
         if okWorld and inWorld == false then return CLASS_KINDS.invalid end
     end
     local dead = false
-    local okKill, killDone = pcall(function() return z:isOnKillDone() == true end)
-    if okKill and killDone then dead = true end
+    local killFn = z.isOnKillDone
+    if type(killFn) == "function" then
+        local okKill, killDone = pcall(killFn, z)
+        if okKill and killDone == true then dead = true end
+    end
     if not dead and type(z.isDead) == "function" then
         local okDead, isDead = pcall(z.isDead, z)
         if okDead and isDead == true then dead = true end
@@ -720,10 +732,22 @@ local function classifyUncached(z)
     end
     if dead then return CLASS_KINDS.dead end
     local asn, crawl, prone = "?", false, false
-    pcall(function() asn = z:getActionStateName() end)
+    local asnFn = z.getActionStateName
+    if type(asnFn) == "function" then
+        local okAsn, gotAsn = pcall(asnFn, z)
+        if okAsn and gotAsn ~= nil then asn = tostring(gotAsn) end
+    end
     if type(asn) ~= "string" then asn = "?" end
-    pcall(function() crawl = z:isCrawling() == true end)
-    pcall(function() prone = z:isProne() == true end)
+    local crawlFn = z.isCrawling
+    if type(crawlFn) == "function" then
+        local okCrawl, crawlNow = pcall(crawlFn, z)
+        crawl = okCrawl and crawlNow == true
+    end
+    local proneFn = z.isProne
+    if type(proneFn) == "function" then
+        local okProne, proneNow = pcall(proneFn, z)
+        prone = okProne and proneNow == true
+    end
     if crawl then return CLASS_KINDS.crawler end
     if prone or asn == "onground" or asn == "sitonground" or string.sub(asn, 1, 5) == "getup" then
         return CLASS_KINDS.downed
@@ -1302,34 +1326,37 @@ BridgeFight.visible = visible
 
 
 
+local function reachableImpl(body, z)
+    local bsq, zsq = body:getCurrentSquare(), z:getCurrentSquare()
+    if bsq == nil or zsq == nil then return true end
+    local bx, by, bz = bsq:getX(), bsq:getY(), bsq:getZ()
+    local zx, zy, zz = zsq:getX(), zsq:getY(), zsq:getZ()
+    local rec = reachCache[z]
+    if rec ~= nil and rec.bx == bx and rec.by == by and rec.bz == bz
+            and rec.zx == zx and rec.zy == zy and rec.zz == zz
+            and (Bridge.time - rec.tick) < REACH_TTL then
+        return rec.reach
+    end
+    local reach = false
+    if BridgeMove ~= nil and BridgeMove.lineClear ~= nil then
+        reach = BridgeMove.lineClear(body, z:getX(), z:getY(), z:getZ()) == true
+        if not reach and BridgeMove.walkReach ~= nil then
+            reach = BridgeMove.walkReach(body, z:getX(), z:getY(), z:getZ(), REACH_NODES) == true
+        end
+    end
+    reachCache[z] = { bx = bx, by = by, bz = bz, zx = zx, zy = zy, zz = zz, tick = Bridge.time, reach = reach }
+    reachCacheN = reachCacheN + 1
+    if reachCacheN > REACH_CACHE_MAX then
+        reachCache = setmetatable({}, { __mode = "k" })
+        reachCacheN = 0
+    end
+    return reach
+end
+
 function BridgeFight.reachable(body, z)
-    local ok = true
-    pcall(function()
-        local bsq, zsq = body:getCurrentSquare(), z:getCurrentSquare()
-        if bsq == nil or zsq == nil then return end
-        local bkey = bsq:getX() .. "," .. bsq:getY() .. "," .. bsq:getZ()
-        local zkey = zsq:getX() .. "," .. zsq:getY() .. "," .. zsq:getZ()
-        local rec = reachCache[z]
-        if rec ~= nil and rec.b == bkey and rec.z == zkey and (Bridge.time - rec.tick) < REACH_TTL then
-            ok = rec.reach
-            return
-        end
-        local reach = false
-        if BridgeMove ~= nil and BridgeMove.lineClear ~= nil then
-            reach = BridgeMove.lineClear(body, z:getX(), z:getY(), z:getZ()) == true
-            if not reach and BridgeMove.walkReach ~= nil then
-                reach = BridgeMove.walkReach(body, z:getX(), z:getY(), z:getZ(), REACH_NODES) == true
-            end
-        end
-        reachCache[z] = { b = bkey, z = zkey, tick = Bridge.time, reach = reach }
-        reachCacheN = reachCacheN + 1
-        if reachCacheN > REACH_CACHE_MAX then
-            reachCache = setmetatable({}, { __mode = "k" })
-            reachCacheN = 0
-        end
-        ok = reach
-    end)
-    return ok
+    local ok, res = pcall(reachableImpl, body, z)
+    if ok then return res == true end
+    return true
 end
 
 
@@ -1411,7 +1438,10 @@ function BridgeFight.threat(z, body, red, mode, dSelf, dRed, zx, zy, zz)
     local score = d + (down and PRONE_BONUS or 0)
     if d <= 6.0 then
         local clear = true
-        pcall(function() clear = BridgeMove.lineClear(body, zx, zy, zz) == true end)
+        if BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
+            local okClear, gotClear = pcall(BridgeMove.lineClear, body, zx, zy, zz)
+            clear = okClear and gotClear == true
+        end
         if not clear then score = score + FENCE_HOP_PENALTY end
     end
     if cls.kind == "crawler" then
@@ -1431,7 +1461,10 @@ end
 
 local function barrierSide(z, body)
     local clear = false
-    pcall(function() clear = BridgeMove.lineClear(body, z:getX(), z:getY(), z:getZ()) end)
+    if BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
+        local ok, got = pcall(BridgeMove.lineClear, body, z:getX(), z:getY(), z:getZ())
+        if ok then clear = got == true end
+    end
     return not clear
 end
 
@@ -1586,6 +1619,8 @@ FOOT.COOLDOWN = 15
 FOOT.STEP_MAX = 72
 FOOT.STALL = 30
 FOOT.ARRIVE = 0.35
+local FOOT_SCALES = { 1.0, 0.6, 0.35 }
+local DEFAULT_ESCAPE_RADII = { 2.0, 3.0 }
 
 BridgeFight.stepUntil = 0
 BridgeFight.stepGoalX = nil
@@ -1631,19 +1666,29 @@ function FOOT.footPressImpl(z)
     return z:getTarget()
 end
 
+local function readPosRaw(z)
+    return z:getX(), z:getY(), z:getZ()
+end
+
 local function posOf(z)
     if z == nil then return nil end
     if BridgeZScan ~= nil and type(BridgeZScan.pos) == "function" then
         local x, y, zz = BridgeZScan.pos(z)
         if x ~= nil then return x, y, zz end
     end
-    local x, y, zz = nil, nil, nil
-    pcall(function() x, y, zz = z:getX(), z:getY(), z:getZ() end)
-    return x, y, zz
+    local ok, x, y, zz = pcall(readPosRaw, z)
+    if ok then return x, y, zz end
+    return nil, nil, nil
 end
 BridgeFight.posOf = posOf
 
 local snapshotMemo = nil
+local snapshotOpts = { tag = "fight.snapshot", filter = nil, z = nil, zTol = 0.8, out = {} }
+
+local function enemyThreatLess(a, b)
+    if a.threatScore == b.threatScore then return a.dSelf < b.dSelf end
+    return a.threatScore < b.threatScore
+end
 
 local function combatSnapshot(body, red)
     if body == nil then return nil end
@@ -1781,7 +1826,9 @@ local function combatSnapshot(body, red)
     local guardOnly = BridgeFight.guardOnly or red == nil
     local filter = nil
     if BridgeZScan ~= nil and BridgeZScan.PROFILES ~= nil then filter = BridgeZScan.PROFILES.canonical end
-    local opts = { tag = "fight.snapshot", filter = filter, z = bz, zTol = 0.8 }
+    snapshotOpts.filter = filter
+    snapshotOpts.z = bz
+    local opts = snapshotOpts
     if BridgeZS ~= nil then
         local ok, l = false, nil
         if guardOnly or (rx == bx and ry == by) then
@@ -1830,10 +1877,7 @@ local function combatSnapshot(body, red)
         end)
     end
 
-    table.sort(out.enemies, function(a, b)
-        if a.threatScore == b.threatScore then return a.dSelf < b.dSelf end
-        return a.threatScore < b.threatScore
-    end)
+    table.sort(out.enemies, enemyThreatLess)
 
     if cn > 0 then
         out.cx, out.cy = sumX / cn, sumY / cn
@@ -1865,36 +1909,40 @@ end
 BridgeFight.combatSnapshot = combatSnapshot
 BridgeFight.scan = combatSnapshot
 
-function FOOT.footBodyClear(body, x, y, z, skip, gap)
-    local ok = false
-    local lim = gap or FOOT.GAP
-    pcall(function()
-        local cell = getCell()
-        local gx, gy, gz = math.floor(x), math.floor(y), math.floor(z)
-        local dest = cell:getGridSquare(gx, gy, gz)
-        if dest == nil or not dest:isFree(false) then return end
-        if dest:isVehicleIntersecting() then return end
-        if dest.HasStairs ~= nil and dest:HasStairs() then return end
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                local sq = cell:getGridSquare(gx + dx, gy + dy, gz)
-                if sq ~= nil then
-                    local movers = sq:getMovingObjects()
-                    if movers ~= nil then
-                        for i = 0, movers:size() - 1 do
-                            local m = movers:get(i)
-                            if m ~= nil and m ~= body and m ~= skip then
-                                local mx, my = m:getX(), m:getY()
-                                local ddx, ddy = mx - x, my - y
-                                if ddx * ddx + ddy * ddy < lim * lim then return end
-                            end
+local function footBodyClearImpl(body, x, y, z, skip, lim)
+    local cell = getCell()
+    local gx, gy, gz = math.floor(x), math.floor(y), math.floor(z)
+    local dest = cell:getGridSquare(gx, gy, gz)
+    if dest == nil or not dest:isFree(false) then return false end
+    if dest:isVehicleIntersecting() then return false end
+    if dest.HasStairs ~= nil and dest:HasStairs() then return false end
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            local sq = cell:getGridSquare(gx + dx, gy + dy, gz)
+            if sq ~= nil then
+                local movers = sq:getMovingObjects()
+                if movers ~= nil then
+                    local n = movers:size()
+                    for i = 0, n - 1 do
+                        local m = movers:get(i)
+                        if m ~= nil and m ~= body and m ~= skip then
+                            local mx, my = m:getX(), m:getY()
+                            local ddx, ddy = mx - x, my - y
+                            if ddx * ddx + ddy * ddy < lim * lim then return false end
                         end
                     end
                 end
             end
         end
-        ok = true
-    end)
+    end
+    return true
+end
+
+function FOOT.footBodyClear(body, x, y, z, skip, gap)
+    local ok = false
+    local lim = gap or FOOT.GAP
+    local called, result = pcall(footBodyClearImpl, body, x, y, z, skip, lim)
+    if called then ok = result == true end
     return ok
 end
 
@@ -1927,7 +1975,7 @@ function FOOT.footCandidate(body, red, mode, dx, dy, want, how, leashMult)
     local rx, ry = red:getX(), red:getY()
     local leash = FOOT.footLeash(mode)
     if leashMult ~= nil then leash = leash * leashMult end
-    local scales = { 1.0, 0.6, 0.35 }
+    local scales = FOOT_SCALES
     for i = 1, #scales do
         local len = want * scales[i]
         local x, y = FOOT.footPoint(body, dx, dy, len)
@@ -2318,7 +2366,7 @@ function FOOT.escapePoint(body, red, S, mode, radii, leash)
     local rx, ry = red:getX(), red:getY()
     local best, bestScore = nil, nil
     local farBest, farScore = nil, nil
-    for _, radius in ipairs(radii or { 2.0, 3.0 }) do
+    for _, radius in ipairs(radii or DEFAULT_ESCAPE_RADII) do
         for i = 0, 7 do
             local a = i * math.pi / 4
             local dx, dy = math.cos(a), math.sin(a)
@@ -2461,10 +2509,16 @@ end
 local hitCapCache = {}
 local function hitCap(item)
     local key = nil
-    pcall(function() key = item:getFullType() end)
+    if item ~= nil and type(item.getFullType) == "function" then
+        local okKey, gotKey = pcall(item.getFullType, item)
+        if okKey then key = gotKey end
+    end
     if key ~= nil and hitCapCache[key] ~= nil then return hitCapCache[key] end
     local cap = 1
-    pcall(function() cap = item:getMaxHitCount() end)
+    if item ~= nil and type(item.getMaxHitCount) == "function" then
+        local okCap, gotCap = pcall(item.getMaxHitCount, item)
+        if okCap then cap = gotCap end
+    end
     if type(cap) ~= "number" or cap < 1 then cap = 1 end
     if cap > MULTIHIT_MAX then cap = MULTIHIT_MAX end
     if key ~= nil then hitCapCache[key] = cap end

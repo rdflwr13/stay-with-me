@@ -12,7 +12,7 @@ S.TAG_AGE = {
     npcCalm = 10,
     tickPass = 30,
     care = 300,
-    combat = 1,
+    combat = 3,
     server = 300,
 }
 
@@ -48,14 +48,23 @@ local function cellNow()
     return cell
 end
 
+local function readAnimalPos(a)
+    return a:getX(), a:getY(), a:getZ()
+end
+
+local function readAnimalSquarePos(a)
+    local sq = a:getCurrentSquare()
+    if sq ~= nil then return sq:getX(), sq:getY(), sq:getZ() end
+    return nil, nil, nil
+end
+
 local function posOf(a)
     local x, y, z = nil, nil, nil
-    pcall(function() x, y, z = a:getX(), a:getY(), a:getZ() end)
+    local ok, rx, ry, rz = pcall(readAnimalPos, a)
+    if ok then x, y, z = rx, ry, rz end
     if x == nil then
-        pcall(function()
-            local sq = a:getCurrentSquare()
-            if sq ~= nil then x, y, z = sq:getX(), sq:getY(), sq:getZ() end
-        end)
+        local ok2, sx, sy, sz = pcall(readAnimalSquarePos, a)
+        if ok2 then x, y, z = sx, sy, sz end
     end
     return x, y, z
 end

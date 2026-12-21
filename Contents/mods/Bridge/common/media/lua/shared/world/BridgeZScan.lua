@@ -1202,6 +1202,17 @@ local function refsOf(s, idxs)
     return arr
 end
 
+local function resultList(s, idxs, opts)
+    if type(opts) == "table" and type(opts.out) == "table" then
+        local out = opts.out
+        local n = #idxs
+        for i = 1, n do out[i] = s.refs[idxs[i]] end
+        for i = n + 1, #out do out[i] = nil end
+        return adapter(out)
+    end
+    return adapter(refsOf(s, idxs))
+end
+
 function S.invalidate(reason)
     local r = reason or "start"
     if r ~= "tick" and r ~= "cell" and r ~= "start" then r = "start" end
@@ -1254,7 +1265,7 @@ function S.near(x, y, r, opts)
     else
         finishQuery("near", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 function S.nearUnion(x1, y1, x2, y2, r, opts)
@@ -1298,7 +1309,7 @@ function S.nearUnion(x1, y1, x2, y2, r, opts)
     else
         finishQuery("union", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 function S.cone(x, y, fx, fy, minD, maxD, half, opts)
@@ -1341,7 +1352,7 @@ function S.cone(x, y, fx, fy, minD, maxD, half, opts)
     else
         finishQuery("cone", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 local function countCore(s, x, y, czz, r, filterOrProfile, seeA, seeB, tol)
