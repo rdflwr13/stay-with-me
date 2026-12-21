@@ -686,6 +686,7 @@ end
 
 local CLASS_KINDS = {
     standing = { kind = "standing", targetable = true, danger = true, crowd = true, shoveable = true, floorAnim = false, pressing = false },
+    climber = { kind = "standing", targetable = true, danger = true, crowd = true, shoveable = false, floorAnim = false, pressing = false },
     crawler = { kind = "crawler", targetable = true, danger = true, crowd = true, shoveable = false, floorAnim = true, pressing = false },
     downed = { kind = "downed", targetable = true, danger = false, crowd = false, shoveable = false, floorAnim = true, pressing = false },
     dead = { kind = "dead", targetable = false, danger = false, crowd = false, shoveable = false, floorAnim = false, pressing = false },
@@ -726,6 +727,9 @@ local function classifyUncached(z)
     if crawl then return CLASS_KINDS.crawler end
     if prone or asn == "onground" or asn == "sitonground" or string.sub(asn, 1, 5) == "getup" then
         return CLASS_KINDS.downed
+    end
+    if asn == "climbfence" or asn == "climbwindow" then
+        return CLASS_KINDS.climber
     end
     return CLASS_KINDS.standing
 end
