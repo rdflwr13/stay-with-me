@@ -1652,14 +1652,19 @@ function BridgeRoute.openingWay(body, gx, gy, gz)
         end
         local passedOff = BridgeMove.DOOR ~= nil and BridgeMove.DOOR.PASSED or 0.5
         if cur.exitedAt == nil then cur.exitedAt = Bridge.time end
-        if BridgeLog ~= nil and BridgeLog.on() then
-            ev("route.opening.off", {
-                off = off, sign = sign, passedOff = passedOff,
-                doorSq = doorSq ~= nil and { x = doorSq:getX(), y = doorSq:getY(), z = doorSq:getZ() } or nil,
-                far = { x = cur.far:getX(), y = cur.far:getY() },
-                body = { x = body:getX(), y = body:getY() },
-                objNil = cur.obj == nil and 1 or 0,
-                fn = "BridgeRoute.openingWay" })
+        local offSig = tostring(cur.key) .. "|" .. tostring(cur.exitedAt) .. "|" .. tostring(sign)
+            .. "|" .. tostring(cur.obj == nil) .. "|" .. tostring(off >= 0) .. "|" .. tostring(off >= passedOff)
+        if BridgeRoute.openingOffSig ~= offSig then
+            BridgeRoute.openingOffSig = offSig
+            if BridgeLog ~= nil and BridgeLog.on() then
+                ev("route.opening.off", {
+                    off = off, sign = sign, passedOff = passedOff,
+                    doorSq = doorSq ~= nil and { x = doorSq:getX(), y = doorSq:getY(), z = doorSq:getZ() } or nil,
+                    far = { x = cur.far:getX(), y = cur.far:getY() },
+                    body = { x = body:getX(), y = body:getY() },
+                    objNil = cur.obj == nil and 1 or 0,
+                    fn = "BridgeRoute.openingWay" })
+            end
         end
         if windowExited or off >= passedOff or (Bridge.time - cur.exitedAt) > 240 then
             local z = math.floor(gz)
