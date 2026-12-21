@@ -24,6 +24,16 @@ for i, m in ipairs(LLMConfig.QUIET_MODES) do
     quietCombo:addItem(m.label, i == LLMConfig.defaults.quietMode)
 end
 
+local talkNoiseCombo = options:addComboBox("talkNoise", "IGUI_StayWithMeLLM_OptTalkNoise",
+    "IGUI_StayWithMeLLM_OptTalkNoiseTip")
+for i, m in ipairs(LLMConfig.TALK_NOISE_MODES) do
+    talkNoiseCombo:addItem(m.label, i == LLMConfig.defaults.talkNoise)
+end
+
+options:addTickBox("talkWhisper", "IGUI_StayWithMeLLM_OptTalkWhisper",
+    LLMConfig.defaults.talkWhisper,
+    "IGUI_StayWithMeLLM_OptTalkWhisperTip")
+
 options:addTickBox("llmBondEnabled", "IGUI_StayWithMeLLM_OptBond",
     LLMConfig.defaults.llmBondEnabled,
     "IGUI_StayWithMeLLM_OptBondTip")
@@ -106,7 +116,12 @@ local getModels = options:addButton("getModels", "IGUI_StayWithMeLLM_BtnGetModel
     function() LLMModels.fetch() end)
 local modelsStatus = options:addTextEntry("modelsStatus", "IGUI_StayWithMeLLM_OptModelsStatus", "",
     "IGUI_StayWithMeLLM_OptModelsStatusTip")
-modelsStatus:setEnabled(false)
+
+local reasoningCombo = options:addComboBox("reasoning", "IGUI_StayWithMeLLM_OptReasoning",
+    "IGUI_StayWithMeLLM_OptReasoningTip")
+for i, level in ipairs(LLMConfig.REASONING_LEVELS) do
+    reasoningCombo:addItem(level.label, i == LLMConfig.defaults.reasoning)
+end
 
 local function applyProviderPreset(selected, force)
     local row = LLMConfig.PROVIDERS[selected]
@@ -136,7 +151,10 @@ local testConnection = options:addButton("testConnection", "IGUI_StayWithMeLLM_B
     function() LLMTest.connection() end)
 local testStatus = options:addTextEntry("testStatus", "IGUI_StayWithMeLLM_OptTestStatus", "",
     "IGUI_StayWithMeLLM_OptTestStatusTip")
-testStatus:setEnabled(false)
+
+options:addButton("showTestError", "IGUI_StayWithMeLLM_BtnShowError",
+    "IGUI_StayWithMeLLM_BtnShowErrorTip",
+    function() LLMTest.showError() end)
 
 local hostFilledFor = nil
 Events.OnTickEvenPaused.Add(function()
@@ -162,6 +180,133 @@ Events.OnTickEvenPaused.Add(function()
     if lastProvider == selected then return end
     lastProvider = selected
     applyProviderPreset(selected, true)
+end)
+
+options:addSeparator()
+options:addTitle("IGUI_StayWithMeLLM_TitleVoice")
+
+local ttsLinesCombo = options:addComboBox("ttsLines", "IGUI_StayWithMeLLM_OptTTSLines",
+    "IGUI_StayWithMeLLM_OptTTSLinesTip")
+for i, row in ipairs(LLMConfig.TTS_LINES) do
+    ttsLinesCombo:addItem(row.label, i == LLMConfig.defaults.ttsLines)
+end
+
+local ttsProviderCombo = options:addComboBox("ttsProvider", "IGUI_StayWithMeLLM_OptTTSProvider",
+    "IGUI_StayWithMeLLM_OptTTSProviderTip")
+for i, row in ipairs(LLMConfig.TTS_PROVIDERS) do
+    ttsProviderCombo:addItem(row.label, i == LLMConfig.defaults.ttsProvider)
+end
+
+local ttsHostOption = options:addTextEntry("ttsHost", "IGUI_StayWithMeLLM_OptTTSHost",
+    LLMConfig.defaults.ttsHost,
+    "IGUI_StayWithMeLLM_OptTTSHostTip")
+
+local ttsModelOption = options:addTextEntry("ttsModel", "IGUI_StayWithMeLLM_OptTTSModel",
+    LLMConfig.defaults.ttsModel,
+    "IGUI_StayWithMeLLM_OptTTSModelTip")
+
+options:addButton("ttsModels", "IGUI_StayWithMeLLM_BtnFetchTTSModels",
+    "IGUI_StayWithMeLLM_BtnFetchTTSModelsTip",
+    function() LLMModels.fetchTTS() end)
+
+local ttsVoiceOption = options:addTextEntry("ttsVoice", "IGUI_StayWithMeLLM_OptTTSVoice",
+    LLMConfig.defaults.ttsVoice,
+    "IGUI_StayWithMeLLM_OptTTSVoiceTip")
+
+options:addButton("ttsVoices", "IGUI_StayWithMeLLM_BtnFetchVoices",
+    "IGUI_StayWithMeLLM_BtnFetchVoicesTip",
+    function() LLMVoice.fetchVoices() end)
+
+local ttsFormatCombo = options:addComboBox("ttsFormat", "IGUI_StayWithMeLLM_OptTTSFormat",
+    "IGUI_StayWithMeLLM_OptTTSFormatTip")
+for i, row in ipairs(LLMConfig.TTS_FORMATS) do
+    ttsFormatCombo:addItem(row.label, i == LLMConfig.defaults.ttsFormat)
+end
+
+local ttsKeyOption = options:addTextEntry("ttsApiKey", "IGUI_StayWithMeLLM_OptTTSApiKey",
+    LLMConfig.defaults.ttsApiKey,
+    "IGUI_StayWithMeLLM_OptTTSApiKeyTip")
+
+options:addTickBox("ttsUseChatKey", "IGUI_StayWithMeLLM_OptTTSUseChatKey",
+    LLMConfig.defaults.ttsUseChatKey,
+    "IGUI_StayWithMeLLM_OptTTSUseChatKeyTip")
+
+options:addButton("ttsTestConnection", "IGUI_StayWithMeLLM_BtnTestTTSConnection",
+    "IGUI_StayWithMeLLM_BtnTestTTSConnectionTip",
+    function() LLMTest.ttsConnection() end)
+local ttsConnStatus = options:addTextEntry("ttsConnStatus", "IGUI_StayWithMeLLM_OptTTSConnStatus", "",
+    "IGUI_StayWithMeLLM_OptTTSConnStatusTip")
+
+options:addButton("showTTSConnError", "IGUI_StayWithMeLLM_BtnShowTTSError",
+    "IGUI_StayWithMeLLM_BtnShowTTSErrorTip",
+    function() LLMTest.showTTSError() end)
+
+options:addSlider("ttsVolume", "IGUI_StayWithMeLLM_OptTTSVolume", 10, 200, 10,
+    LLMConfig.defaults.ttsVolume, "IGUI_StayWithMeLLM_OptTTSVolumeTip")
+
+options:addSlider("ttsCacheDays", "IGUI_StayWithMeLLM_OptTTSCacheDays", 0, 7, 1,
+    LLMConfig.defaults.ttsCacheDays, "IGUI_StayWithMeLLM_OptTTSCacheDaysTip")
+
+options:addButton("ttsTest", "IGUI_StayWithMeLLM_BtnTestVoice",
+    "IGUI_StayWithMeLLM_BtnTestVoiceTip",
+    function() LLMVoice.test() end)
+local ttsStatus = options:addTextEntry("ttsStatus", "IGUI_StayWithMeLLM_OptTTSStatus", "",
+    "IGUI_StayWithMeLLM_OptTTSStatusTip")
+
+local function applyTTSPreset(selected, force)
+    local row = LLMConfig.TTS_PROVIDERS[tonumber(selected) or 1]
+    if row == nil then return end
+    local fresh = force or ttsHostOption.value == nil or ttsHostOption.value == ""
+    if fresh then
+        ttsHostOption:setValue(row.host or "")
+        ttsModelOption:setValue(row.model or "")
+        ttsVoiceOption:setValue(row.voice or "")
+        local fmtIndex = 1
+        if row.format == "wav" then
+            fmtIndex = 2
+        elseif row.format == "pcm" then
+            fmtIndex = 3
+        end
+        ttsFormatCombo:setValue(fmtIndex)
+    else
+        if ttsModelOption.value == nil or ttsModelOption.value == "" then
+            ttsModelOption:setValue(row.model or "")
+        end
+        if ttsVoiceOption.value == nil or ttsVoiceOption.value == "" then
+            ttsVoiceOption:setValue(row.voice or "")
+        end
+    end
+    LLMConfig.refresh()
+end
+
+ttsProviderCombo.onChange = function(selected)
+    applyTTSPreset(selected, true)
+end
+
+local ttsHostFilledFor = nil
+Events.OnTickEvenPaused.Add(function()
+    if ttsHostOption == nil or ttsHostOption.element == nil then return end
+    if ttsHostFilledFor == ttsHostOption.element then return end
+    ttsHostFilledFor = ttsHostOption.element
+    if ttsHostOption.value == nil or ttsHostOption.value == "" then
+        applyTTSPreset(ttsProviderCombo:getValue(), false)
+    end
+end)
+
+local lastTTSProvider = nil
+local lastTTSProviderFor = nil
+Events.OnTickEvenPaused.Add(function()
+    if ttsProviderCombo == nil or ttsProviderCombo.element == nil then return end
+    local selected = ttsProviderCombo.element.selected
+    if selected == nil then return end
+    if lastTTSProviderFor ~= ttsProviderCombo.element then
+        lastTTSProviderFor = ttsProviderCombo.element
+        lastTTSProvider = selected
+        return
+    end
+    if lastTTSProvider == selected then return end
+    lastTTSProvider = selected
+    applyTTSPreset(selected, true)
 end)
 
 options:addSeparator()
@@ -198,7 +343,6 @@ local testBridge = options:addButton("testBridge", "IGUI_StayWithMeLLM_BtnTestBr
     function() LLMTest.bridge() end)
 local bridgeStatus = options:addTextEntry("bridgeStatus", "IGUI_StayWithMeLLM_OptBridgeStatus", "",
     "IGUI_StayWithMeLLM_OptBridgeStatusTip")
-bridgeStatus:setEnabled(false)
 
 local statusResetFor = nil
 Events.OnTickEvenPaused.Add(function()
@@ -208,6 +352,8 @@ Events.OnTickEvenPaused.Add(function()
     testStatus:setValue(getText("IGUI_StayWithMeLLM_StatusNotTested"))
     if bridgeStatus ~= nil then bridgeStatus:setValue(getText("IGUI_StayWithMeLLM_StatusNotTested")) end
     if modelsStatus ~= nil then modelsStatus:setValue(getText("IGUI_StayWithMeLLM_StatusNotFetched")) end
+    if ttsStatus ~= nil then ttsStatus:setValue(getText("IGUI_StayWithMeLLM_StatusNotTested")) end
+    if ttsConnStatus ~= nil then ttsConnStatus:setValue(getText("IGUI_StayWithMeLLM_StatusNotTested")) end
 end)
 
 options.apply = function(self)
@@ -222,6 +368,7 @@ options.apply = function(self)
         end
     end
     LLMConfig.refresh()
+    if type(LLMVoice) == "table" and type(LLMVoice.configure) == "function" then pcall(LLMVoice.configure) end
     if LLMStore ~= nil and type(LLMStore.init) == "function" then
         pcall(LLMStore.init)
         if LLMStore.dir ~= nil then
@@ -291,4 +438,16 @@ end
 
 Events.OnTickEvenPaused.Add(function()
     maskKeyElement()
+end)
+
+local ttsKeyMaskedFor = nil
+local function maskTTSKeyElement()
+    if ttsKeyOption == nil or ttsKeyOption.element == nil then return end
+    if ttsKeyMaskedFor == ttsKeyOption.element then return end
+    local ok = pcall(function() ttsKeyOption.element:setMasked(true) end)
+    if ok then ttsKeyMaskedFor = ttsKeyOption.element end
+end
+
+Events.OnTickEvenPaused.Add(function()
+    maskTTSKeyElement()
 end)

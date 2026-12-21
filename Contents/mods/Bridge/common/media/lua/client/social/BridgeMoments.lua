@@ -54,7 +54,7 @@ function BridgeMoments.group()
     if r == nil then return "Far" end
     local romance = true
     pcall(function() romance = BridgeSocial.romanceOn() end)
-    if (romance and r.r >= 40) or r.f >= 75 then return "Close" end
+    if romance and (r.r >= 40 or r.f >= 75) then return "Close" end
     if r.f >= 20 then return "Near" end
     return "Far"
 end

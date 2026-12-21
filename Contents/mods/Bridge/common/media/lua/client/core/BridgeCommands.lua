@@ -709,6 +709,50 @@ function Bridge.run(line)
 
     if cmd == "skills" then
         if BridgeSkills == nil then return "no skills module" end
+        local sub = parts[3]
+        if sub == "add" or sub == "give" or sub == "set" then
+            local perk = parts[4]
+            local value = tonumber(parts[5])
+            if perk == nil or value == nil then return "skills " .. sub .. " <Perk> <xp>" end
+            if value ~= value or value < 0 or (sub ~= "set" and value <= 0) then
+                return "skills " .. sub .. ": xp must be " .. (sub == "set" and ">= 0" or "> 0")
+            end
+            local s = BridgeSkills.store()
+            if s == nil then return "skills " .. sub .. ": no store" end
+            local key = nil
+            local want = string.lower(tostring(perk))
+            for i = 1, #BridgeSkills.TRACKED do
+                local k = BridgeSkills.TRACKED[i]
+                if string.lower(k) == want then key = k break end
+            end
+            if key == nil then
+                return "skills " .. sub .. ": unknown skill " .. tostring(perk) .. " (" .. table.concat(BridgeSkills.TRACKED, ", ") .. ")"
+            end
+            local before = tonumber(BridgeSkills.get(key)) or 0
+            local after = before
+            if sub == "set" then
+                local cap = nil
+                if BridgeData ~= nil and type(BridgeData.skillCap) == "function" then
+                    pcall(function() cap = BridgeData.skillCap(key) end)
+                end
+                if cap ~= nil and value > cap then value = cap end
+                if value > before then
+                    after = tonumber(BridgeSkills.add(key, value - before, "command", true, true)) or before
+                elseif value < before then
+                    s[key] = value
+                    BridgeSkills.xpAccum[key] = nil
+                    BridgeSkills.dirty = true
+                    if key == "Strength" and type(BridgeSkills.applyCarry) == "function" then
+                        pcall(BridgeSkills.applyCarry)
+                    end
+                    after = value
+                end
+            else
+                after = tonumber(BridgeSkills.add(key, value, "command", true, true)) or before
+            end
+            if type(BridgeSkills.flush) == "function" then pcall(BridgeSkills.flush) end
+            return string.format("skills %s %s %.1f -> %.1f L%d", sub, key, before, after, BridgeSkills.level(key))
+        end
         local want = {}
         for i = 3, #parts do want[#want + 1] = parts[i] end
         if #want == 0 then want = { "Fitness", "Strength" } end

@@ -2264,7 +2264,7 @@ Bridge.genderPending = nil
 
 
 
-function Bridge.say(text)
+function Bridge.say(text, opts)
     Bridge.lastSpokeText = tostring(text)
     Bridge.lastSpokeWhere = "none"
     Bridge.lastSpokeShown = false
@@ -2296,6 +2296,9 @@ function Bridge.say(text)
     local shown, where = visible == true, visible and "overhead" or "blocked"
     Bridge.lastSpokeShown = shown == true
     Bridge.lastSpokeWhere = where
+    if opts ~= nil and opts.talk == true and Bridge.alive() and Bridge.body ~= nil then
+        pcall(Bridge.speechNoise, Bridge.body)
+    end
     return "say body=" .. said .. " chat=" .. tostring(inChat)
 end
 
@@ -2481,6 +2484,7 @@ function Bridge.onHitZombie(zombie, attacker, bodyPart, weapon)
     local ok, isBody = pcall(function() return zombie:getVariableBoolean(CFG.BODY.VAR) end)
     if ok then pcall(function() Bridge.spyHit(zombie, attacker, isBody and not reusedBody(zombie)) end) end
     if not ok or not isBody or reusedBody(zombie) then return end
+    if not Bridge.mp and Bridge.body ~= nil and zombie ~= Bridge.body then return end
     pcall(function() zombie:setAvoidDamage(true) end)
     if instanceof(attacker, "IsoPlayer") then
         local hp = nil
@@ -2873,6 +2877,7 @@ Bridge.probeAcc = Bridge.probeAcc or {}
 Bridge.probeCnt = Bridge.probeCnt or {}
 
 local function probeT()
+    if not Bridge.probe then return nil end
     local v = nil
     pcall(function() v = getTimestampMs() end)
     return v

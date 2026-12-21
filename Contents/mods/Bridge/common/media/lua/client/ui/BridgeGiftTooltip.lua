@@ -96,7 +96,7 @@ local function hookItemClass(item)
     if item == nil or type(getmetatable) ~= "function" then return false end
     local mt = getmetatable(item)
     local im = mt ~= nil and mt.__index or nil
-    if im == nil or type(im.DoTooltip) ~= "function" then return false end
+    if type(im) ~= "table" or type(im.DoTooltip) ~= "function" then return false end
     if im.bridgeGiftHooked then return true end
     local orig = im.DoTooltip
     im.DoTooltip = function(self, tooltip)

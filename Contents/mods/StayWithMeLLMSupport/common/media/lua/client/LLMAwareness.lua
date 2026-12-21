@@ -1182,6 +1182,12 @@ local function selfLine(body)
     end
 
     pcall(function()
+        if body:getVariableBoolean("NotAloneSneak") == true then
+            bullets[#bullets + 1] = "Crouching."
+        end
+    end)
+
+    pcall(function()
         if BridgeExercise ~= nil and type(BridgeExercise.fatigue) == "function" then
             local f = BridgeExercise.fatigue()
             if type(f) == "number" and f >= 0.5 then bullets[#bullets + 1] = "Tired." end
@@ -1373,6 +1379,24 @@ local function combatText()
             target = BridgeFight.target
         end
     end)
+    local gunState = nil
+    pcall(function()
+        if BridgeGunfight ~= nil then gunState = BridgeGunfight.state end
+    end)
+    if gunState ~= nil and gunState ~= "idle" then
+        local map = {
+            aim = "aiming",
+            reload = "reloading",
+            open = "working the gun",
+            climb = "climbing",
+            approach = "closing on a target",
+            backstep = "backing off",
+            peek = "peeking",
+            ["reload-flee"] = "reloading while retreating",
+        }
+        local mapped = map[gunState]
+        if mapped ~= nil then return mapped end
+    end
     if state == "gun" then return "gunfight" end
     if state == "swing" then return "melee attack" end
     if state == "step" or state == "approach" then return "closing on a target" end
@@ -1414,6 +1438,13 @@ local function threatLine(body, red, deadBodies)
 
     local line = "[THREAT]\nZombies near you and your kill count.\n- " .. bullet .. "."
     if type(kills) == "number" then line = line .. "\n- Kills: " .. tostring(kills) .. "." end
+    local heli = false
+    pcall(function()
+        if BridgeAmbient ~= nil and type(BridgeAmbient.heliOverhead) == "function" then
+            heli = BridgeAmbient.heliOverhead(red) == true
+        end
+    end)
+    if heli then line = line .. "\n- Helicopter overhead." end
     return line
 end
 

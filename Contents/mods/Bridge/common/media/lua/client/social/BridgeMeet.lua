@@ -188,10 +188,18 @@ local function cleanMode(value)
     local n = tonumber(value)
     if n == nil then return 1 end
     n = math.floor(n)
-    return clamp(n, 1, 3)
+    return clamp(n, 1, 4)
 end
 
 local function cleanDays(value)
+    local n = tonumber(value)
+    if n == nil then return 1 end
+    n = math.floor(n)
+    if n < 1 then return 1 end
+    return n
+end
+
+local function cleanHours(value)
     local n = tonumber(value)
     if n == nil then return 1 end
     n = math.floor(n)
@@ -214,12 +222,21 @@ local function daysOf(st)
     return cleanDays(st and st.meetDays)
 end
 
+local function hoursOf(st)
+    return cleanHours(st and st.meetHours)
+end
+
 local function hintOf(st)
     return cleanHint(st and st.meetHint)
 end
 
 local function effectiveDays(st)
     if modeOf(st) == 3 then return daysOf(st) end
+    return 0
+end
+
+local function effectiveHours(st)
+    if modeOf(st) == 4 then return hoursOf(st) end
     return 0
 end
 
@@ -1243,8 +1260,14 @@ end
 
 local function distanceBand(st)
     local d = st.meetDistance
-    if d == "far" then return 50, 80 end
+    if d == "far" then return FAR_MIN, FAR_MAX end
     if d == "very_far" then return 100, 160 end
+    if d == "random" then
+        local pick = ZombRand(1, 4)
+        if pick == 2 then return FAR_MIN, FAR_MAX end
+        if pick == 3 then return 100, 160 end
+        return NEAR_MIN, NEAR_MAX
+    end
     return NEAR_MIN, NEAR_MAX
 end
 
@@ -1385,6 +1408,10 @@ local function armTick(st)
     local mode = modeOf(st)
     if mode == 3 and tonumber(st.meetAt) == nil then
         st.meetAt = worldAge() + daysOf(st) * 24
+        return
+    end
+    if mode == 4 and tonumber(st.meetAt) == nil then
+        st.meetAt = worldAge() + hoursOf(st)
         return
     end
     if worldAge() < (tonumber(st.meetAt) or 0) then return end
@@ -1548,6 +1575,7 @@ local function applyDraftFallback(st)
     if opts == nil then return end
     st.meetMode = cleanMode(opts.mode)
     st.meetDays = cleanDays(opts.days)
+    st.meetHours = cleanHours(opts.hours)
     st.meetHint = cleanHint(opts.hint)
     st.meetTown = opts.town or "near"
     st.meetDistance = opts.distance or "close"
@@ -1559,10 +1587,12 @@ local function applyDraftFallback(st)
         st.meetResolved = nil
         if st.meetMode == 3 then
             st.meetAt = worldAge() + st.meetDays * 24
+        elseif st.meetMode == 4 then
+            st.meetAt = worldAge() + st.meetHours
         else
             st.meetAt = 0
         end
-        log(string.format("meet pending from draft mode=%d days=%d hint=%d", st.meetMode, st.meetDays, st.meetHint))
+        log(string.format("meet pending from draft mode=%d days=%d hours=%d hint=%d", st.meetMode, st.meetDays, st.meetHours, st.meetHint))
     end
 end
 
@@ -1693,6 +1723,8 @@ function BridgeMeet.tick()
             st.want = false
             if modeOf(st) == 3 and tonumber(st.meetAt) == nil then
                 st.meetAt = worldAge() + daysOf(st) * 24
+            elseif modeOf(st) == 4 and tonumber(st.meetAt) == nil then
+                st.meetAt = worldAge() + hoursOf(st)
             end
             log("meet pending recovered")
         end
@@ -1914,6 +1946,7 @@ function BridgeMeet.statusText()
     local d = spotDist(st)
     local mode = modeOf(st)
     local days = effectiveDays(st)
+    local hours = effectiveHours(st)
     local hint = hintOf(st)
     local seen = st.meetSeen == true and 1 or 0
     local help = st.meetHelp == true and 1 or 0
@@ -1921,10 +1954,10 @@ function BridgeMeet.statusText()
     local body = bodyAlive() and 1 or 0
     local want = (st.want ~= false) and 1 or 0
     local arm = 0
-    if mode == 3 then arm = math.max(0, (tonumber(st.meetAt) or 0) - worldAge()) end
+    if mode == 3 or mode == 4 then arm = math.max(0, (tonumber(st.meetAt) or 0) - worldAge()) end
     local distText = d < 0 and "-1" or string.format("%.1f", d)
-    return string.format("status mode=%d days=%d hint=%d state=%s scene=%s spot=%s dist=%s seen=%d help=%d try=%d body=%d want=%d arm=%.1f",
-        mode, days, hint, state, scene, spot, distText, seen, help, tries, body, want, arm)
+    return string.format("status mode=%d days=%d hours=%d hint=%d state=%s scene=%s spot=%s dist=%s seen=%d help=%d try=%d body=%d want=%d arm=%.1f",
+        mode, days, hours, hint, state, scene, spot, distText, seen, help, tries, body, want, arm)
 end
 
 local function whereText()
@@ -2010,11 +2043,11 @@ function BridgeMeet.diagLine()
     end
     local sally = "none"
     if BridgeMeet.sally ~= nil then sally = string.format("%d,%d", BridgeMeet.sally.x, BridgeMeet.sally.y) end
-    return string.format("mode=%d days=%d hint=%d state=%s scene=%s spot=%s dist=%.1f seen=%s help=%s try=%s body=%s want=%s arm=%.1f forts=%d tagged=%d sally=%s pending=%s resolved=%s",
-        modeOf(st), effectiveDays(st), hintOf(st), stateOf(st) or "none", st.meetScene or "none", spot,
+    return string.format("mode=%d days=%d hours=%d hint=%d state=%s scene=%s spot=%s dist=%.1f seen=%s help=%s try=%s body=%s want=%s arm=%.1f forts=%d tagged=%d sally=%s pending=%s resolved=%s",
+        modeOf(st), effectiveDays(st), effectiveHours(st), hintOf(st), stateOf(st) or "none", st.meetScene or "none", spot,
         spotDist(st), tostring(st.meetSeen == true), tostring(st.meetHelp == true), tostring(st.meetTry or 0),
         tostring(bodyAlive()), tostring(st.want ~= false),
-        modeOf(st) == 3 and math.max(0, (tonumber(st.meetAt) or 0) - worldAge()) or 0,
+        (modeOf(st) == 3 or modeOf(st) == 4) and math.max(0, (tonumber(st.meetAt) or 0) - worldAge()) or 0,
         BridgeMeet.lastForts or 0, tagged, sally,
         tostring(st.meetPending == true), tostring(st.meetResolved == true))
 end
@@ -2265,15 +2298,20 @@ local function doMode(seq, args)
     if st == nil then return reply(seq, "mode=FAIL no_store") end
     local mode = cleanMode(args[1])
     local days = cleanDays(args[2])
+    local hours = cleanHours(args[2])
     st.meetMode = mode
     st.meetDays = days
+    if mode == 4 then st.meetHours = hours end
     if mode == 3 then
         st.meetAt = worldAge() + days * 24
+    elseif mode == 4 then
+        st.meetAt = worldAge() + hours
     else
         st.meetAt = 0
     end
     local outDays = mode == 3 and days or 0
-    return reply(seq, string.format("mode=%d days=%d", mode, outDays))
+    local outHours = mode == 4 and hours or 0
+    return reply(seq, string.format("mode=%d days=%d hours=%d", mode, outDays, outHours))
 end
 
 local function findTown(id)
@@ -2349,8 +2387,12 @@ function BridgeMeet.selftest()
     }
     for _, d in ipairs(dirs) do check("dir8 " .. d[3], dir8(d[1], d[2]) == d[3]) end
     check("mode 0", cleanMode(0) == 1)
-    check("mode 4", cleanMode(4) == 3)
+    check("mode 4", cleanMode(4) == 4)
+    check("mode 5", cleanMode(5) == 4)
     check("mode nil", cleanMode(nil) == 1)
+    check("hours 0", cleanHours(0) == 1)
+    check("hours 6", cleanHours(6) == 6)
+    check("hours nil", cleanHours(nil) == 1)
     check("days 0", cleanDays(0) == 1)
     check("days 8", cleanDays(8) == 8)
     check("days 30", cleanDays(30) == 30)
@@ -2403,14 +2445,14 @@ function BridgeMeet.run(parts, line)
     if sub == "status" then return reply(seq, BridgeMeet.statusText()) end
     if sub == "where" then return reply(seq, whereText()) end
     if sub == "diag" then
-        return reply(seq, string.format("diag mode=%d days=%d hint=%d state=%s scene=%s spot=%s target=%s seen=%s help=%s try=%s body=%s want=%s arm=%.1f pending=%s resolved=%s gates=menu:%s,window:%s,speak:%s,map:%s,heal:%s audit=%s",
-            modeOf(Bridge.store), effectiveDays(Bridge.store), hintOf(Bridge.store), stateOf(Bridge.store) or "none",
+        return reply(seq, string.format("diag mode=%d days=%d hours=%d hint=%d state=%s scene=%s spot=%s target=%s seen=%s help=%s try=%s body=%s want=%s arm=%.1f pending=%s resolved=%s gates=menu:%s,window:%s,speak:%s,map:%s,heal:%s audit=%s",
+            modeOf(Bridge.store), effectiveDays(Bridge.store), effectiveHours(Bridge.store), hintOf(Bridge.store), stateOf(Bridge.store) or "none",
             Bridge.store and Bridge.store.meetScene or "none",
             hasSpot(Bridge.store) and fmtSpot(Bridge.store.meetX, Bridge.store.meetY, Bridge.store.meetZ) or "none",
             tonumber(Bridge.store and Bridge.store.meetTargetX) ~= nil and fmtSpot(Bridge.store.meetTargetX, Bridge.store.meetTargetY, Bridge.store.meetTargetZ) or "none",
             tostring(Bridge.store and Bridge.store.meetSeen == true), tostring(Bridge.store and Bridge.store.meetHelp == true),
             tostring(Bridge.store and Bridge.store.meetTry or 0), tostring(bodyAlive()), tostring(Bridge.store and Bridge.store.want ~= false),
-            modeOf(Bridge.store) == 3 and math.max(0, (tonumber(Bridge.store and Bridge.store.meetAt) or 0) - worldAge()) or 0,
+            (modeOf(Bridge.store) == 3 or modeOf(Bridge.store) == 4) and math.max(0, (tonumber(Bridge.store and Bridge.store.meetAt) or 0) - worldAge()) or 0,
             tostring(Bridge.store and Bridge.store.meetPending == true), tostring(Bridge.store and Bridge.store.meetResolved == true),
             gateState(), gateState(), gateState(), gateState(), gateState(), auditText()))
     end
@@ -2418,7 +2460,7 @@ function BridgeMeet.run(parts, line)
     if sub == "gate" then return reply(seq, gateText()) end
     if sub == "selftest" then return reply(seq, BridgeMeet.selftest()) end
     if sub == "help" then
-        return reply(seq, "help status where diag audit gate selftest test | test on: reset [hard], unfortify, arm [days], place <holdout|scavenger|driver> [dx dy], town [list|<id>|random], spawn, join, leave, kill, mode <1|2|3> [days], hint <0|1>, seen <0|1>, wander on|off")
+        return reply(seq, "help status where diag audit gate selftest test | test on: reset [hard], unfortify, arm [days], place <holdout|scavenger|driver> [dx dy], town [list|<id>|random], spawn, join, leave, kill, mode <1|2|3|4> [days|hours], hint <0|1>, seen <0|1>, wander on|off")
     end
     if sub == "test" then
         local arg = args[1]

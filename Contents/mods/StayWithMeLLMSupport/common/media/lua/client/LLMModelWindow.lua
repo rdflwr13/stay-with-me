@@ -12,8 +12,16 @@ function LLMModelWindow.Panel:createChildren()
     local btnH = 26
     local btnW = 120
     local footer = btnH + pad * 2
+    local statusH = 0
+    if self.onTest ~= nil then
+        local fontH = 16
+        pcall(function() fontH = getTextManager():getFontHeight(UIFont.Small) end)
+        statusH = fontH + 4
+    end
     local listW = self.width - pad * 2 - 17
-    local listH = self.height - footer - pad * 2 - titleH
+    local listH = self.height - footer - pad * 2 - titleH - statusH
+    self.statusX = pad
+    self.statusY = pad + titleH + listH + 2
 
     local list = ISScrollingListBox:new(pad, pad + titleH, listW, listH)
     list:initialise()
@@ -23,8 +31,7 @@ function LLMModelWindow.Panel:createChildren()
     list.drawBorder = true
     list.backgroundColor = { r = 0.05, g = 0.05, b = 0.05, a = 0.9 }
     list:setOnMouseDoubleClick(self, function(panel, modelId)
-        LLMModels.setModel(modelId)
-        LLMModelWindow.close()
+        LLMModelWindow.pick(modelId)
     end)
     for _, modelId in ipairs(self.models or {}) do
         list:addItem(modelId, modelId)
@@ -40,14 +47,46 @@ function LLMModelWindow.Panel:createChildren()
     local cancel = ISButton:new(self.width - pad - btnW * 2 - 8, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnCancel"), self, LLMModelWindow.Panel.onCancel)
     cancel:initialise()
     self:addChild(cancel)
+
+    if self.onTest ~= nil then
+        local test = ISButton:new(pad, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnTestVoice"), self, LLMModelWindow.Panel.onTestClick)
+        test:initialise()
+        self:addChild(test)
+    end
 end
 
 function LLMModelWindow.Panel:onUse()
     if self.list == nil then return end
     local item = self.list.items[self.list.selected]
     if item == nil then return end
-    LLMModels.setModel(item.item)
+    LLMModelWindow.pick(item.item)
+end
+
+function LLMModelWindow.pick(modelId)
+    local win = LLMModelWindow.instance
+    local callback = nil
+    if win ~= nil then callback = win.onPick end
+    if type(callback) == "function" then
+        pcall(callback, modelId)
+    else
+        LLMModels.setModel(modelId)
+    end
     LLMModelWindow.close()
+end
+
+function LLMModelWindow.Panel:onTestClick()
+    if self.onTest == nil then return end
+    local modelId = nil
+    if self.list ~= nil then
+        local item = self.list.items[self.list.selected]
+        if item ~= nil then modelId = item.item end
+    end
+    local report = function(msg, good)
+        self.statusText = tostring(msg or "")
+        self.statusGood = good == true
+        self.statusBad = good == false
+    end
+    pcall(self.onTest, modelId, report)
 end
 
 function LLMModelWindow.Panel:onCancel()
@@ -60,6 +99,27 @@ function LLMModelWindow.Panel:prerender()
     local count = 0
     if self.models ~= nil then count = #self.models end
     self:drawText(getText("IGUI_StayWithMeLLM_ModelHint", count), 90, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
+    if self.onTest ~= nil and type(self.statusText) == "string" and self.statusText ~= "" then
+        local r, g, b = 0.75, 0.75, 0.75
+        if self.statusGood then
+            r, g, b = 0.45, 0.85, 0.45
+        elseif self.statusBad then
+            r, g, b = 0.95, 0.4, 0.4
+        end
+        local fitted = self.statusText
+        local maxW = self.width - (self.statusX or 10) - 10
+        pcall(function()
+            local tm = getTextManager()
+            if tm:MeasureStringX(UIFont.Small, fitted) > maxW then
+                local cut = fitted
+                while #cut > 1 and tm:MeasureStringX(UIFont.Small, cut .. "...") > maxW do
+                    cut = string.sub(cut, 1, #cut - 1)
+                end
+                fitted = cut .. "..."
+            end
+        end)
+        self:drawText(fitted, self.statusX or 10, self.statusY or 0, r, g, b, 1, UIFont.Small)
+    end
 end
 
 function LLMModelWindow.Panel:new(x, y, w, h)
@@ -73,7 +133,7 @@ function LLMModelWindow.Panel:new(x, y, w, h)
     return o
 end
 
-function LLMModelWindow.open(models)
+function LLMModelWindow.open(models, onPick, opts)
     if LLMModelWindow.instance ~= nil then return end
     local sw, sh = 800, 600
     pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)
@@ -84,6 +144,13 @@ function LLMModelWindow.open(models)
 
     local win = LLMModelWindow.Panel:new(x, y, w, h)
     win.models = models or {}
+    win.onPick = onPick
+    if type(opts) == "table" and type(opts.onTest) == "function" then
+        win.onTest = opts.onTest
+    end
+    win.statusText = nil
+    win.statusGood = false
+    win.statusBad = false
     win:initialise()
     win:addToUIManager()
     win:setAlwaysOnTop(true)

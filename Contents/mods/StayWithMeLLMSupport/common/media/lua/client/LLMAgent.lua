@@ -13,6 +13,10 @@ LLMAgent.errorAt = 0
 
 local TICK_EVERY = 10
 local CONFIG_EVERY = 30
+local RESPOND_RANGE = 15
+local gateAllows = 0
+local gateSkips = 0
+local gateLast = nil
 
 local DEFAULT_SYSTEM = "You are %s, a survivor in Project Zomboid. Reply in one short sentence, in character. No logs, numbers, coordinates, or narration."
 
@@ -28,6 +32,67 @@ local function systemPrompt(name)
 end
 
 LLMAgent.systemPrompt = systemPrompt
+
+local function noteGate(allowed, reason)
+    if allowed then
+        gateAllows = gateAllows + 1
+    else
+        gateSkips = gateSkips + 1
+    end
+    local key = (allowed and "1|" or "0|") .. tostring(reason)
+    if key ~= gateLast then
+        gateLast = key
+        print("[LLM] gate allowed=" .. (allowed and "1" or "0") .. " reason=" .. tostring(reason)
+            .. " allows=" .. tostring(gateAllows) .. " skips=" .. tostring(gateSkips))
+    end
+end
+
+function LLMAgent.canRespond()
+    if Bridge == nil then
+        noteGate(false, "no_bridge")
+        return false
+    end
+    local red = nil
+    if type(BridgeData) == "table" and type(BridgeData.owner) == "function" then
+        local ok, p = pcall(BridgeData.owner)
+        if ok then red = p end
+    end
+    if red == nil then
+        noteGate(false, "no_player")
+        return false
+    end
+    if BridgeCar ~= nil and type(BridgeCar.withRed) == "function" then
+        local okCar, inCar = pcall(BridgeCar.withRed, red)
+        if okCar and inCar == true then
+            noteGate(true, "in_car")
+            return true
+        end
+    end
+    if type(Bridge.alive) ~= "function" then
+        noteGate(false, "despawned")
+        return false
+    end
+    local okAlive, alive = pcall(Bridge.alive)
+    if not okAlive or alive ~= true then
+        noteGate(false, "despawned")
+        return false
+    end
+    if Bridge.body == nil then
+        noteGate(false, "despawned")
+        return false
+    end
+    if type(Bridge.ownerNearBody) ~= "function" then
+        noteGate(false, "no_distance_owner")
+        return false
+    end
+    local okNear, near = pcall(Bridge.ownerNearBody, Bridge.body, red, RESPOND_RANGE)
+    if okNear and near == true then
+        noteGate(true, "in_range")
+        return true
+    end
+    noteGate(false, "out_of_range")
+    return false
+end
 
 function LLMAgent.configure(live)
     local api = LLMConfig.class()
@@ -57,16 +122,20 @@ function LLMAgent.speakError(reason)
     pcall(function() now = getTimestampMs() end)
     if now - (LLMAgent.errorAt or 0) < 30000 then return end
     LLMAgent.errorAt = now
+    print("[LLM] " .. tostring(reason))
+    if not LLMAgent.canRespond() then return end
     local text = "Something's wrong with my voice. Check the LLM settings."
     if Bridge ~= nil and type(Bridge.say) == "function" then
         pcall(Bridge.say, text)
     elseif Bridge ~= nil and type(Bridge.speakText) == "function" then
+        if type(LLMVoice) == "table" then LLMVoice.autoSuppress = (LLMVoice.autoSuppress or 0) + 1 end
         pcall(Bridge.speakText, text)
+        if type(LLMVoice) == "table" then LLMVoice.autoSuppress = math.max(0, (LLMVoice.autoSuppress or 1) - 1) end
     end
-    print("[LLM] " .. tostring(reason))
 end
 
 function LLMAgent.enable()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "reset") end
     LLMAgent.on = true
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
@@ -74,11 +143,17 @@ function LLMAgent.enable()
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     LLMAgent.count = 0
+    gateAllows, gateSkips, gateLast = 0, 0, nil
     LLMStore.init()
     if not LLMAgent.configure() then LLMAgent.speakError("LLM configure failed") end
+    if type(LLMVoice) == "table" and type(LLMVoice.configure) == "function" then pcall(LLMVoice.configure) end
     local mode = LLMConfig.quietMode()
     LLMBridge.quiet(mode == "quiet")
     LLMAgent.quietApplied = mode
+    if Bridge ~= nil then
+        Bridge.talkNoise = LLMConfig.talkNoise()
+        Bridge.talkWhisper = LLMConfig.get("talkWhisper") == true
+    end
     LLMBridge.diagOn()
     local _, max = LLMBridge.readChat(0)
     LLMAgent.lastSeq = max or 0
@@ -86,6 +161,7 @@ function LLMAgent.enable()
 end
 
 function LLMAgent.disable()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "disabled") end
     LLMAgent.on = false
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
@@ -93,12 +169,32 @@ function LLMAgent.disable()
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
     LLMAgent.quietApplied = nil
+    gateAllows, gateSkips, gateLast = 0, 0, nil
+    if type(LLMVoice) == "table" and type(LLMVoice.stopAll) == "function" then pcall(LLMVoice.stopAll) end
     LLMBridge.quiet(false)
+    if Bridge ~= nil then
+        Bridge.talkNoise = "off"
+        Bridge.talkWhisper = false
+    end
     print("[LLM] disabled")
 end
 
 function LLMAgent.onResult(id, ok, text)
     if id ~= LLMAgent.pending then return end
+    if LLMStore ~= nil and type(LLMStore.writeLLMResponse) == "function" then
+        pcall(LLMStore.writeLLMResponse, text)
+    end
+    if not LLMAgent.canRespond() then
+        local failed = ok ~= "1"
+        if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "norespond") end
+        LLMAgent.pending = nil
+        LLMAgent.pendingText = nil
+        LLMAgent.pendingKind = nil
+        LLMAgent.pendingAt = nil
+        LLMAgent.pendingTalk = nil
+        if failed then LLMAgent.speakError("request failed: " .. tostring(text)) end
+        return
+    end
     if LLMAgent.pendingKind == "talk" and type(LLMTalk) == "table" and type(LLMTalk.onResult) == "function" then
         LLMTalk.onResult(id, ok, text)
         return
@@ -113,12 +209,26 @@ function LLMAgent.onResult(id, ok, text)
         text = string.gsub(text, "[\r\n]+", " ")
         text = string.gsub(text, "^%s+", "")
         text = string.gsub(text, "%s+$", "")
+        local tone = nil
+        if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+            text, tone = LLMConfig.stripTone(text)
+        end
         text = string.gsub(text, "^%s*You%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
         text = string.gsub(text, "^%s*You%s*:%s*", "")
         text = string.gsub(text, "^%s*user%s*%[D%d+%s+%d+:%d+%]%s*:?%s*", "")
         text = string.gsub(text, "^%s*user%s*:%s*", "")
-        local df, dr = string.match(text, "<<BOND%s+([%-%d]+)%s+([%-%d]+)>>")
-        text = string.gsub(text, "%s*<<BOND%s+[%-%d]+%s+[%-%d]+>>%s*", "")
+        if type(LLMConfig) == "table" and type(LLMConfig.stripTone) == "function" then
+            local tone2 = nil
+            text, tone2 = LLMConfig.stripTone(text)
+            if tone == nil then tone = tone2 end
+        end
+        local df, dr = nil, nil
+        if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
+            text, df, dr = LLMConfig.stripBond(text)
+        end
+        if type(LLMConfig) == "table" and type(LLMConfig.stripQuotes) == "function" then
+            text = LLMConfig.stripQuotes(text)
+        end
         if #text > 300 then text = string.sub(text, 1, 300) end
         if text ~= "" then
             if df ~= nil or dr ~= nil then
@@ -134,8 +244,18 @@ function LLMAgent.onResult(id, ok, text)
                     pcall(BridgeSocial.llmAward, df or 0, dr or 0)
                 end
             end
-            if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
-            LLMBridge.say(text)
+            local released = false
+            local function release()
+                if released then return end
+                released = true
+                if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
+                LLMBridge.say(text)
+            end
+            if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
+                LLMVoice.say("chat", text, release, tone)
+            else
+                release()
+            end
             if asked ~= nil and LLMStore.dir ~= nil then
                 pcall(LLMStore.addTurn, asked, text)
             end
@@ -152,6 +272,7 @@ function LLMAgent.requestTalk(id, pool, text)
 end
 
 function LLMAgent.tick()
+    if type(LLMVoice) == "table" and type(LLMVoice.tick) == "function" then pcall(LLMVoice.tick) end
     LLMAgent.frame = LLMAgent.frame + 1
     if LLMAgent.frame % TICK_EVERY ~= 0 then return end
 
@@ -164,6 +285,10 @@ function LLMAgent.tick()
             if LLMAgent.quietApplied ~= mode then
                 LLMBridge.quiet(mode == "quiet")
                 LLMAgent.quietApplied = mode
+            end
+            if Bridge ~= nil then
+                Bridge.talkNoise = LLMConfig.talkNoise()
+                Bridge.talkWhisper = LLMConfig.get("talkWhisper") == true
             end
         end
     end
@@ -184,6 +309,10 @@ function LLMAgent.tick()
             elseif string.sub(id, 1, 7) == "models-" then
                 if type(LLMModels) == "table" and type(LLMModels.onResult) == "function" then
                     LLMModels.onResult(id, ok, text)
+                end
+            elseif string.sub(id, 1, 10) == "ttsmodels-" then
+                if type(LLMModels) == "table" and type(LLMModels.onTTSResult) == "function" then
+                    LLMModels.onTTSResult(id, ok, text)
                 end
             else
                 LLMAgent.onResult(id, ok, text)
@@ -215,6 +344,8 @@ function LLMAgent.tick()
 
     local lines, max = LLMBridge.readChat(LLMAgent.lastSeq)
     LLMAgent.lastSeq = max or LLMAgent.lastSeq
+    if #lines == 0 then return end
+    if not LLMAgent.canRespond() then return end
     local name = LLMAgent.name()
     for _, m in ipairs(lines) do
         if m.author ~= name and type(m.text) == "string" and m.text ~= "" then
@@ -233,15 +364,19 @@ function LLMAgent.tick()
             end
             local tokens = tonumber(LLMConfig.get("maxTokens")) or 120
             local temp = tonumber(LLMConfig.get("temperature")) or 0.8
+            local level = LLMConfig.reasoning()
+            local dialect = LLMConfig.reasoningDialect(LLMConfig.get("provider"))
             local meta = {
                 model = LLMConfig.get("model"),
                 tokens = tokens,
                 temp = temp,
+                reasoning = level,
+                reasoningDialect = dialect,
             }
             if packed ~= nil and type(api.requestMessages) == "function" then
                 meta.transport = "requestMessages"
                 pcall(LLMStore.writeLastPromptPacked, packed, meta)
-                LLMAgent.pending = api.requestMessages(packed, tokens, temp)
+                LLMAgent.pending = api.requestMessages(packed, tokens, temp, level, dialect)
                 if LLMAgent.pending == nil then
                     LLMAgent.speakError("requestMessages returned nil")
                     return
@@ -254,7 +389,7 @@ function LLMAgent.tick()
                     { role = "system", text = systemPrompt(name) },
                     { role = "user", text = user },
                 }, meta)
-                LLMAgent.pending = api.request(systemPrompt(name), user, tokens, temp)
+                LLMAgent.pending = api.request(systemPrompt(name), user, tokens, temp, level, dialect)
                 if LLMAgent.pending == nil then
                     LLMAgent.speakError("request returned nil")
                     return
@@ -275,6 +410,7 @@ end
 
 Events.OnTick.Add(LLMAgent.tick)
 Events.OnGameStart.Add(function()
+    if type(LLMTalk) == "table" and type(LLMTalk.cancel) == "function" then pcall(LLMTalk.cancel, "reset") end
     LLMAgent.on = false
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
@@ -288,4 +424,9 @@ Events.OnGameStart.Add(function()
     LLMAgent.frame = 0
     LLMStore.dir = nil
     LLMStore.init()
+    if type(LLMVoice) == "table" and type(LLMVoice.stopAll) == "function" then pcall(LLMVoice.stopAll) end
+    if Bridge ~= nil then
+        Bridge.talkNoise = "off"
+        Bridge.talkWhisper = false
+    end
 end)

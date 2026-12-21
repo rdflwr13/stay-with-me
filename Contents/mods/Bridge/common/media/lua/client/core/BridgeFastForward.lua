@@ -256,12 +256,21 @@ end
 
 
 
+local animalScanAt, animalScanBody = nil, nil
+local animalScanA, animalScanX, animalScanY = {}, {}, {}
+
 function BridgeFastForward.animalsNear(b, every)
     local now = 0
     pcall(function() now = Bridge.time or 0 end)
     local at = BridgeFastForward.animalsAt
     if at ~= nil and now >= at and now - at < (every or BridgeFastForward.ANIMAL_EVERY) then return BridgeFastForward.animals == true end
     BridgeFastForward.animalsAt = now
+    animalScanAt = nil
+    for i = #animalScanA, 1, -1 do
+        animalScanA[i] = nil
+        animalScanX[i] = nil
+        animalScanY[i] = nil
+    end
     local found = false
     local total, nearest, scanned, watched = 0, nil, false, 0
     if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.each) == "function" then
@@ -275,6 +284,9 @@ function BridgeFastForward.animalsNear(b, every)
                 pcall(function() dead = o:isDead() == true end)
                 if not dead then
                     total = total + 1
+                    animalScanA[#animalScanA + 1] = o
+                    animalScanX[#animalScanX + 1] = e.x
+                    animalScanY[#animalScanY + 1] = e.y
                     local dx, dy = e.x - bx, e.y - by
                     local d = math.sqrt(dx * dx + dy * dy)
                     if nearest == nil or d < nearest then nearest = d end
@@ -291,6 +303,7 @@ function BridgeFastForward.animalsNear(b, every)
             scanned = true
         end)
     end
+    if scanned then animalScanAt, animalScanBody = now, b end
 
     if Bridge ~= nil and Bridge.verbose and (total > 0 or not scanned)
         and now - (BridgeFastForward.scanLogAt or -9999) >= 600 then
@@ -377,35 +390,44 @@ BridgeFastForward.FLEE_R = 6.5
 
 
 
+local function noteScaredOne(a, ex, ey, bx, by, bz, r2, f2, now)
+    if a == nil then return end
+    local dead, hostile = false, false
+    pcall(function() dead = a:isDead() == true end)
+    if BridgeAnimals ~= nil then pcall(function() hostile = BridgeAnimals.hostile(a) == true end) end
+    if not dead and not hostile then
+        local dx, dy = ex - bx, ey - by
+        local d2 = dx * dx + dy * dy
+        if d2 <= r2 and math.abs(a:getZ() - bz) <= 1
+                and not companionAnimal(a) and not leashed(a) then
+            local rec = BridgeFastForward.scared[a]
+            if rec == nil then
+                local base = BridgeFastForward.stress[a]
+                if base == nil then base = a:getStress() end
+                rec = { base = base, alerted = a:isAlerted(), flee = false, leash = leashed(a) }
+                BridgeFastForward.scared[a] = rec
+            end
+            rec.at = now
+            if not rec.flee and d2 <= f2 and not a:isAnimalMoving() then rec.flee = true end
+        end
+    end
+end
+
 function BridgeFastForward.noteScared(b, now)
     if BridgeAnimalScan ~= nil and type(BridgeAnimalScan.each) == "function" then
         pcall(function()
             local bx, by, bz = b:getX(), b:getY(), b:getZ()
             local r2 = BridgeFastForward.SCARE_R * BridgeFastForward.SCARE_R
             local f2 = BridgeFastForward.FLEE_R * BridgeFastForward.FLEE_R
-            BridgeAnimalScan.each(function(e)
-                local a = e.a
-                if a == nil then return end
-                local dead, hostile = false, false
-                pcall(function() dead = a:isDead() == true end)
-                if BridgeAnimals ~= nil then pcall(function() hostile = BridgeAnimals.hostile(a) == true end) end
-                if not dead and not hostile then
-                    local dx, dy = e.x - bx, e.y - by
-                    local d2 = dx * dx + dy * dy
-                    if d2 <= r2 and math.abs(a:getZ() - bz) <= 1
-                            and not companionAnimal(a) and not leashed(a) then
-                        local rec = BridgeFastForward.scared[a]
-                        if rec == nil then
-                            local base = BridgeFastForward.stress[a]
-                            if base == nil then base = a:getStress() end
-                            rec = { base = base, alerted = a:isAlerted(), flee = false, leash = leashed(a) }
-                            BridgeFastForward.scared[a] = rec
-                        end
-                        rec.at = now
-                        if not rec.flee and d2 <= f2 and not a:isAnimalMoving() then rec.flee = true end
-                    end
+            if animalScanAt == now and animalScanBody == b then
+                for i = 1, #animalScanA do
+                    noteScaredOne(animalScanA[i], animalScanX[i], animalScanY[i], bx, by, bz, r2, f2, now)
                 end
-            end, { tag = "fastforward" })
+            else
+                BridgeAnimalScan.each(function(e)
+                    noteScaredOne(e.a, e.x, e.y, bx, by, bz, r2, f2, now)
+                end, { tag = "fastforward" })
+            end
         end)
     end
     BridgeFastForward.scaredAt = now
@@ -496,6 +518,9 @@ BridgeFastForward.POSE_ALT = POSE_ALT
 
 
 function BridgeFastForward.holdStand(b)
+    if BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function" and BridgeMelee.ownsBump() == true then
+        return false
+    end
     local asn, bump, fin = "?", "", false
     pcall(function() asn = tostring(b:getActionStateName()) end)
     if asn ~= "bumped" then return false end
@@ -574,6 +599,9 @@ end
 
 
 function BridgeFastForward.keepMoving(body)
+    if BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function" and BridgeMelee.ownsBump() == true then
+        return false
+    end
     if body == nil or BridgeFastForward.flagged ~= body then return end
     local asn = "?"
     pcall(function() asn = tostring(body:getActionStateName()) end)

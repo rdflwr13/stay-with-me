@@ -370,6 +370,8 @@ function BridgeHome.computeRange(h)
     end)
     if ownerBld ~= nil and counts[ownerBld] ~= nil then best = ownerBld end
 
+    local z1, z2, rangeBld = h.z, h.z, nil
+    local fromBuilding = false
     if best ~= nil then
         local def = nil
         pcall(function() def = best:getDef() end)
@@ -377,7 +379,7 @@ function BridgeHome.computeRange(h)
             local minZ, maxZ = nil, nil
             pcall(function() minZ, maxZ = def:getMinLevel(), def:getMaxLevel() end)
             if minZ ~= nil and maxZ ~= nil and h.z >= minZ and h.z <= maxZ then
-                local z1, z2 = BridgeHome.windowFor(minZ, maxZ, h.z, BridgeData.HOME_MAX_FLOORS)
+                z1, z2 = BridgeHome.windowFor(minZ, maxZ, h.z, BridgeData.HOME_MAX_FLOORS)
                 local id = nil
                 pcall(function() id = tostring(def:getIDString()) end)
                 if id == nil or id == "" or id == "0" or id == "nil" then
@@ -385,12 +387,14 @@ function BridgeHome.computeRange(h)
                     pcall(function() id = tostring(best:getID()) end)
                     if id == "0" or id == "nil" then id = nil end
                 end
+                rangeBld = id
+                fromBuilding = true
                 log(string.format("range: building %s levels %s..%s -> z%d..z%d at z%d",
                     tostring(id), tostring(minZ), tostring(maxZ), z1, z2, h.z))
-                return z1, z2, id
+            else
+                log(string.format("range: building levels %s..%s do not cover z%d, using floor scan",
+                    tostring(minZ), tostring(maxZ), h.z))
             end
-            log(string.format("range: building levels %s..%s do not cover z%d, using floor scan",
-                tostring(minZ), tostring(maxZ), h.z))
         else
             log("range: building without a definition, using floor scan")
         end
@@ -398,7 +402,6 @@ function BridgeHome.computeRange(h)
         log("range: no building under the footprint, using floor scan")
     end
 
-    local z1, z2 = h.z, h.z
     local up, down = true, true
     while (z2 - z1 + 1) < BridgeData.HOME_MAX_FLOORS and (up or down) do
         if up then
@@ -408,8 +411,12 @@ function BridgeHome.computeRange(h)
             if BridgeHome.hasFloor(h, z1 - 1) then z1 = z1 - 1 else down = false end
         end
     end
-    log(string.format("range: floor scan -> z%d..z%d (base z%d)", z1, z2, h.z))
-    return z1, z2, nil
+    if fromBuilding then
+        log(string.format("range: building scan -> z%d..z%d (base z%d)", z1, z2, h.z))
+    else
+        log(string.format("range: floor scan -> z%d..z%d (base z%d)", z1, z2, h.z))
+    end
+    return z1, z2, rangeBld
 end
 
 
@@ -979,21 +986,18 @@ function BridgeHome.onAllFloorsChanged(selected)
         return true
     end
     local stored = BridgeData.cleanHome(h) or h
-    local wide = type(stored.z1) == "number" and type(stored.z2) == "number" and stored.z2 > stored.z1
-    if not wide then
-        local z1, z2, bld = BridgeHome.computeRange(stored)
-        local clean = nil
-        if z1 ~= nil then
-            clean = BridgeData.cleanHome({ x = stored.x, y = stored.y, z = stored.z,
-                w = stored.w, h = stored.h, z1 = z1, z2 = z2, bld = bld })
-        end
-        if clean ~= nil and Bridge ~= nil and type(Bridge.saveHome) == "function" then
-            log(string.format("all floors: range z%s..z%s bld=%s", tostring(z1), tostring(z2), tostring(bld)))
-            Bridge.saveHome(clean)
-        else
-            log("all floors: no usable range, pending")
-            BridgeHome.pendingAllFloors = true
-        end
+    local z1, z2, bld = BridgeHome.computeRange(stored)
+    local clean = nil
+    if z1 ~= nil then
+        clean = BridgeData.cleanHome({ x = stored.x, y = stored.y, z = stored.z,
+            w = stored.w, h = stored.h, z1 = z1, z2 = z2, bld = bld })
+    end
+    if clean ~= nil and Bridge ~= nil and type(Bridge.saveHome) == "function" then
+        log(string.format("all floors: range z%s..z%s bld=%s", tostring(z1), tostring(z2), tostring(bld)))
+        Bridge.saveHome(clean)
+    else
+        log("all floors: no usable range, pending")
+        BridgeHome.pendingAllFloors = true
     end
     BridgeHome.syncHandle()
     return true

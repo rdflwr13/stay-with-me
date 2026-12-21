@@ -60,6 +60,7 @@ BridgeAgent.USAGE = {
     shower = "shower [start|stop]",
     bath = "bath [start|stop]",
     exercise = "exercise [stop]",
+    skills = "skills [Perk...] | skills add <Perk> <xp> | skills set <Perk> <xp>",
     read = "read status|books|start|stop",
     items = "items",
     home = "home [status|set|clear|away <hours>]",

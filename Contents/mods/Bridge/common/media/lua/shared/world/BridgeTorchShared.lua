@@ -257,20 +257,20 @@ end
 function BridgeTorchShared.weaponLight(body)
     if body == nil then return nil end
     if BridgeGunRules == nil or type(BridgeGunRules.eachWeaponPart) ~= "function" then return nil end
-    local hands = {}
-    pcall(function() hands[1] = body:getPrimaryHandItem() end)
-    pcall(function() hands[2] = body:getSecondaryHandItem() end)
+    local p, s = nil, nil
+    pcall(function() p = body:getPrimaryHandItem() end)
+    pcall(function() s = body:getSecondaryHandItem() end)
     local now = memoClock()
     local memo = now ~= nil and weaponMemo[body] or nil
     if memo ~= nil and now - memo.at < memoTtl()
-        and memo.p == hands[1] and memo.s == hands[2]
-        and memo.pn == partCount(hands[1]) and memo.sn == partCount(hands[2]) then
+        and memo.p == p and memo.s == s
+        and memo.pn == partCount(p) and memo.sn == partCount(s) then
         return memo.part
     end
     local found = nil
     for i = 1, 2 do
-        local gun = hands[i]
-        if gun ~= nil and (i == 1 or gun ~= hands[1]) then
+        local gun = i == 1 and p or s
+        if gun ~= nil and (i == 1 or gun ~= p) then
             local isGun = false
             pcall(function() isGun = instanceof(gun, "HandWeapon") == true and gun:isRanged() == true end)
             if isGun then
@@ -283,8 +283,8 @@ function BridgeTorchShared.weaponLight(body)
         end
     end
     if now ~= nil then
-        weaponMemo[body] = { at = now, p = hands[1], s = hands[2],
-            pn = partCount(hands[1]), sn = partCount(hands[2]), part = found }
+        weaponMemo[body] = { at = now, p = p, s = s,
+            pn = partCount(p), sn = partCount(s), part = found }
     end
     return found
 end
@@ -401,50 +401,49 @@ function BridgeTorchShared.findTorch(body)
     local memo = now ~= nil and itemMemo[body] or nil
     if memo ~= nil and now - memo.at < memoTtl() then return memo.item end
 
-    local function bestOf(predicate, allowEmpty)
-        local best, bestScore = nil, -1
-        for _, it in ipairs(BridgeInventoryScan.items(body)) do
-            local ok, yes = pcall(predicate, it)
-            if ok and yes then
+    local listedBest, listedScore = nil, -1
+    local genericBest, genericScore = nil, -1
+    local deadBest, deadScore = nil, -1
+    for _, it in ipairs(BridgeInventoryScan.items(body)) do
+        local listed = BridgeTorchShared.isListedTorch(it)
+        if listed then
+            if not BridgeTorchShared.isDrainable(it) then
+                noteRejectedLight(it)
+            else
                 local c = BridgeTorchShared.charge(it)
-                if allowEmpty or c > 0.0001 then
+                local strength = 0
+                pcall(function() strength = it:getLightStrength() or 0 end)
+                local score = c * 100 + strength
+                if score > deadScore then deadBest, deadScore = it, score end
+                if c > 0.0001 and BridgeTorchShared.canLight(it) then
+                    if score > listedScore then listedBest, listedScore = it, score end
+                end
+            end
+        elseif BridgeTorchShared.canLight(it) then
+            if not BridgeTorchShared.isDrainable(it) then
+                noteRejectedLight(it)
+            else
+                local c = BridgeTorchShared.charge(it)
+                if c > 0.0001 then
                     local strength = 0
                     pcall(function() strength = it:getLightStrength() or 0 end)
-
                     local score = c * 100 + strength
-                    if score > bestScore then best, bestScore = it, score end
+                    if score > genericScore then genericBest, genericScore = it, score end
                 end
             end
         end
-        return best
     end
 
     local result = nil
-    local listed = bestOf(function(it)
-        if not BridgeTorchShared.isListedTorch(it) then return false end
-        if not BridgeTorchShared.isDrainable(it) then noteRejectedLight(it) return false end
-        return BridgeTorchShared.canLight(it)
-    end)
-    if listed ~= nil then
-        BridgeTorchShared.pullToMain(body, listed)
-        result = listed
-    else
-        local generic = bestOf(function(it)
-            if BridgeTorchShared.isListedTorch(it) then return false end
-            if not BridgeTorchShared.canLight(it) then return false end
-            if not BridgeTorchShared.isDrainable(it) then noteRejectedLight(it) return false end
-            return true
-        end)
-        if generic ~= nil then
-            BridgeTorchShared.pullToMain(body, generic)
-            result = generic
-        else
-            local dead = bestOf(function(it)
-                return BridgeTorchShared.isListedTorch(it) and BridgeTorchShared.isDrainable(it)
-            end, true)
-            if dead ~= nil then BridgeTorchShared.pullToMain(body, dead) end
-            result = dead
-        end
+    if listedBest ~= nil then
+        BridgeTorchShared.pullToMain(body, listedBest)
+        result = listedBest
+    elseif genericBest ~= nil then
+        BridgeTorchShared.pullToMain(body, genericBest)
+        result = genericBest
+    elseif deadBest ~= nil then
+        BridgeTorchShared.pullToMain(body, deadBest)
+        result = deadBest
     end
     if now ~= nil then itemMemo[body] = { at = now, item = result } end
     return result

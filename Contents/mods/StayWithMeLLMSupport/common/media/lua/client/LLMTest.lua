@@ -1,7 +1,10 @@
 LLMTest = LLMTest or {}
 LLMTest.pending = nil
+LLMTest.ttsPending = nil
 LLMTest.bridgeNum = nil
 LLMTest.bridgeAt = 0
+LLMTest.lastError = nil
+LLMTest.lastTTSError = nil
 
 local function inGame()
     local ok = false
@@ -18,12 +21,20 @@ local function player()
     return p
 end
 
+local function openErrorWindow(title, text)
+    if type(LLMPromptWindow) ~= "table" or type(LLMPromptWindow.openReadOnly) ~= "function" then return false end
+    local ok = pcall(LLMPromptWindow.openReadOnly, title, text)
+    return ok
+end
+
 local function report(msg, good, popup)
     print("[LLM] " .. tostring(msg))
     pcall(function() BridgeChat.addLine("LLM", tostring(msg), 0.6, 0.9, 0.6) end)
     if popup ~= true then return end
     if not inGame() then return end
-    if BridgeWarn ~= nil and type(BridgeWarn.show) == "function" then
+    if not good then
+        if openErrorWindow(getText("IGUI_StayWithMeLLM_ErrorTitle"), tostring(msg)) then return end
+    elseif BridgeWarn ~= nil and type(BridgeWarn.show) == "function" then
         local shown = pcall(BridgeWarn.show, tostring(msg))
         if shown then return end
     end
@@ -54,18 +65,26 @@ function LLMTest.setStatus(optionId, msg)
 end
 
 function LLMTest.connection()
+    LLMTest.lastError = nil
     local api = LLMConfig.class()
     if api == nil or type(api.test) ~= "function" then
-        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestUnavailable"))
-        report(getText("IGUI_StayWithMeLLM_TestUnavailable"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TestUnavailable")
+        LLMTest.lastError = msg
+        local visible = LLMTest.setStatus("testStatus", msg)
+        report(msg, false, not visible)
         return
     end
     LLMAgent.configure(true)
+    local provider = tonumber(LLMConfig.live("provider")) or 1
+    local level = LLMConfig.reasoning(LLMConfig.live("reasoning"))
+    local dialect = LLMConfig.reasoningDialect(provider)
     LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
-    LLMTest.pending = api.test()
+    LLMTest.pending = api.test(level, dialect)
     if LLMTest.pending == nil then
-        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestNoRequest"))
-        report(getText("IGUI_StayWithMeLLM_TestNoRequest"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TestNoRequest")
+        LLMTest.lastError = msg
+        local visible = LLMTest.setStatus("testStatus", msg)
+        report(msg, false, not visible)
         return
     end
     report(getText("IGUI_StayWithMeLLM_TestRequested"), true, false)
@@ -85,7 +104,85 @@ function LLMTest.onResult(id, ok, text)
     else
         msg = getText("IGUI_StayWithMeLLM_TestFailed", raw)
     end
+    if not good and LLMStore ~= nil and type(LLMStore.writeLLMResponse) == "function" then
+        pcall(LLMStore.writeLLMResponse, raw)
+    end
+    if good then
+        LLMTest.lastError = nil
+    else
+        LLMTest.lastError = raw
+    end
     local visible = LLMTest.setStatus("testStatus", msg)
+    report(msg, good, not visible)
+end
+
+function LLMTest.showError()
+    local text = LLMTest.lastError
+    local title = getText("IGUI_StayWithMeLLM_ErrorTitle")
+    if type(text) ~= "string" or text == "" then
+        text = getText("IGUI_StayWithMeLLM_NoError")
+    end
+    if openErrorWindow(title, tostring(text)) then return true end
+    report(tostring(text), false, true)
+    return true
+end
+
+function LLMTest.showTTSError()
+    local text = LLMTest.lastTTSError
+    local title = getText("IGUI_StayWithMeLLM_TTSErrorTitle")
+    if type(text) ~= "string" or text == "" then
+        text = getText("IGUI_StayWithMeLLM_TTSNoError")
+    end
+    if openErrorWindow(title, tostring(text)) then return true end
+    report(tostring(text), false, true)
+    return true
+end
+
+function LLMTest.ttsConnection()
+    LLMTest.lastTTSError = nil
+    local api = LLMConfig.class()
+    if api == nil or type(api.ttsTest) ~= "function" then
+        local msg = getText("IGUI_StayWithMeLLM_TTSTestConnUnavailable")
+        LLMTest.lastTTSError = msg
+        local visible = LLMTest.setStatus("ttsConnStatus", msg)
+        report(msg, false, not visible)
+        return
+    end
+    if type(LLMVoice) == "table" and type(LLMVoice.configure) == "function" then
+        pcall(LLMVoice.configure, true)
+    end
+    LLMTest.setStatus("ttsConnStatus", getText("IGUI_StayWithMeLLM_TTSTestConnRequested"))
+    LLMTest.ttsPending = api.ttsTest()
+    if LLMTest.ttsPending == nil then
+        local msg = getText("IGUI_StayWithMeLLM_TTSTestConnNoRequest")
+        LLMTest.lastTTSError = msg
+        local visible = LLMTest.setStatus("ttsConnStatus", msg)
+        report(msg, false, not visible)
+        return
+    end
+    report(getText("IGUI_StayWithMeLLM_TTSTestConnRequested"), true, false)
+end
+
+function LLMTest.onTTSConnectionResult(id, ok, text)
+    if id ~= LLMTest.ttsPending then return end
+    LLMTest.ttsPending = nil
+    local good = ok == "1"
+    local raw = tostring(text)
+    local msg
+    if good then
+        msg = getText("IGUI_StayWithMeLLM_TTSTestConnOk")
+    else
+        msg = getText("IGUI_StayWithMeLLM_TTSTestConnFailed", raw)
+    end
+    if not good then
+        LLMTest.lastTTSError = raw
+        if type(LLMVoice) == "table" and type(LLMVoice.writeResponse) == "function" then
+            pcall(LLMVoice.writeResponse, raw)
+        end
+    else
+        LLMTest.lastTTSError = nil
+    end
+    local visible = LLMTest.setStatus("ttsConnStatus", msg)
     report(msg, good, not visible)
 end
 
@@ -117,22 +214,52 @@ end
 Events.OnTick.Add(LLMTest.pollBridge)
 Events.OnTickEvenPaused.Add(LLMTest.pollBridge)
 
-local function pollTestConnection()
-    if LLMTest.pending == nil and (LLMModels == nil or LLMModels.pending == nil) then return end
-    local api = LLMConfig.class()
-    if api == nil or type(api.poll) ~= "function" then return end
-    local r = api.poll()
-    if r == nil then return end
-    local id, ok, text = string.match(r, "^([^|]*)|([^|]*)|(.*)$")
-    if id == nil then return end
+local function routeChatResult(id, ok, text)
     if string.sub(id, 1, 5) == "test-" then
         LLMTest.onResult(id, ok, text)
     elseif string.sub(id, 1, 7) == "models-" then
         if type(LLMModels) == "table" and type(LLMModels.onResult) == "function" then
             LLMModels.onResult(id, ok, text)
         end
+    elseif string.sub(id, 1, 10) == "ttsmodels-" then
+        if type(LLMModels) == "table" and type(LLMModels.onTTSResult) == "function" then
+            LLMModels.onTTSResult(id, ok, text)
+        end
     else
         LLMAgent.onResult(id, ok, text)
+    end
+end
+
+local function pollTestConnection()
+    local ttsModelsPending = type(LLMModels) == "table" and LLMModels.pendingTTS ~= nil
+    local ttsTestPending = LLMTest.ttsPending ~= nil
+    local voicePending = type(LLMVoice) == "table" and type(LLMVoice.hasPending) == "function" and LLMVoice.hasPending()
+    local ttsPending = ttsModelsPending or ttsTestPending or voicePending
+    local chatPending = LLMTest.pending ~= nil or (LLMModels ~= nil and LLMModels.pending ~= nil)
+    if not chatPending and not ttsPending then return end
+    local api = LLMConfig.class()
+    if api == nil then return end
+    if chatPending and type(api.poll) == "function" then
+        local r = api.poll()
+        if r ~= nil then
+            local id, ok, text = string.match(r, "^([^|]*)|([^|]*)|(.*)$")
+            if id ~= nil then routeChatResult(id, ok, text) end
+        end
+    end
+    if ttsPending and type(api.ttsPoll) == "function" then
+        local r = api.ttsPoll()
+        if r ~= nil then
+            local id, ok, text = string.match(r, "^([^|]*)|([^|]*)|(.*)$")
+            if id ~= nil then
+                if string.sub(id, 1, 10) == "ttsmodels-" then
+                    if type(LLMModels) == "table" and type(LLMModels.onTTSResult) == "function" then
+                        LLMModels.onTTSResult(id, ok, text)
+                    end
+                elseif type(LLMVoice) == "table" and type(LLMVoice.onPollResult) == "function" then
+                    LLMVoice.onPollResult(id, ok, text)
+                end
+            end
+        end
     end
 end
 Events.OnTickEvenPaused.Add(pollTestConnection)

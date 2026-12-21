@@ -266,6 +266,8 @@ local function heliOverhead(red)
     return seen == true
 end
 
+BridgeAmbient.heliOverhead = heliOverhead
+
 local function nearPlayer(red, body)
     local near = false
     pcall(function()

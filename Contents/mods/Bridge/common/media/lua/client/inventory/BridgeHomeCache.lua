@@ -162,7 +162,6 @@ local function fresh(key)
     if builtKey == nil or builtKey ~= key then return false end
     if builtAt == nil then return false end
     if (now() - builtAt) >= ttl() then return false end
-    if builtSeq ~= seq() then return false end
     return true
 end
 
@@ -197,7 +196,12 @@ local function ensureBuild(perFloorCap, totalCap, force)
         builds = builds + 1
         return true
     end
-    if entries == nil then itemsDirty = true end
+    if entries == nil then
+        itemsDirty = true
+    elseif builtSeq ~= seq() then
+        builtSeq = seq()
+        itemsDirty = true
+    end
     return false
 end
 

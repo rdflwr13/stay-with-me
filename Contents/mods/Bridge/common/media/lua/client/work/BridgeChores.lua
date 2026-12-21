@@ -1729,11 +1729,12 @@ local function startDeposit(body, h, now, force)
         if not full and nowH() < cooldownUntil("deposit") then return false, "cooldown" end
         if nowH() < retryUntil("deposit") then return false, "backoff" end
     end
-    local n = 0
-    pcall(function() n = #BridgeDeposit.storableItems(body) end)
+    local items = nil
+    pcall(function() items = BridgeDeposit.storableItems(body) end)
+    local n = items ~= nil and #items or 0
     if n <= 0 then return false, "nothing" end
     local isChore = force ~= true
-    local res = BridgeDeposit.startHome({ quiet = isChore, chore = isChore })
+    local res = BridgeDeposit.startHome({ quiet = isChore, chore = isChore, items = items })
     if res == "started" then
         startOk("deposit")
         S.running = {

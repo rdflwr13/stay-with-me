@@ -131,9 +131,8 @@ end
 
 local function build(body, red)
     if body == nil and red == nil then return nil end
-    local cell = nil
-    pcall(function() cell = getCell() end)
-    if cell == nil then return nil end
+    local okCell, cell = pcall(getCell)
+    if not okCell or cell == nil then return nil end
     local ox, oy, oz = 0, 0, 0
     local cx, cy, cz = 0, 0, 0
     if red ~= nil then pcall(function() ox, oy, oz = red:getX(), red:getY(), red:getZ() end) end
@@ -146,12 +145,16 @@ local function build(body, red)
     if BridgeZS ~= nil then
         list = BridgeZS.nearUnion(ox, oy, cx, cy, BridgeScan.RADIUS, { tag = "scan.frame" })
     end
-    if list == nil then pcall(function() list = cell:getZombieList() end) end
+    if list == nil then
+        local okList, raw = pcall(cell.getZombieList, cell)
+        if okList then list = raw end
+    end
     if list == nil then return nil end
     local entries = {}
     local var = (Bridge ~= nil and Bridge.BODY_VAR) or "NotAloneBody"
+    local total = list:size()
     pcall(function()
-        for i = 0, list:size() - 1 do
+        for i = 0, total - 1 do
             local z = list:get(i)
             if z ~= nil then
                 local e = entryPool[#entries + 1]

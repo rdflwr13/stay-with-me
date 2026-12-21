@@ -370,6 +370,24 @@ function M.profileOf(rec)
     return M.cleanProfile(app.vsmBody)
 end
 
+function M.captureProfile(z)
+    if z == nil then return nil end
+    local data = nil
+    pcall(function() data = z:getModData() end)
+    if type(data) ~= "table" then return nil end
+    if data[HEIGHT] == nil and data[SHAPE] == nil and data[MUSCLE] == nil
+            and data[DETAILS] == nil and data[MODEL] == nil then
+        return nil
+    end
+    return M.cleanProfile({
+        height = data[HEIGHT],
+        shape = data[SHAPE],
+        muscle = data[MUSCLE],
+        details = data[DETAILS],
+        bodyModel = data[MODEL],
+    })
+end
+
 function M.bodyModelsAvailable()
     local body = moduleOf("VSMPlayerBody")
     if body == nil or type(body.available) ~= "function" then return false end
@@ -420,6 +438,7 @@ function M.applyProfile(actor, rec)
     pcall(function() data = actor:getModData() end)
     if type(data) ~= "table" then return false end
     local changed = false
+    local sizeChanged = false
     local writes = {
         [HEIGHT] = profile.height,
         [SHAPE] = profile.shape,
@@ -431,6 +450,7 @@ function M.applyProfile(actor, rec)
         if data[key] ~= value then
             data[key] = value
             changed = true
+            sizeChanged = true
         end
     end
     local controls = moduleOf("VSMControls")
@@ -447,11 +467,13 @@ function M.applyProfile(actor, rec)
         data[MANAGED] = true
         changed = true
     end
-    local clear = { TOKEN, PROF_TOKEN, PROF, ALIFE_ROW }
-    for i = 1, #clear do
-        if data[clear[i]] ~= nil then
-            data[clear[i]] = nil
-            changed = true
+    if sizeChanged then
+        local clear = { TOKEN, PROF_TOKEN, PROF, ALIFE_ROW }
+        for i = 1, #clear do
+            if data[clear[i]] ~= nil then
+                data[clear[i]] = nil
+                changed = true
+            end
         end
     end
     if changed then
@@ -464,12 +486,29 @@ function M.neutralize(z, rec)
     if z == nil or not M.active() then return false end
     if rec == nil then rec = M.recordOf(z) end
     local profile = M.profileOf(rec)
+    if profile == nil then profile = M.captureProfile(z) end
     if profile ~= nil then
-        local changed = M.applyProfile(z, rec)
+        if type(rec) == "table" then
+            local data = rawget(_G, "BridgeData")
+            if type(data) == "table" and type(data.appearanceOf) == "function" then
+                pcall(function()
+                    local app = data.appearanceOf(rec)
+                    if type(app) == "table" then app.vsmBody = M.copyProfile(profile) end
+                end)
+            end
+        end
+        local target = rec
+        if target == nil or M.profileOf(target) == nil then target = { vsmBody = profile } end
+        local changed = M.applyProfile(z, target)
         if not neutralised[z] then
             neutralised[z] = true
             say(string.format("companion profile applied: height=%d shape=%d muscle=%d",
                 profile.height, profile.shape, profile.muscle))
+            local data = nil
+            pcall(function() data = z:getModData() end)
+            if type(data) == "table" and data[TOKEN] == nil then
+                say("companion captured without a morph token; look may need re-apply")
+            end
         end
         return changed
     end
@@ -672,7 +711,19 @@ function M.selftest()
         and data[MANAGED] == true and resets == 1)
     check("apply stable", M.applyProfile(actor, rec) == false and resets == 1)
     data[TOKEN] = "stale"
-    check("clear token", M.applyProfile(actor, rec) == true and data[TOKEN] == nil)
+    check("keep token", M.applyProfile(actor, rec) == false and data[TOKEN] == "stale" and resets == 1)
+    local changedRec = { vsmBody = M.copyProfile(neutral) }
+    changedRec.vsmBody.details = M.detailSet(neutral.details, 1, 5)
+    check("clear token", M.applyProfile(actor, changedRec) == true and data[TOKEN] == nil and resets == 2)
+    local emptyData = {}
+    local emptyActor = { getModData = function() return emptyData end }
+    check("capture empty", M.captureProfile(emptyActor) == nil)
+    local wantShape = math.max(slo, math.min(shi, 12))
+    local wantMuscle = math.max(mlo, math.min(mhi, 34))
+    local captureData = { [SHAPE] = 12, [MUSCLE] = 34 }
+    local captureActor = { getModData = function() return captureData end }
+    local captured = M.captureProfile(captureActor)
+    check("capture profile", captured ~= nil and captured.shape == wantShape and captured.muscle == wantMuscle)
     if #fails == 0 then return string.format("sizeselftest PASS (%d checks)", checks) end
     return string.format("sizeselftest FAIL (%d of %d): %s", #fails, checks, table.concat(fails, "; "))
 end

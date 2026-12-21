@@ -1348,6 +1348,7 @@ do
     end
 
     local function patch(body)
+        if not efzActive() then return false end
         if installed or body == nil then return installed end
         local zombie = false
         pcall(function() zombie = instanceof(body, "IsoZombie") == true end)
@@ -1382,6 +1383,7 @@ do
     end
 
     Events.OnGameStart.Add(function()
+        if not efzActive() then return end
         pcall(fromWorld)
         pcall(function() patch(Bridge ~= nil and Bridge.body or nil) end)
     end)
@@ -1408,6 +1410,7 @@ do
     end
 
     Events.OnTick.Add(function()
+        if not efzActive() then return end
         scanTicks = scanTicks + 1
         if scanTicks >= 30 then
             scanTicks = 0
@@ -1592,6 +1595,73 @@ do
     end
 
     Events.OnGameStart.Add(swmInstallAutoAll)
+end
+
+do
+BridgeCompatTcherno = BridgeCompatTcherno or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+
+local function active()
+    if type(PlaVar) == "table" then return true end
+    if getActivatedMods == nil then return true end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("TchernoLib") or mods:contains("\\TchernoLib")
+    end)
+    if not ok or on == nil then return true end
+    return on == true
+end
+
+function BridgeCompatTcherno.patchDontAttack()
+    if type(PlaVar) ~= "table" or type(PlaVar.onZombieUpdateDontAttack) ~= "function" then return false end
+    if PlaVar._swmDontAttackWrapped == PlaVar.onZombieUpdateDontAttack then return true end
+    local orig = PlaVar.onZombieUpdateDontAttack
+    if type(PlaVar._swmDontAttackWrapped) == "function" then
+        pcall(function() Events.OnZombieUpdate.Remove(PlaVar._swmDontAttackWrapped) end)
+    end
+    pcall(function() Events.OnZombieUpdate.Remove(orig) end)
+    local function wrapper(isoZombie)
+        if isoZombie == nil then return end
+        local target = nil
+        local ok = pcall(function() target = isoZombie:getTarget() end)
+        if not ok or target == nil then return end
+        local isPlayer = false
+        pcall(function() isPlayer = instanceof(target, "IsoPlayer") == true end)
+        if not isPlayer then return end
+        return orig(isoZombie)
+    end
+    PlaVar.onZombieUpdateDontAttack = wrapper
+    PlaVar._swmDontAttackWrapped = wrapper
+    pcall(function() Events.OnZombieUpdate.Add(wrapper) end)
+    print("[BridgeCompat] guarded TchernoLib don't-attack target type")
+    return true
+end
+
+Events.OnGameStart.Add(function()
+    retryTick = 0
+    installed = false
+    pcall(function()
+        if BridgeCompatTcherno.patchDontAttack() then installed = true end
+    end)
+end)
+
+Events.OnTick.Add(function()
+    if installed then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    if not active() then
+        installed = true
+        return
+    end
+    pcall(function()
+        if BridgeCompatTcherno.patchDontAttack() then installed = true end
+    end)
+end)
 end
 
 do
@@ -1855,5 +1925,474 @@ Events.OnTick.Add(function()
     retryTick = retryTick + 1
     if retryTick % RETRY_EVERY ~= 0 then return end
     pcall(BridgeCompatUrla.install)
+end)
+end
+
+do
+BridgeCompatILB42 = BridgeCompatILB42 or {}
+
+local MOD_ID = "ImmersiveLootingB42"
+local PREFIX = "ILB42_"
+local RETRY_EVERY = 60
+local MAX_DEPTH = 3
+
+local pending = nil
+local installed = false
+local logged = false
+local retryTick = 0
+local activeCache = nil
+local originals = {}
+local wrappers = {}
+
+local function log(text)
+    if BridgeLog ~= nil and type(BridgeLog.on) == "function" and BridgeLog.on() then
+        print("[BridgeCompat] " .. tostring(text))
+    end
+end
+
+local function active()
+    if activeCache ~= nil then return activeCache end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains(MOD_ID) or mods:contains("\\" .. MOD_ID)
+    end)
+    if not ok or on == nil then return false end
+    activeCache = on == true
+    return activeCache
+end
+
+local function isStateKey(k)
+    return type(k) == "string" and string.sub(k, 1, 6) == PREFIX
+end
+
+local function copyValue(v, depth)
+    local t = type(v)
+    if t == "nil" or t == "boolean" or t == "number" or t == "string" then return v end
+    if t ~= "table" then return nil end
+    if depth > MAX_DEPTH then return nil end
+    local out = {}
+    for k, val in pairs(v) do
+        local kt = type(k)
+        if kt == "string" or kt == "number" or kt == "boolean" then
+            local copied = copyValue(val, depth + 1)
+            if copied ~= nil then out[k] = copied end
+        end
+    end
+    return out
+end
+
+local function clear()
+    pending = nil
+end
+
+local function capture(sourceBody)
+    if sourceBody == nil then return 0 end
+    local count = 0
+    local map = nil
+    pcall(function()
+        if type(sourceBody.getModData) ~= "function" then return end
+        local md = sourceBody:getModData()
+        if type(md) ~= "table" then return end
+        local copied = {}
+        local n = 0
+        for k, v in pairs(md) do
+            if isStateKey(k) then
+                n = n + 1
+                local c = copyValue(v, 1)
+                if c ~= nil then copied[k] = c end
+            end
+        end
+        if n > 0 then
+            count = n
+            map = copied
+        end
+    end)
+    if map ~= nil then
+        pending = map
+        log("captured " .. tostring(count) .. " ILB42 key(s) from outgoing body")
+    end
+    return count
+end
+
+local function apply(body)
+    if body == nil or pending == nil then return 0 end
+    local count = 0
+    pcall(function()
+        if type(body.getModData) ~= "function" then return end
+        local md = body:getModData()
+        if type(md) ~= "table" then return end
+        for k, v in pairs(pending) do
+            local c = copyValue(v, 1)
+            if c ~= nil then
+                md[k] = c
+                count = count + 1
+            end
+        end
+    end)
+    pending = nil
+    if count > 0 then
+        log("carried " .. tostring(count) .. " ILB42 key(s) to replacement body")
+    end
+    return count
+end
+
+local function wrapDespawn()
+    if Bridge == nil or type(Bridge.despawn) ~= "function" then return false end
+    if wrappers.despawn ~= nil then return Bridge.despawn == wrappers.despawn end
+    local original = Bridge.despawn
+    originals.despawn = original
+    local wrapped = function(skipSave)
+        local prevBody = nil
+        pcall(function()
+            prevBody = Bridge.body
+            if Bridge.despawnByCommand == true then
+                clear()
+            elseif skipSave == true and Bridge.body ~= nil and Bridge.kind == "zombie" then
+                capture(Bridge.body)
+            end
+        end)
+        local r1, r2 = original(skipSave)
+        pcall(function()
+            if skipSave ~= true and prevBody ~= nil and not (BridgeParked ~= nil and BridgeParked.active) then
+                clear()
+            end
+        end)
+        return r1, r2
+    end
+    wrappers.despawn = wrapped
+    Bridge.despawn = wrapped
+    return true
+end
+
+local function wrapBodyGone()
+    if Bridge == nil or type(Bridge.bodyGone) ~= "function" then return false end
+    if wrappers.bodyGone ~= nil then return Bridge.bodyGone == wrappers.bodyGone end
+    local original = Bridge.bodyGone
+    originals.bodyGone = original
+    local wrapped = function()
+        pcall(function()
+            if Bridge.body ~= nil and Bridge.kind == "zombie"
+                and Bridge.despawnByCommand ~= true and Bridge.leaveAt == nil then
+                capture(Bridge.body)
+            end
+        end)
+        return original()
+    end
+    wrappers.bodyGone = wrapped
+    Bridge.bodyGone = wrapped
+    return true
+end
+
+local function wrapParkedExit()
+    if BridgeParked == nil or type(BridgeParked.exit) ~= "function" then return false end
+    if wrappers.parkedExit ~= nil then return BridgeParked.exit == wrappers.parkedExit end
+    local original = BridgeParked.exit
+    originals.parkedExit = original
+    local wrapped = function(why)
+        pcall(function()
+            if BridgeParked.active and BridgeParked.main ~= nil then
+                local parent = nil
+                pcall(function() parent = BridgeParked.main:getParent() end)
+                if parent ~= nil then capture(parent) end
+            end
+        end)
+        return original(why)
+    end
+    wrappers.parkedExit = wrapped
+    BridgeParked.exit = wrapped
+    return true
+end
+
+local function wrapSpawnZombie()
+    if Bridge == nil or type(Bridge.spawnZombie) ~= "function" then return false end
+    if wrappers.spawnZombie ~= nil then return Bridge.spawnZombie == wrappers.spawnZombie end
+    local original = Bridge.spawnZombie
+    originals.spawnZombie = original
+    local wrapped = function(px, py, pz)
+        local prevBody = nil
+        pcall(function() prevBody = Bridge.body end)
+        local r1, r2 = original(px, py, pz)
+        pcall(function()
+            if pending ~= nil and type(Bridge.alive) == "function" and Bridge.alive()
+                and Bridge.kind == "zombie" and Bridge.body ~= nil and Bridge.body ~= prevBody then
+                if Bridge.newLifePending == true then
+                    clear()
+                else
+                    apply(Bridge.body)
+                end
+            end
+        end)
+        return r1, r2
+    end
+    wrappers.spawnZombie = wrapped
+    Bridge.spawnZombie = wrapped
+    return true
+end
+
+local function wrapAdoptServerBody()
+    if Bridge == nil or type(Bridge.adoptServerBody) ~= "function" then return false end
+    if wrappers.adoptServerBody ~= nil then return Bridge.adoptServerBody == wrappers.adoptServerBody end
+    local original = Bridge.adoptServerBody
+    originals.adoptServerBody = original
+    local wrapped = function(zombie)
+        local prevBody = nil
+        pcall(function() prevBody = Bridge.body end)
+        local r1, r2 = original(zombie)
+        pcall(function()
+            if r1 == true and pending ~= nil and Bridge.body ~= nil
+                and Bridge.body ~= prevBody and Bridge.newLifePending ~= true then
+                apply(Bridge.body)
+            end
+        end)
+        return r1, r2
+    end
+    wrappers.adoptServerBody = wrapped
+    Bridge.adoptServerBody = wrapped
+    return true
+end
+
+local function install()
+    if not active() then return false end
+    local ok = true
+    if not wrapDespawn() then ok = false end
+    if not wrapBodyGone() then ok = false end
+    if not wrapParkedExit() then ok = false end
+    if not wrapSpawnZombie() then ok = false end
+    if not wrapAdoptServerBody() then ok = false end
+    if not ok then return false end
+    installed = true
+    if not logged then
+        logged = true
+        print("[BridgeCompat] ILB42 companion search state carry installed")
+    end
+    return true
+end
+
+function BridgeCompatILB42.status()
+    local count = 0
+    if pending ~= nil then
+        for _ in pairs(pending) do count = count + 1 end
+    end
+    return {
+        installed = installed == true,
+        active = active() == true,
+        pending = count,
+        despawn = wrappers.despawn ~= nil and Bridge ~= nil and Bridge.despawn == wrappers.despawn,
+        bodyGone = wrappers.bodyGone ~= nil and Bridge ~= nil and Bridge.bodyGone == wrappers.bodyGone,
+        parkedExit = wrappers.parkedExit ~= nil and BridgeParked ~= nil and BridgeParked.exit == wrappers.parkedExit,
+        spawnZombie = wrappers.spawnZombie ~= nil and Bridge ~= nil and Bridge.spawnZombie == wrappers.spawnZombie,
+        adoptServerBody = wrappers.adoptServerBody ~= nil and Bridge ~= nil and Bridge.adoptServerBody == wrappers.adoptServerBody,
+    }
+end
+
+function BridgeCompatILB42.uninstall()
+    if Bridge ~= nil then
+        if wrappers.despawn ~= nil and Bridge.despawn == wrappers.despawn then Bridge.despawn = originals.despawn end
+        if wrappers.bodyGone ~= nil and Bridge.bodyGone == wrappers.bodyGone then Bridge.bodyGone = originals.bodyGone end
+        if wrappers.spawnZombie ~= nil and Bridge.spawnZombie == wrappers.spawnZombie then Bridge.spawnZombie = originals.spawnZombie end
+        if wrappers.adoptServerBody ~= nil and Bridge.adoptServerBody == wrappers.adoptServerBody then Bridge.adoptServerBody = originals.adoptServerBody end
+    end
+    if BridgeParked ~= nil and wrappers.parkedExit ~= nil and BridgeParked.exit == wrappers.parkedExit then
+        BridgeParked.exit = originals.parkedExit
+    end
+    originals = {}
+    wrappers = {}
+    installed = false
+    logged = false
+    pending = nil
+    return true
+end
+
+Events.OnGameStart.Add(function()
+    pcall(function()
+        pending = nil
+        activeCache = nil
+        retryTick = 0
+        install()
+    end)
+end)
+
+if Events.OnGameStop ~= nil then
+    Events.OnGameStop.Add(function()
+        pcall(function()
+            pending = nil
+        end)
+    end)
+end
+
+Events.OnTick.Add(function()
+    if installed then return end
+    if not active() then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    pcall(install)
+end)
+end
+
+do
+BridgeCompatRVLife = BridgeCompatRVLife or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+
+function BridgeCompatRVLife.modActive()
+    if BridgeCompatRVLife.activeCache ~= nil then return BridgeCompatRVLife.activeCache end
+    if getActivatedMods == nil then return false end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("RVLife") or mods:contains("\\RVLife")
+    end)
+    if not ok or on == nil then return false end
+    BridgeCompatRVLife.activeCache = on == true
+    return BridgeCompatRVLife.activeCache
+end
+
+function BridgeCompatRVLife.holdTeleport()
+    local untilAt = BridgeCompatRVLife.quietUntil
+    if untilAt == nil then return false end
+    local ok, now = pcall(function() return getTimestampMs() end)
+    if not ok or type(now) ~= "number" then return false end
+    return now < untilAt
+end
+
+function BridgeCompatRVLife.installIsZombieNearby(rf)
+    if type(rf.IsZombieNearby) ~= "function" then return false end
+    if rf.IsZombieNearby == BridgeCompatRVLife.wrappedIsZombieNearby then return true end
+    local original = rf.IsZombieNearby
+    local function wrapper(entity)
+        if entity == nil then return false end
+        local square = nil
+        pcall(function() square = entity:getSquare() end)
+        if square == nil then return false end
+        local cx, cy, cz = square:getX(), square:getY(), square:getZ()
+        local cell = getCell()
+        if cell == nil then return original(entity) end
+        local companion = false
+        local other = false
+        for x = cx - 10, cx + 10 do
+            for y = cy - 10, cy + 10 do
+                local sq = cell:getGridSquare(x, y, cz)
+                if sq ~= nil then
+                    local objs = sq:getMovingObjects()
+                    if objs ~= nil then
+                        for i = 0, objs:size() - 1 do
+                            local obj = objs:get(i)
+                            if obj ~= nil and instanceof(obj, "IsoZombie") then
+                                if BridgeCompatKnox ~= nil and type(BridgeCompatKnox.isOurBody) == "function"
+                                        and BridgeCompatKnox.isOurBody(obj) then
+                                    companion = true
+                                else
+                                    other = true
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if not companion then return original(entity) end
+        return other
+    end
+    BridgeCompatRVLife.origIsZombieNearby = original
+    BridgeCompatRVLife.wrappedIsZombieNearby = wrapper
+    rf.IsZombieNearby = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installGetIn(rf)
+    if type(rf.GetInToRVLife) ~= "function" then return false end
+    if rf.GetInToRVLife == BridgeCompatRVLife.wrappedGetIn then return true end
+    local original = rf.GetInToRVLife
+    local function wrapper(player, vehicle)
+        local result = original(player, vehicle)
+        local inside = false
+        pcall(function()
+            if type(rf.CheckIfInRVLife) == "function" then inside = rf.CheckIfInRVLife(player) == true end
+        end)
+        if inside then
+            local ok, now = pcall(function() return getTimestampMs() end)
+            if ok and type(now) == "number" then
+                BridgeCompatRVLife.quietUntil = now + 2200
+            else
+                BridgeCompatRVLife.quietUntil = nil
+            end
+        end
+        return result
+    end
+    BridgeCompatRVLife.origGetIn = original
+    BridgeCompatRVLife.wrappedGetIn = wrapper
+    rf.GetInToRVLife = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installGetOut(rf)
+    if type(rf.GetOutFromRVLife) ~= "function" then return false end
+    if rf.GetOutFromRVLife == BridgeCompatRVLife.wrappedGetOut then return true end
+    local original = rf.GetOutFromRVLife
+    local function wrapper(player)
+        local result = original(player)
+        BridgeCompatRVLife.quietUntil = nil
+        return result
+    end
+    BridgeCompatRVLife.origGetOut = original
+    BridgeCompatRVLife.wrappedGetOut = wrapper
+    rf.GetOutFromRVLife = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installTeleport()
+    if type(Bridge) ~= "table" or type(Bridge.teleportToRed) ~= "function" then return false end
+    if Bridge.teleportToRed == BridgeCompatRVLife.wrappedTeleport then return true end
+    local original = Bridge.teleportToRed
+    local function wrapper(prefer)
+        if BridgeCompatRVLife.holdTeleport() then return "rv interior settling" end
+        return original(prefer)
+    end
+    BridgeCompatRVLife.origTeleport = original
+    BridgeCompatRVLife.wrappedTeleport = wrapper
+    Bridge.teleportToRed = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.install()
+    if not BridgeCompatRVLife.modActive() then return false end
+    local rf = rawget(_G, "RVLifeFunction")
+    if type(rf) ~= "table" then return false end
+    local a = BridgeCompatRVLife.installIsZombieNearby(rf)
+    local b = BridgeCompatRVLife.installGetIn(rf)
+    local c = BridgeCompatRVLife.installGetOut(rf)
+    local d = BridgeCompatRVLife.installTeleport()
+    if a and b and c and d then
+        if BridgeCompatRVLife.logged ~= true then
+            BridgeCompatRVLife.logged = true
+            print("[BridgeCompatRVLife] RV Life compatibility installed (companion excluded from zombie checks/push; teleport held)")
+        end
+        return true
+    end
+    return false
+end
+
+Events.OnGameStart.Add(function()
+    pcall(function()
+        retryTick = 0
+        installed = false
+        BridgeCompatRVLife.quietUntil = nil
+        if BridgeCompatRVLife.install() then installed = true end
+    end)
+end)
+
+Events.OnTick.Add(function()
+    if installed then return end
+    if not BridgeCompatRVLife.modActive() then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    pcall(function()
+        if BridgeCompatRVLife.install() then installed = true end
+    end)
 end)
 end

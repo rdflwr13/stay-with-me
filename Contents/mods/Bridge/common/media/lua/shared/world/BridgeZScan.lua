@@ -12,6 +12,7 @@ S.TAGS = {
     ["callout.scan"] = true,
     ["scan.frame"] = true,
     ["fight.crowd"] = true,
+    ["fight.snapshot"] = true,
     ["fight.pick"] = true,
     ["fight.extra"] = true,
     ["fight.shove"] = true,
@@ -20,6 +21,7 @@ S.TAGS = {
     ["gun.candidates"] = true,
     ["gun.target"] = true,
     ["gun.extra"] = true,
+    ["gun.fx"] = true,
     ["horde.count"] = true,
     ["horde.count.seen"] = true,
     ["horde.cone"] = true,
@@ -29,6 +31,7 @@ S.TAGS = {
     ["drive.exit"] = true,
     ["social.busy"] = true,
     ["moments.danger"] = true,
+    ["speech.noise"] = true,
     ["mood.calm"] = true,
     ["heal.threat"] = true,
     ["wash.threat"] = true,
@@ -907,11 +910,13 @@ S.TAG_AGE = {
     ["social.busy"] = "zscan",
     ["ambient.danger"] = "zscan",
     ["moments.danger"] = "zscan",
+    ["speech.noise"] = "zscan",
     ["drive.greet"] = "zscan",
     ["drive.exit"] = "zscan",
     ["fastforward.sight"] = "zscan",
     ["watch.others"] = "zscan",
     ["fight.crowd"] = "zscan",
+    ["fight.snapshot"] = "zscan",
     ["fight.pick"] = "zscan",
     ["fight.extra"] = "zscan",
     ["fight.shove"] = "zscan",
@@ -929,6 +934,7 @@ S.TAG_AGE = {
     ["scan.frame"] = "zscanTight",
     ["gun.friendlies"] = "zscan",
     ["gun.extra"] = "zscanTight",
+    ["gun.fx"] = "zscanShort",
     ["sleep.calm"] = "zscanTight",
     ["aim.beyond"] = "zscanTight",
     ["sleep.only"] = "zscanTight",
@@ -1196,6 +1202,17 @@ local function refsOf(s, idxs)
     return arr
 end
 
+local function resultList(s, idxs, opts)
+    if type(opts) == "table" and type(opts.out) == "table" then
+        local out = opts.out
+        local n = #idxs
+        for i = 1, n do out[i] = s.refs[idxs[i]] end
+        for i = n + 1, #out do out[i] = nil end
+        return adapter(out)
+    end
+    return adapter(refsOf(s, idxs))
+end
+
 function S.invalidate(reason)
     local r = reason or "start"
     if r ~= "tick" and r ~= "cell" and r ~= "start" then r = "start" end
@@ -1248,7 +1265,7 @@ function S.near(x, y, r, opts)
     else
         finishQuery("near", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 function S.nearUnion(x1, y1, x2, y2, r, opts)
@@ -1292,7 +1309,7 @@ function S.nearUnion(x1, y1, x2, y2, r, opts)
     else
         finishQuery("union", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 function S.cone(x, y, fx, fy, minD, maxD, half, opts)
@@ -1335,7 +1352,7 @@ function S.cone(x, y, fx, fy, minD, maxD, half, opts)
     else
         finishQuery("cone", tag, #idxs, 0, #idxs, 0, 0, nowMs() - started)
     end
-    return toList(refsOf(s, idxs), opts)
+    return resultList(s, idxs, opts)
 end
 
 local function countCore(s, x, y, czz, r, filterOrProfile, seeA, seeB, tol)

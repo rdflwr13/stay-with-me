@@ -179,6 +179,10 @@ local MIRROR_FLAT = 1
 local mirrorWasAttacking = false
 local function mirrorTick()
     if Bridge == nil or not Bridge.mp then return end
+    if type(Bridge.companionUpdateDue) == "function"
+            and not Bridge.companionUpdateDue(BridgeShare, "mirrorNext", 2) then
+        return
+    end
     local red = owner()
     if red == nil then return end
     local attacking = false

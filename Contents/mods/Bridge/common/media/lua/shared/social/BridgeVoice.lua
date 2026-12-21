@@ -22,6 +22,16 @@ BridgeVoice.ZOMBIE_ALIASES = {
 }
 
 local ALIASES = BridgeVoice.ZOMBIE_ALIASES
+local FEMALE_ALIASES = {}
+local MALE_ALIASES = {}
+for i = 1, #ALIASES do
+    local alias = ALIASES[i]
+    if string.sub(alias, 1, 1) == "F" then
+        FEMALE_ALIASES[#FEMALE_ALIASES + 1] = alias
+    else
+        MALE_ALIASES[#MALE_ALIASES + 1] = alias
+    end
+end
 
 local prefixAt = setmetatable({}, { __mode = "k" })
 local prefixOk = setmetatable({}, { __mode = "k" })
@@ -85,8 +95,13 @@ function BridgeVoice.suppress(body)
     local emitter = nil
     pcall(function() emitter = body:getEmitter() end)
     if emitter == nil then return false end
-    for i = 1, #ALIASES do
-        pcall(stopAlias, emitter, ALIASES[i])
+    local list = ALIASES
+    local okF, female = pcall(body.isFemale, body)
+    if okF then
+        if female == true then list = FEMALE_ALIASES else list = MALE_ALIASES end
+    end
+    for i = 1, #list do
+        pcall(stopAlias, emitter, list[i])
     end
     return true
 end

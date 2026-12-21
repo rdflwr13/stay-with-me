@@ -1652,14 +1652,19 @@ function BridgeRoute.openingWay(body, gx, gy, gz)
         end
         local passedOff = BridgeMove.DOOR ~= nil and BridgeMove.DOOR.PASSED or 0.5
         if cur.exitedAt == nil then cur.exitedAt = Bridge.time end
-        if BridgeLog ~= nil and BridgeLog.on() then
-            ev("route.opening.off", {
-                off = off, sign = sign, passedOff = passedOff,
-                doorSq = doorSq ~= nil and { x = doorSq:getX(), y = doorSq:getY(), z = doorSq:getZ() } or nil,
-                far = { x = cur.far:getX(), y = cur.far:getY() },
-                body = { x = body:getX(), y = body:getY() },
-                objNil = cur.obj == nil and 1 or 0,
-                fn = "BridgeRoute.openingWay" })
+        local offSig = tostring(cur.key) .. "|" .. tostring(cur.exitedAt) .. "|" .. tostring(sign)
+            .. "|" .. tostring(cur.obj == nil) .. "|" .. tostring(off >= 0) .. "|" .. tostring(off >= passedOff)
+        if BridgeRoute.openingOffSig ~= offSig then
+            BridgeRoute.openingOffSig = offSig
+            if BridgeLog ~= nil and BridgeLog.on() then
+                ev("route.opening.off", {
+                    off = off, sign = sign, passedOff = passedOff,
+                    doorSq = doorSq ~= nil and { x = doorSq:getX(), y = doorSq:getY(), z = doorSq:getZ() } or nil,
+                    far = { x = cur.far:getX(), y = cur.far:getY() },
+                    body = { x = body:getX(), y = body:getY() },
+                    objNil = cur.obj == nil and 1 or 0,
+                    fn = "BridgeRoute.openingWay" })
+            end
         end
         if windowExited or off >= passedOff or (Bridge.time - cur.exitedAt) > 240 then
             local z = math.floor(gz)
@@ -2424,7 +2429,12 @@ function BridgeRoute.followPolicy(body)
         tx, ty, tz, kind, along = BridgeMove.followTarget(body, red)
         local tail = 0
         if tx ~= nil and kind ~= "player" then tail = along - dist2d(body:getX(), body:getY(), tx, ty) end
-        F.cache = { tick = Bridge.time, body = body, x = tx, y = ty, z = tz, kind = kind, tail = tail }
+        if cache == nil then
+            cache = {}
+            F.cache = cache
+        end
+        cache.tick, cache.body, cache.x, cache.y, cache.z, cache.kind, cache.tail =
+            Bridge.time, body, tx, ty, tz, kind, tail
     end
 
     local nav = BridgeRoute.state
@@ -4223,17 +4233,44 @@ function BridgeRoute.step(body)
                 end
             end
             local hist = BridgeMove.redHist
-            local lastH = hist and hist[#hist] or nil
-            local raw = lastH ~= nil and dist2d(lastH.x, lastH.y, px, py) / el or 0
-            if hist == nil or raw >= 0.5 then
-                hist = {}
+            if hist == nil then
+                hist = { items = {}, head = 1, n = 0 }
                 BridgeMove.redHist = hist
+            end
+            local cap = 512
+            local items = hist.items
+            local lastH = nil
+            if hist.n > 0 then
+                lastH = items[((hist.head + hist.n - 2) % cap) + 1]
+            end
+            local raw = lastH ~= nil and dist2d(lastH.x, lastH.y, px, py) / el or 0
+            if hist.n == 0 or raw >= 0.5 then
+                hist.items = {}
+                hist.head = 1
+                hist.n = 0
+                items = hist.items
                 BridgeMove.redStep = raw
             end
-            hist[#hist + 1] = { t = Bridge.time, x = px, y = py }
-            while #hist > 2 and hist[2].t <= Bridge.time - 5 do table.remove(hist, 1) end
-            local h0 = hist[1]
-            if Bridge.time - h0.t > 0 then
+            while hist.n > 2 do
+                local first = items[hist.head]
+                if first == nil or first.t > Bridge.time - 5 then break end
+                hist.head = (hist.head % cap) + 1
+                hist.n = hist.n - 1
+            end
+            if hist.n >= cap then
+                hist.head = (hist.head % cap) + 1
+                hist.n = hist.n - 1
+            end
+            local pos = ((hist.head + hist.n - 1) % cap) + 1
+            local entry = items[pos]
+            if entry == nil then
+                entry = {}
+                items[pos] = entry
+            end
+            entry.t, entry.x, entry.y = Bridge.time, px, py
+            hist.n = hist.n + 1
+            local h0 = items[hist.head]
+            if h0 ~= nil and Bridge.time - h0.t > 0 then
                 BridgeMove.redStep = dist2d(h0.x, h0.y, px, py) / (Bridge.time - h0.t)
             end
             BridgeMove.redPrevSlot.x, BridgeMove.redPrevSlot.y, BridgeMove.redPrevSlot.t = px, py, Bridge.time

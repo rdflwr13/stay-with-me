@@ -34,11 +34,19 @@ local function cleanMeetMode(value)
     if n == nil then return 1 end
     n = math.floor(n)
     if n < 1 then return 1 end
-    if n > 3 then return 3 end
+    if n > 4 then return 4 end
     return n
 end
 
 local function cleanMeetDays(value)
+    local n = tonumber(value)
+    if n == nil then return 1 end
+    n = math.floor(n)
+    if n < 1 then return 1 end
+    return n
+end
+
+local function cleanMeetHours(value)
     local n = tonumber(value)
     if n == nil then return 1 end
     n = math.floor(n)
@@ -61,7 +69,7 @@ local function cleanMeetTown(value)
 end
 
 local function cleanMeetDistance(value)
-    if value == "far" or value == "very_far" then return value end
+    if value == "far" or value == "very_far" or value == "random" then return value end
     return "close"
 end
 
@@ -315,11 +323,12 @@ function BridgePregame.readDraft()
         options = BridgePregame.optionsFromText(fields.OPTIONS),
         meetMode = cleanMeetMode(fields.MEET_MODE),
         meetDays = cleanMeetDays(fields.MEET_DAYS),
+        meetHours = cleanMeetHours(fields.MEET_HOURS),
         meetHint = cleanMeetHint(fields.MEET_HINT),
         meetTown = cleanMeetTown(fields.MEET_TOWN),
         meetDistance = cleanMeetDistance(fields.MEET_DISTANCE),
         meetPresent = fields.MEET_MODE ~= nil or fields.MEET_DAYS ~= nil or fields.MEET_HINT ~= nil
-            or fields.MEET_TOWN ~= nil or fields.MEET_DISTANCE ~= nil,
+            or fields.MEET_HOURS ~= nil or fields.MEET_TOWN ~= nil or fields.MEET_DISTANCE ~= nil,
     }
     draft.store = { gender = gender }
     local voiceF, voiceM = nil, nil
@@ -390,6 +399,7 @@ function BridgePregame.writeDraft(draft)
         "OPTIONS=" .. esc(BridgePregame.optionsText(draft.options)),
         "MEET_MODE=" .. tostring(cleanMeetMode(draft.meetMode)),
         "MEET_DAYS=" .. tostring(cleanMeetDays(draft.meetDays)),
+        "MEET_HOURS=" .. tostring(cleanMeetHours(draft.meetHours)),
         "MEET_HINT=" .. tostring(cleanMeetHint(draft.meetHint)),
         "MEET_TOWN=" .. esc(cleanMeetTown(draft.meetTown)),
         "MEET_DISTANCE=" .. esc(cleanMeetDistance(draft.meetDistance)),
@@ -545,6 +555,7 @@ function BridgePregame.newDraft()
         options = BridgePregame.defaultOptions(),
         meetMode = 1,
         meetDays = 1,
+        meetHours = 1,
         meetHint = 1,
         meetTown = "near",
         meetDistance = "close",
@@ -572,6 +583,7 @@ function BridgePregame.readMeetOptions()
     return {
         mode = cleanMeetMode(draft.meetMode),
         days = cleanMeetDays(draft.meetDays),
+        hours = cleanMeetHours(draft.meetHours),
         hint = cleanMeetHint(draft.meetHint),
         town = cleanMeetTown(draft.meetTown),
         distance = cleanMeetDistance(draft.meetDistance),
@@ -743,6 +755,7 @@ function BridgePregame.consumeInto(store, force)
         if draft.meetPresent == true then
             store.meetMode = cleanMeetMode(draft.meetMode)
             store.meetDays = cleanMeetDays(draft.meetDays)
+            store.meetHours = cleanMeetHours(draft.meetHours)
             store.meetHint = cleanMeetHint(draft.meetHint)
             store.meetTown = cleanMeetTown(draft.meetTown)
             store.meetDistance = cleanMeetDistance(draft.meetDistance)
@@ -757,6 +770,8 @@ function BridgePregame.consumeInto(store, force)
                     store.meetResolved = nil
                     if store.meetMode == 3 then
                         store.meetAt = meetWorldAge() + store.meetDays * 24
+                    elseif store.meetMode == 4 then
+                        store.meetAt = meetWorldAge() + store.meetHours
                     else
                         store.meetAt = 0
                     end
@@ -1508,6 +1523,7 @@ function BridgePregameScreen:createChildren()
     self.meetWhenText = tr("PregameMeetWhen", "When")
     self.meetHintText = tr("PregameMeetHint", "Hint")
     self.meetDaysText = tr("PregameMeetDays", "Days")
+    self.meetHoursText = tr("PregameMeetHours", "Hours")
     self.meetWhereText = tr("PregameMeetWhere", "Where")
     self.meetDistanceText = tr("PregameMeetDistance", "Distance")
     self.meetModeCombo = ISComboBox:new(0, 0, 10, BTN_H, self, BridgePregameScreen.onMeetMode)
@@ -1515,6 +1531,7 @@ function BridgePregameScreen:createChildren()
     self.meetModeCombo:addOptionWithData(tr("PregameMeetWithYou", "With you at the start"), 1)
     self.meetModeCombo:addOptionWithData(tr("PregameMeetNearby", "Spawns nearby"), 2)
     self.meetModeCombo:addOptionWithData(tr("PregameMeetLater", "Meet them days later"), 3)
+    self.meetModeCombo:addOptionWithData(tr("PregameMeetLaterHours", "Meet them hours later"), 4)
     self:addChild(self.meetModeCombo)
 
     self.meetDaysEntry = ISTextEntryBox:new("1", 0, 0, 80, BTN_H)
@@ -1525,6 +1542,15 @@ function BridgePregameScreen:createChildren()
     self.meetDaysEntry.onTextChangeFunction = BridgePregameScreen.onMeetDaysText
     self.meetDaysEntry.target = self
     self:addChild(self.meetDaysEntry)
+
+    self.meetHoursEntry = ISTextEntryBox:new("1", 0, 0, 80, BTN_H)
+    self.meetHoursEntry:initialise()
+    self.meetHoursEntry:instantiate()
+    pcall(function() self.meetHoursEntry:setOnlyNumbers(true) end)
+    pcall(function() self.meetHoursEntry:setMaxTextLength(6) end)
+    self.meetHoursEntry.onTextChangeFunction = BridgePregameScreen.onMeetHoursText
+    self.meetHoursEntry.target = self
+    self:addChild(self.meetHoursEntry)
 
     self.meetWhereCombo = ISComboBox:new(0, 0, 10, BTN_H, self, BridgePregameScreen.onMeetWhere)
     self.meetWhereCombo:initialise()
@@ -1542,6 +1568,7 @@ function BridgePregameScreen:createChildren()
     self.meetDistanceCombo:addOptionWithData(tr("PregameMeetClose", "Close"), "close")
     self.meetDistanceCombo:addOptionWithData(tr("PregameMeetFar", "Far"), "far")
     self.meetDistanceCombo:addOptionWithData(tr("PregameMeetVeryFar", "Very far"), "very_far")
+    self.meetDistanceCombo:addOptionWithData(tr("PregameMeetRandom", "Random"), "random")
     self:addChild(self.meetDistanceCombo)
 
     self.meetHintCombo = ISComboBox:new(0, 0, 10, BTN_H, self, BridgePregameScreen.onMeetHint)
@@ -1921,6 +1948,7 @@ function BridgePregameScreen:refresh()
     if self.aimCombo ~= nil then self.aimCombo:selectData(opts.aimSense) end
     if self.meetModeCombo ~= nil then self.meetModeCombo:selectData(cleanMeetMode(draft.meetMode)) end
     if self.meetDaysEntry ~= nil then self.meetDaysEntry:setText(tostring(cleanMeetDays(draft.meetDays))) end
+    if self.meetHoursEntry ~= nil then self.meetHoursEntry:setText(tostring(cleanMeetHours(draft.meetHours))) end
     if self.meetWhereCombo ~= nil then self.meetWhereCombo:selectData(cleanMeetTown(draft.meetTown)) end
     if self.meetDistanceCombo ~= nil then self.meetDistanceCombo:selectData(cleanMeetDistance(draft.meetDistance)) end
     if self.meetHintCombo ~= nil then self.meetHintCombo:selectData(cleanMeetHint(draft.meetHint)) end
@@ -2342,6 +2370,7 @@ function BridgePregameScreen:layoutRight()
     local meetMode = cleanMeetMode(self.draft and self.draft.meetMode)
     local meetTown = cleanMeetTown(self.draft and self.draft.meetTown)
     local showDays = meetMode == 3
+    local showHours = meetMode == 4
     local showWhere = meetMode ~= 1
     local showDistance = showWhere and meetTown == "near"
     local showHint = meetMode ~= 1
@@ -2350,7 +2379,7 @@ function BridgePregameScreen:layoutRight()
     if meetLabelW > math.floor(w * 0.45) then meetLabelW = math.floor(w * 0.45) end
     local meetW = w - meetLabelW
     if meetW < 70 then meetW = 70 end
-    local meetRows = 1 + (showDays and 1 or 0) + (showWhere and 1 or 0)
+    local meetRows = 1 + (showDays and 1 or 0) + (showHours and 1 or 0) + (showWhere and 1 or 0)
         + (showDistance and 1 or 0) + (showHint and 1 or 0)
     local meetH = FONT_S + 6 + 5 + (BTN_H + 3) * meetRows
     local meetTop = self.contentBottom - meetH
@@ -2467,6 +2496,7 @@ function BridgePregameScreen:layoutRight()
     local meetMode = cleanMeetMode(self.draft and self.draft.meetMode)
     local meetTown = cleanMeetTown(self.draft and self.draft.meetTown)
     local showDays = meetMode == 3
+    local showHours = meetMode == 4
     local showWhere = meetMode ~= 1
     local showDistance = showWhere and meetTown == "near"
     local showHint = meetMode ~= 1
@@ -2475,7 +2505,7 @@ function BridgePregameScreen:layoutRight()
     if meetLabelW > math.floor(w * 0.45) then meetLabelW = math.floor(w * 0.45) end
     local meetW = w - meetLabelW
     if meetW < 70 then meetW = 70 end
-    local rows = 1 + (showDays and 1 or 0) + (showWhere and 1 or 0)
+    local rows = 1 + (showDays and 1 or 0) + (showHours and 1 or 0) + (showWhere and 1 or 0)
         + (showDistance and 1 or 0) + (showHint and 1 or 0)
     local my = meetTop
     self.meetHeadingY = my
@@ -2500,6 +2530,18 @@ function BridgePregameScreen:layoutRight()
     else
         self.meetDaysLabelY = nil
         if self.meetDaysEntry ~= nil then self.meetDaysEntry:setVisible(false) end
+    end
+    if showHours and self.meetHoursEntry ~= nil then
+        self.meetHoursLabelY = my + 3
+        self.meetHoursEntry:setVisible(true)
+        self.meetHoursEntry:setX(x + meetLabelW)
+        self.meetHoursEntry:setY(my)
+        self.meetHoursEntry:setWidth(math.min(90, meetW))
+        self.meetHoursEntry:setHeight(BTN_H)
+        my = my + BTN_H + 3
+    else
+        self.meetHoursLabelY = nil
+        if self.meetHoursEntry ~= nil then self.meetHoursEntry:setVisible(false) end
     end
     if showWhere and self.meetWhereCombo ~= nil then
         self.meetWhereLabelY = my + 3
@@ -2543,6 +2585,7 @@ function BridgePregameScreen:layoutRight()
     right[#right + 1] = self.aimCombo
     right[#right + 1] = self.meetModeCombo
     right[#right + 1] = self.meetDaysEntry
+    right[#right + 1] = self.meetHoursEntry
     right[#right + 1] = self.meetWhereCombo
     right[#right + 1] = self.meetDistanceCombo
     right[#right + 1] = self.meetHintCombo
@@ -2738,6 +2781,9 @@ function BridgePregameScreen:render()
     end
     if self.meetDaysLabelY ~= nil then
         self:drawText(self.meetDaysText or "Days", self.rightX, self.meetDaysLabelY, 0.82, 0.82, 0.82, 1, UIFont.Small)
+    end
+    if self.meetHoursLabelY ~= nil then
+        self:drawText(self.meetHoursText or "Hours", self.rightX, self.meetHoursLabelY, 0.82, 0.82, 0.82, 1, UIFont.Small)
     end
     if self.meetWhereLabelY ~= nil then
         self:drawText(self.meetWhereText or "Where", self.rightX, self.meetWhereLabelY, 0.82, 0.82, 0.82, 1, UIFont.Small)
@@ -3436,6 +3482,9 @@ function BridgePregameScreen:onMeetMode(combo)
     if value == 3 then
         self.draft.meetDays = cleanMeetDays(self.draft.meetDays)
         if self.meetDaysEntry ~= nil then self.meetDaysEntry:setText(tostring(self.draft.meetDays)) end
+    elseif value == 4 then
+        self.draft.meetHours = cleanMeetHours(self.draft.meetHours)
+        if self.meetHoursEntry ~= nil then self.meetHoursEntry:setText(tostring(self.draft.meetHours)) end
     end
     self:layout()
 end
@@ -3444,6 +3493,12 @@ function BridgePregameScreen.onMeetDaysText(screen, box)
     if screen == nil or box == nil or screen.filling or screen.draft == nil then return end
     local n = tonumber(box:getText())
     if n ~= nil and n >= 1 then screen.draft.meetDays = math.floor(n) end
+end
+
+function BridgePregameScreen.onMeetHoursText(screen, box)
+    if screen == nil or box == nil or screen.filling or screen.draft == nil then return end
+    local n = tonumber(box:getText())
+    if n ~= nil and n >= 1 then screen.draft.meetHours = math.floor(n) end
 end
 
 function BridgePregameScreen:onMeetWhere(combo)
@@ -3495,6 +3550,11 @@ function BridgePregameScreen:captureSettings()
         local ok, text = pcall(function() return self.meetDaysEntry:getText() end)
         local days = ok and tonumber(text) or nil
         if days ~= nil and days >= 1 then draft.meetDays = cleanMeetDays(days) end
+    end
+    if self.meetHoursEntry ~= nil then
+        local ok, text = pcall(function() return self.meetHoursEntry:getText() end)
+        local hours = ok and tonumber(text) or nil
+        if hours ~= nil and hours >= 1 then draft.meetHours = cleanMeetHours(hours) end
     end
     local town = readData(self.meetWhereCombo)
     if town ~= nil then draft.meetTown = cleanMeetTown(town) end

@@ -332,8 +332,10 @@ local function trackStep(body)
     if prev ~= nil then
         local dx, dy = px - prev.x, py - prev.y
         if dx * dx + dy * dy > 0.0001 then BridgeMove.stepTick = Bridge.time end
+        prev.x, prev.y = px, py
+    else
+        BridgeMove.stepPos = { x = px, y = py }
     end
-    BridgeMove.stepPos = { x = px, y = py }
     setStride(body, BridgeMove.pathing and (Bridge.time - BridgeMove.stepTick) < 20)
 end
 
@@ -3647,51 +3649,55 @@ end
 
 
 
+local doorNearSq, doorNearDoors, doorNearAt = nil, nil, nil
+
 function BridgeMove.rememberDoorNear(body)
     if body == nil then return end
     local cur = body:getCurrentSquare()
     if cur == nil then return end
-    local cell = getCell()
-    local cx, cy, cz = cur:getX(), cur:getY(), cur:getZ()
-    for dx = 0, 0 do
-        for dy = 0, 0 do
-            local sq = cell:getGridSquare(cx + dx, cy + dy, cz)
-            if sq ~= nil then
-                local objects = sq:getObjects()
-                for i = 0, objects:size() - 1 do
-                    local object = objects:get(i)
-                    if DOOR.isDoor(object) then
-                        local open = false
-                        pcall(function() open = object:IsOpen() end)
-                        if open then
-                            local have = false
-                            for _, r in ipairs(BridgeMove.opened) do
-                                if r.door == object then have = true end
-                            end
-                            if not have and not BridgeMove.doorIgnored(object) then
-                                local adopted = false
-                                pcall(function()
-                                    local kind = DOOR.doorKind(object)
-                                    local cells, north = DOOR.doorCells(object, kind)
-                                    local anchor = DOOR.doorAnchor(object, kind)
-                                    BridgeMove.rememberDoor(body, anchor, kind, cells, north, false)
-                                    adopted = true
-                                end)
-                                if adopted then
-                                    local dox, doy, ddist = -1, -1, -1
-                                    pcall(function()
-                                        local dsq = object:getSquare()
-                                        if dsq ~= nil then dox, doy = dsq:getX(), dsq:getY() end
-                                        local ocx, ocy = BridgeDoors.center(object)
-                                        if ocx ~= nil and ocy ~= nil then
-                                            ddist = math.sqrt((body:getX() - ocx) ^ 2 + (body:getY() - ocy) ^ 2)
-                                        end
-                                    end)
-                                    log(sformat("door adopt at %d,%d d=%.2f body=%.2f,%.2f", dox, doy, ddist, body:getX(), body:getY()))
-                                end
-                            end
+    local now = Bridge.time or 0
+    if doorNearSq ~= cur or doorNearAt == nil or now < doorNearAt or now - doorNearAt >= 120 then
+        local doors = {}
+        local objects = cur:getObjects()
+        if objects ~= nil then
+            local total = objects:size()
+            for i = 0, total - 1 do
+                local object = objects:get(i)
+                if DOOR.isDoor(object) then doors[#doors + 1] = object end
+            end
+        end
+        doorNearSq, doorNearDoors, doorNearAt = cur, doors, now
+    end
+    if doorNearDoors == nil or #doorNearDoors == 0 then return end
+    for i = 1, #doorNearDoors do
+        local object = doorNearDoors[i]
+        local open = false
+        pcall(function() open = object:IsOpen() end)
+        if open then
+            local have = false
+            for _, r in ipairs(BridgeMove.opened) do
+                if r.door == object then have = true end
+            end
+            if not have and not BridgeMove.doorIgnored(object) then
+                local adopted = false
+                pcall(function()
+                    local kind = DOOR.doorKind(object)
+                    local cells, north = DOOR.doorCells(object, kind)
+                    local anchor = DOOR.doorAnchor(object, kind)
+                    BridgeMove.rememberDoor(body, anchor, kind, cells, north, false)
+                    adopted = true
+                end)
+                if adopted then
+                    local dox, doy, ddist = -1, -1, -1
+                    pcall(function()
+                        local dsq = object:getSquare()
+                        if dsq ~= nil then dox, doy = dsq:getX(), dsq:getY() end
+                        local ocx, ocy = BridgeDoors.center(object)
+                        if ocx ~= nil and ocy ~= nil then
+                            ddist = math.sqrt((body:getX() - ocx) ^ 2 + (body:getY() - ocy) ^ 2)
                         end
-                    end
+                    end)
+                    log(sformat("door adopt at %d,%d d=%.2f body=%.2f,%.2f", dox, doy, ddist, body:getX(), body:getY()))
                 end
             end
         end

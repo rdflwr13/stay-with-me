@@ -262,6 +262,43 @@ local function readIdleKind(b)
     return BridgeWeapon.idleKind(b)
 end
 
+local function idleAnimTick(body, moving, asn, bump)
+    local kind = "none"
+    local okKind, k = pcall(readIdleKind, body)
+    if okKind then kind = k end
+    local idleReady = Bridge.pose == nil and (asn == "idle" or bump == "Stand")
+        and not (BridgeFastForward ~= nil and BridgeFastForward.active())
+
+    if not moving and idleReady then
+        if (Bridge.time - Bridge.idleSince) > 600 and Bridge.time >= Bridge.nextIdleAnim then
+            if kind == "none" then
+                local out = false
+                pcall(function() out = BridgeWeapon.isOut(body) end)
+                if not out then
+                    local anims = CFG.ARMED.IDLE.none
+                    local pick = anims[1 + ZombRand(#anims)]
+                    pcall(function() body:setBumpType(pick) end)
+                    log(string.format("idle start %s kind=none t=%d", pick, Bridge.tick))
+                end
+            end
+            Bridge.nextIdleAnim = Bridge.time + 900 + ZombRand(900)
+        end
+        if kind == "none" then
+            Bridge.armedIdleSince = Bridge.time
+        elseif armedIdleReady(body, kind) then
+            local pool = CFG.ARMED.IDLE[kind]
+            if pool ~= nil then
+                local pick = pool[1 + ZombRand(#pool)]
+                pcall(function() body:setBumpType(pick) end)
+                log(string.format("idle start %s kind=%s t=%d", pick, tostring(kind), Bridge.tick))
+                Bridge.nextArmedIdleAnim = Bridge.time + CFG.ARMED.COOLDOWN + ZombRand(CFG.ARMED.COOLDOWN_RAND)
+            end
+        end
+    elseif not moving then
+        Bridge.armedIdleSince = Bridge.time
+    end
+end
+
 local function updateZombieBody(body)
     if BridgeGore ~= nil then pcall(BridgeGore.guard, body) end
     Bridge.zombieTicks = Bridge.zombieTicks + 1
@@ -327,7 +364,7 @@ local function updateZombieBody(body)
 
 
 
-    applyOnce("eat", function() clearBodyEat(body) end)
+    pcall(clearBodyEat, body)
 
     if not Bridge.mortal then applyOnce("avoidDamage", function() body:setAvoidDamage(true) end) end
     Bridge.noFire(body)
@@ -418,8 +455,9 @@ local function updateZombieBody(body)
     local okFootBump, footBumpRaw = pcall(body.getBumpType, body)
     if okFootBump then footBump = tostring(footBumpRaw) end
     local followBack = BridgeMove ~= nil and BridgeMove.backActive == true
-    if not followBack and not (BridgeFight ~= nil and BridgeFight.state == "step" and BridgeFight.stepBump ~= nil
-            and footBump == BridgeFight.stepBump) then
+    local meleeBump = BridgeMelee ~= nil and type(BridgeMelee.ownsBump) == "function"
+        and BridgeMelee.ownsBump() == true
+    if not followBack and not meleeBump then
         pcall(body.setAnimatingBackwards, body, false)
     end
     pcall(BridgeVoice.applyPrefix, body)
@@ -1045,7 +1083,12 @@ local function updateZombieBody(body)
         okFight, fighting = pcall(bodyFightUpdate, body)
     end
     handProbe(body, "fight")
-    if not okFight then BridgeFight.info = "error: " .. tostring(fighting) Bridge.logError("fight", fighting) end
+    if not okFight then
+        if BridgeMelee ~= nil and type(BridgeMelee.publishFacade) == "function" then
+            pcall(BridgeMelee.publishFacade, { info = "error: " .. tostring(fighting) })
+        end
+        Bridge.logError("fight", fighting)
+    end
     if okFight and fighting then
         Bridge.pose = nil
         return
@@ -1143,40 +1186,7 @@ local function updateZombieBody(body)
         Bridge.armedIdleSince = Bridge.time
     end
 
-    local kind = "none"
-    local okKind, k = pcall(readIdleKind, body)
-    if okKind then kind = k end
-    local idleReady = Bridge.pose == nil and (asn == "idle" or bump == "Stand")
-        and not (BridgeFastForward ~= nil and BridgeFastForward.active())
-
-    if not moving and idleReady then
-        if (Bridge.time - Bridge.idleSince) > 600 and Bridge.time >= Bridge.nextIdleAnim then
-            if kind == "none" then
-                local out = false
-                pcall(function() out = BridgeWeapon.isOut(body) end)
-                if not out then
-                    local anims = CFG.ARMED.IDLE.none
-                    local pick = anims[1 + ZombRand(#anims)]
-                    pcall(function() body:setBumpType(pick) end)
-                    log(string.format("idle start %s kind=none t=%d", pick, Bridge.tick))
-                end
-            end
-            Bridge.nextIdleAnim = Bridge.time + 900 + ZombRand(900)
-        end
-        if kind == "none" then
-            Bridge.armedIdleSince = Bridge.time
-        elseif armedIdleReady(body, kind) then
-            local pool = CFG.ARMED.IDLE[kind]
-            if pool ~= nil then
-                local pick = pool[1 + ZombRand(#pool)]
-                pcall(function() body:setBumpType(pick) end)
-                log(string.format("idle start %s kind=%s t=%d", pick, tostring(kind), Bridge.tick))
-                Bridge.nextArmedIdleAnim = Bridge.time + CFG.ARMED.COOLDOWN + ZombRand(CFG.ARMED.COOLDOWN_RAND)
-            end
-        end
-    elseif not moving then
-        Bridge.armedIdleSince = Bridge.time
-    end
+    idleAnimTick(body, moving, asn, bump)
 
     if Bridge.mode ~= "follow" and Bridge.target == nil then
         BridgeMove.followDebug("main-exit", body, "not-follow")
@@ -1189,7 +1199,11 @@ local function updateZombieBody(body)
 
     BridgeMove.followDebug("main-before-update", body, "call")
     local m1 = probeT()
-    BridgeRoute.step(body)
+    local meleeMove = BridgeMelee ~= nil and type(BridgeMelee.ownsMove) == "function"
+        and BridgeMelee.ownsMove() == true
+    if not meleeMove then
+        BridgeRoute.step(body)
+    end
     probeAdd("move", m1, probeT())
     handProbe(body, "frame end")
 end
@@ -1925,6 +1939,11 @@ function Bridge.onZombieUpdate(zombie)
         Bridge.follow = true
         Bridge.hideBody(zombie, false)
         log("adopted existing body")
+    end
+    if Bridge.body ~= zombie then
+        release(zombie)
+        log("released stray NotAloneBody zombie")
+        return
     end
     runBodyUpdate(zombie, BridgeData.owner())
 end

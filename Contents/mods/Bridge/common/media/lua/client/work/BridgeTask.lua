@@ -2268,6 +2268,15 @@ function BridgeTask.digSoundFor(tool)
 end
 
 
+local function cleanKindReady(kind, tool, cleaner)
+    if kind == "blood" or kind == "grime" or kind == "graffiti" then
+        return tool ~= nil and cleaner ~= nil
+    elseif kind == "ashes" or kind == "vine" then
+        return tool ~= nil
+    end
+    return true
+end
+
 function BridgeTask.cleanKindTool(body, kind)
     local tool, cleaner = nil, nil
     if kind == "blood" or kind == "grime" then
@@ -2281,13 +2290,7 @@ function BridgeTask.cleanKindTool(body, kind)
     elseif kind == "vine" then
         tool = BridgeTask.findCutTool(body)
     end
-    local canDo = true
-    if kind == "blood" or kind == "grime" or kind == "graffiti" then
-        if tool == nil or cleaner == nil then canDo = false end
-    elseif kind == "ashes" or kind == "vine" then
-        if tool == nil then canDo = false end
-    end
-    return tool, cleaner, canDo
+    return tool, cleaner, cleanKindReady(kind, tool, cleaner)
 end
 
 
@@ -2296,7 +2299,8 @@ function BridgeTask.recordCleanNeeds(body, square)
     local canAny = false
     for i = 1, #kinds do
         local kind = kinds[i]
-        local tool, cleaner, canDo = BridgeTask.cleanKindTool(body, kind)
+        local tool, cleaner = BridgeTask.cleanGear(body, kind)
+        local canDo = cleanKindReady(kind, tool, cleaner)
         if canDo then
             canAny = true
         elseif kind == "blood" then
@@ -2323,8 +2327,8 @@ function BridgeTask.cleanCanDo(body, square, skip)
     for i = 1, #kinds do
         local k = kinds[i]
         if skip == nil or not skip[k] then
-            local _, _, canDo = BridgeTask.cleanKindTool(body, k)
-            if canDo then return k end
+            local tool, cleaner = BridgeTask.cleanGear(body, k)
+            if cleanKindReady(k, tool, cleaner) then return k end
         end
     end
     return nil

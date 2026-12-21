@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "Contents\mods\src\swmviewpointfix"
+$src = Join-Path $Root "src\swmviewpointfix"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeViewpointFix\common\media\java\client\StayWithMeViewpointFix.jar"
 $tmp = Join-Path $env:TEMP ("swmviewpointfix-" + [guid]::NewGuid().ToString("N"))
@@ -75,6 +75,9 @@ try {
     }
     if ($entries -notcontains "swmviewpointfix/Projection.class") {
         throw "Jar is missing swmviewpointfix/Projection.class"
+    }
+    if ($entries -notcontains "swmviewpointfix/Patch_SheetRope.class") {
+        throw "Jar is missing swmviewpointfix/Patch_SheetRope.class"
     }
     foreach ($entry in $entries) {
         if ($entry -like "swmflashlight/*" -or $entry -like "swmllm/*") {

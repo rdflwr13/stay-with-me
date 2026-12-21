@@ -466,29 +466,31 @@ end
 
 function LLMStore.packMessages(systemText, turns, playerText, awarenessText)
     local lines = {}
+    local sysParts = {}
     local sys = systemText or ""
-    lines[#lines + 1] = "system|" .. hex("---\n\n[WHO YOU ARE]\n" .. sys .. "\n")
+    sysParts[#sysParts + 1] = "---\n\n[WHO YOU ARE]\n" .. sys .. "\n"
     local inject = LLMStore.injectBlock()
     if inject ~= nil and inject ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. inject .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. inject .. "\n"
     end
     local recent = nil
     if type(LLMRecent) == "table" and type(LLMRecent.buildBlock) == "function" then
         pcall(function() recent = LLMRecent.buildBlock() end)
     end
     if recent ~= nil and recent ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. recent .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. recent .. "\n"
     end
     local events = nil
     if type(LLMRecent) == "table" and type(LLMRecent.buildEventBlock) == "function" then
         pcall(function() events = LLMRecent.buildEventBlock() end)
     end
     if events ~= nil and events ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. events .. "\n")
+        sysParts[#sysParts + 1] = "---\n\n" .. events .. "\n"
     end
     if #turns > 0 then
-        lines[#lines + 1] = "system|" .. hex("---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n")
+        sysParts[#sysParts + 1] = "---\n\n[CONVERSATIONS]\nRecent conversation. \"You\" is the NPC; \"User\" is the player.\n"
     end
+    lines[#lines + 1] = "system|" .. hex(table.concat(sysParts, "\n"))
     for i = 1, #turns do
         local stamp = turns[i].stamp
         local prefix = (type(stamp) == "string" and stamp ~= "") and ("[" .. stamp .. "]: ") or ""
@@ -497,11 +499,11 @@ function LLMStore.packMessages(systemText, turns, playerText, awarenessText)
     end
     local now = LLMStore.stamp()
     local nowPrefix = (type(now) == "string" and now ~= "") and ("[" .. now .. "]: ") or ""
-    lines[#lines + 1] = "system|" .. hex("---\n\n[PLAYER SAID]\nThis is the last thing the player said. Respond to it.\n")
-    lines[#lines + 1] = "user|" .. hex("user " .. nowPrefix .. tostring(playerText or ""))
+    local userText = "---\n\n[PLAYER SAID]\nThis is the last thing the player said. Respond to it.\n\nuser " .. nowPrefix .. tostring(playerText or "")
     if type(awarenessText) == "string" and awarenessText ~= "" then
-        lines[#lines + 1] = "system|" .. hex("---\n\n" .. awarenessText)
+        userText = userText .. "\n\n---\n\n" .. awarenessText
     end
+    lines[#lines + 1] = "user|" .. hex(userText)
     return table.concat(lines, "\n")
 end
 
@@ -556,10 +558,18 @@ end
 
 function LLMStore.injectBlock()
     local parts = {}
+    parts[#parts + 1] = "[OUTPUT FORMAT]\nWrite only the words she says. Never wrap the reply in quotation marks and never put quotation marks around the whole line."
     local bond = LLMStore.bondLine()
     if bond ~= nil then parts[#parts + 1] = bond end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then
-        parts[#parts + 1] = "[BOND RULES]\nEnd every reply with a hidden tag <<BOND df dr>> where df and dr are integers from -2 to 2.\ndf changes friendship; dr changes romance. Positive when the player is kind, 0 when neutral,\nnegative when cruel. The tag is removed before speaking. Never mention it."
+        parts[#parts + 1] = "[BOND RULES]\nEnd every reply with one hidden tag in this exact form: <<BOND X Y>>\nX is a plain integer from -2 to 2 for friendship; Y is a plain integer from -2 to 2 for romance.\nX comes first, Y comes second. Write only the two numbers between <<BOND and >>.\nPositive when the player is kind, 0 when neutral, negative when cruel.\nGood example: <<BOND 1 0>>\nBad examples: <<BOND df 1 dr 0>>, <<BOND friendship=1 romance=0>>, <<BOND 1>>\nThe tag is removed before speaking. Never mention it and never put it anywhere except the very end of the reply."
+    end
+    local ttsOn = false
+    if LLMConfig ~= nil and type(LLMConfig.ttsLines) == "function" then
+        pcall(function() ttsOn = LLMConfig.ttsLines() ~= "off" end)
+    end
+    if ttsOn then
+        parts[#parts + 1] = "[VOICE TONE]\nStart every reply with one bracketed tone tag from this list: [sassy], [angry], [calm], [tired], [worried], [happy], [sad], [urgent], [whisper], [flirty], [cold], [scared], [relieved], [playful].\nUse only one tag, put it before the words you say, and never use any other brackets. The tag is removed before display and sets how the line is voiced."
     end
     local mems = LLMStore.topMemoryRecords(LLMStore.memoryInject())
     if #mems > 0 then
@@ -602,6 +612,8 @@ function LLMStore.writeLastPrompt(messages, meta)
         end
         if meta.tokens ~= nil then out[#out + 1] = "maxTokens " .. tostring(meta.tokens) end
         if meta.temp ~= nil then out[#out + 1] = "temperature " .. tostring(meta.temp) end
+        if meta.reasoning ~= nil then out[#out + 1] = "reasoning " .. tostring(meta.reasoning) end
+        if meta.reasoningDialect ~= nil then out[#out + 1] = "reasoningDialect " .. tostring(meta.reasoningDialect) end
         if meta.transport ~= nil then out[#out + 1] = "transport " .. tostring(meta.transport) end
     end
     out[#out + 1] = ""
@@ -632,6 +644,17 @@ end
 
 function LLMStore.writeLastPromptPacked(packed, meta)
     return LLMStore.writeLastPrompt(LLMStore.decodePacked(packed), meta)
+end
+
+LLMStore.RESPONSE_FILE = "bridge/llm/llmresponse.txt"
+
+function LLMStore.writeLLMResponse(text)
+    if type(text) ~= "string" then text = tostring(text or "") end
+    local w = getModStorage():writer(LLMStore.RESPONSE_FILE)
+    if w == nil then return false end
+    w:write(text)
+    w:close()
+    return true
 end
 
 if Events ~= nil and Events.OnReceiveGlobalModData ~= nil then
