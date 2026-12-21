@@ -319,6 +319,81 @@ function BridgeCompat.rainingStart()
     eachRainingBody()
 end
 
+BridgeCompat.rvlifeWanted = nil
+BridgeCompat.rvlifeTicks = 0
+BridgeCompat.rvlifeWrapped = nil
+
+function BridgeCompat.rvlifeInstall()
+    if BridgeCompat.rvlifeWanted == nil then BridgeCompat.rvlifeWanted = modActive("RVLife") end
+    if not BridgeCompat.rvlifeWanted then return true end
+    local rf = rawget(_G, "RVLifeFunction")
+    if type(rf) ~= "table" or type(rf.ClearZombiesInZones) ~= "function" then return false end
+    if rf.ClearZombiesInZones == BridgeCompat.rvlifeWrapped then return true end
+    local original = rf.ClearZombiesInZones
+    local wrapper = function()
+        if isClient() then return original() end
+        local zones = rf.NoZombieZones
+        local cell = getCell()
+        if type(zones) ~= "table" or cell == nil then return original() end
+        local list = cell:getZombieList()
+        if list == nil then return original() end
+        local companion = false
+        for i = 0, list:size() - 1 do
+            local z = list:get(i)
+            if z ~= nil and not z:isDead() and BridgeCompat.isOurBody(z) then
+                local zx, zy, zz = z:getX(), z:getY(), z:getZ()
+                for j = 1, #zones do
+                    local zone = zones[j]
+                    if zone ~= nil and zz == zone.z and zx >= zone.x1 and zx <= zone.x2
+                            and zy >= zone.y1 and zy <= zone.y2 then
+                        companion = true
+                        break
+                    end
+                end
+                if companion then break end
+            end
+        end
+        if not companion then return original() end
+        local removedCount = 0
+        for i = list:size() - 1, 0, -1 do
+            local zombie = list:get(i)
+            if zombie ~= nil and not zombie:isDead() then
+                local zx, zy, zz = zombie:getX(), zombie:getY(), zombie:getZ()
+                for j = 1, #zones do
+                    local zone = zones[j]
+                    if zone ~= nil and zz == zone.z and zx >= zone.x1 and zx <= zone.x2
+                            and zy >= zone.y1 and zy <= zone.y2 then
+                        if not BridgeCompat.isOurBody(zombie) then
+                            print("RVLife Cleaner: Eliminando zombi en (" .. zx .. ", " .. zy .. ", " .. zz .. ")")
+                            zombie:removeFromWorld()
+                            zombie:removeFromSquare()
+                            removedCount = removedCount + 1
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        if removedCount > 0 then
+            print("RVLife Cleaner: Eliminados " .. removedCount .. " zombis en total.")
+        else
+            print("RVLife Cleaner: No zombis encontrados en zonas definidas.")
+        end
+    end
+    BridgeCompat.rvlifeWrapped = wrapper
+    rf.ClearZombiesInZones = wrapper
+    log("RV Life zone cleaner guard installed (her body is left alone)")
+    return true
+end
+
+function BridgeCompat.rvlifeTick()
+    if BridgeCompat.rvlifeWanted == nil then BridgeCompat.rvlifeWanted = modActive("RVLife") end
+    if not BridgeCompat.rvlifeWanted then return end
+    BridgeCompat.rvlifeTicks = BridgeCompat.rvlifeTicks + 1
+    if BridgeCompat.rvlifeTicks > 1 and BridgeCompat.rvlifeTicks % 60 ~= 0 then return end
+    BridgeCompat.rvlifeInstall()
+end
+
 Events.OnTick.Add(function()
     pcall(BridgeCompat.tick)
     pcall(BridgeCompat.survivorsTick)
@@ -326,6 +401,7 @@ Events.OnTick.Add(function()
     pcall(BridgeCompat.dogsTick)
     pcall(BridgeCompat.sbtTick)
     pcall(BridgeCompat.rainingTick)
+    pcall(BridgeCompat.rvlifeTick)
 end)
 Events.OnGameStart.Add(function()
     BridgeCompat.ticks = 0
@@ -333,12 +409,14 @@ Events.OnGameStart.Add(function()
     BridgeCompat.divgadgetsTicks = 0
     BridgeCompat.dogsTicks = 0
     BridgeCompat.sbtTicks = 0
+    BridgeCompat.rvlifeTicks = 0
     pcall(BridgeCompat.install)
     pcall(BridgeCompat.survivorsInstall)
     pcall(BridgeCompat.divgadgetsInstall)
     pcall(BridgeCompat.dogsInstall)
     pcall(BridgeCompat.sbtInstall)
     pcall(BridgeCompat.rainingStart)
+    pcall(BridgeCompat.rvlifeInstall)
 end)
 Events.OnServerStarted.Add(function()
     BridgeCompat.ticks = 0
@@ -346,10 +424,12 @@ Events.OnServerStarted.Add(function()
     BridgeCompat.divgadgetsTicks = 0
     BridgeCompat.dogsTicks = 0
     BridgeCompat.sbtTicks = 0
+    BridgeCompat.rvlifeTicks = 0
     pcall(BridgeCompat.install)
     pcall(BridgeCompat.survivorsInstall)
     pcall(BridgeCompat.divgadgetsInstall)
     pcall(BridgeCompat.dogsInstall)
     pcall(BridgeCompat.sbtInstall)
     pcall(BridgeCompat.rainingStart)
+    pcall(BridgeCompat.rvlifeInstall)
 end)

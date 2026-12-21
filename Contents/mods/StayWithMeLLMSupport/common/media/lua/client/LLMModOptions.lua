@@ -152,6 +152,10 @@ local testConnection = options:addButton("testConnection", "IGUI_StayWithMeLLM_B
 local testStatus = options:addTextEntry("testStatus", "IGUI_StayWithMeLLM_OptTestStatus", "",
     "IGUI_StayWithMeLLM_OptTestStatusTip")
 
+options:addButton("showTestError", "IGUI_StayWithMeLLM_BtnShowError",
+    "IGUI_StayWithMeLLM_BtnShowErrorTip",
+    function() LLMTest.showError() end)
+
 local hostFilledFor = nil
 Events.OnTickEvenPaused.Add(function()
     if hostOption == nil or hostOption.element == nil then return end
@@ -232,6 +236,10 @@ options:addButton("ttsTestConnection", "IGUI_StayWithMeLLM_BtnTestTTSConnection"
     function() LLMTest.ttsConnection() end)
 local ttsConnStatus = options:addTextEntry("ttsConnStatus", "IGUI_StayWithMeLLM_OptTTSConnStatus", "",
     "IGUI_StayWithMeLLM_OptTTSConnStatusTip")
+
+options:addButton("showTTSConnError", "IGUI_StayWithMeLLM_BtnShowTTSError",
+    "IGUI_StayWithMeLLM_BtnShowTTSErrorTip",
+    function() LLMTest.showTTSError() end)
 
 options:addSlider("ttsVolume", "IGUI_StayWithMeLLM_OptTTSVolume", 10, 200, 10,
     LLMConfig.defaults.ttsVolume, "IGUI_StayWithMeLLM_OptTTSVolumeTip")

@@ -2230,3 +2230,169 @@ Events.OnTick.Add(function()
     pcall(install)
 end)
 end
+
+do
+BridgeCompatRVLife = BridgeCompatRVLife or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+
+function BridgeCompatRVLife.modActive()
+    if BridgeCompatRVLife.activeCache ~= nil then return BridgeCompatRVLife.activeCache end
+    if getActivatedMods == nil then return false end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("RVLife") or mods:contains("\\RVLife")
+    end)
+    if not ok or on == nil then return false end
+    BridgeCompatRVLife.activeCache = on == true
+    return BridgeCompatRVLife.activeCache
+end
+
+function BridgeCompatRVLife.holdTeleport()
+    local untilAt = BridgeCompatRVLife.quietUntil
+    if untilAt == nil then return false end
+    local ok, now = pcall(function() return getTimestampMs() end)
+    if not ok or type(now) ~= "number" then return false end
+    return now < untilAt
+end
+
+function BridgeCompatRVLife.installIsZombieNearby(rf)
+    if type(rf.IsZombieNearby) ~= "function" then return false end
+    if rf.IsZombieNearby == BridgeCompatRVLife.wrappedIsZombieNearby then return true end
+    local original = rf.IsZombieNearby
+    local function wrapper(entity)
+        if entity == nil then return false end
+        local square = nil
+        pcall(function() square = entity:getSquare() end)
+        if square == nil then return false end
+        local cx, cy, cz = square:getX(), square:getY(), square:getZ()
+        local cell = getCell()
+        if cell == nil then return original(entity) end
+        local companion = false
+        local other = false
+        for x = cx - 10, cx + 10 do
+            for y = cy - 10, cy + 10 do
+                local sq = cell:getGridSquare(x, y, cz)
+                if sq ~= nil then
+                    local objs = sq:getMovingObjects()
+                    if objs ~= nil then
+                        for i = 0, objs:size() - 1 do
+                            local obj = objs:get(i)
+                            if obj ~= nil and instanceof(obj, "IsoZombie") then
+                                if BridgeCompatKnox ~= nil and type(BridgeCompatKnox.isOurBody) == "function"
+                                        and BridgeCompatKnox.isOurBody(obj) then
+                                    companion = true
+                                else
+                                    other = true
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if not companion then return original(entity) end
+        return other
+    end
+    BridgeCompatRVLife.origIsZombieNearby = original
+    BridgeCompatRVLife.wrappedIsZombieNearby = wrapper
+    rf.IsZombieNearby = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installGetIn(rf)
+    if type(rf.GetInToRVLife) ~= "function" then return false end
+    if rf.GetInToRVLife == BridgeCompatRVLife.wrappedGetIn then return true end
+    local original = rf.GetInToRVLife
+    local function wrapper(player, vehicle)
+        local result = original(player, vehicle)
+        local inside = false
+        pcall(function()
+            if type(rf.CheckIfInRVLife) == "function" then inside = rf.CheckIfInRVLife(player) == true end
+        end)
+        if inside then
+            local ok, now = pcall(function() return getTimestampMs() end)
+            if ok and type(now) == "number" then
+                BridgeCompatRVLife.quietUntil = now + 2200
+            else
+                BridgeCompatRVLife.quietUntil = nil
+            end
+        end
+        return result
+    end
+    BridgeCompatRVLife.origGetIn = original
+    BridgeCompatRVLife.wrappedGetIn = wrapper
+    rf.GetInToRVLife = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installGetOut(rf)
+    if type(rf.GetOutFromRVLife) ~= "function" then return false end
+    if rf.GetOutFromRVLife == BridgeCompatRVLife.wrappedGetOut then return true end
+    local original = rf.GetOutFromRVLife
+    local function wrapper(player)
+        local result = original(player)
+        BridgeCompatRVLife.quietUntil = nil
+        return result
+    end
+    BridgeCompatRVLife.origGetOut = original
+    BridgeCompatRVLife.wrappedGetOut = wrapper
+    rf.GetOutFromRVLife = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.installTeleport()
+    if type(Bridge) ~= "table" or type(Bridge.teleportToRed) ~= "function" then return false end
+    if Bridge.teleportToRed == BridgeCompatRVLife.wrappedTeleport then return true end
+    local original = Bridge.teleportToRed
+    local function wrapper(prefer)
+        if BridgeCompatRVLife.holdTeleport() then return "rv interior settling" end
+        return original(prefer)
+    end
+    BridgeCompatRVLife.origTeleport = original
+    BridgeCompatRVLife.wrappedTeleport = wrapper
+    Bridge.teleportToRed = wrapper
+    return true
+end
+
+function BridgeCompatRVLife.install()
+    if not BridgeCompatRVLife.modActive() then return false end
+    local rf = rawget(_G, "RVLifeFunction")
+    if type(rf) ~= "table" then return false end
+    local a = BridgeCompatRVLife.installIsZombieNearby(rf)
+    local b = BridgeCompatRVLife.installGetIn(rf)
+    local c = BridgeCompatRVLife.installGetOut(rf)
+    local d = BridgeCompatRVLife.installTeleport()
+    if a and b and c and d then
+        if BridgeCompatRVLife.logged ~= true then
+            BridgeCompatRVLife.logged = true
+            print("[BridgeCompatRVLife] RV Life compatibility installed (companion excluded from zombie checks/push; teleport held)")
+        end
+        return true
+    end
+    return false
+end
+
+Events.OnGameStart.Add(function()
+    pcall(function()
+        retryTick = 0
+        installed = false
+        BridgeCompatRVLife.quietUntil = nil
+        if BridgeCompatRVLife.install() then installed = true end
+    end)
+end)
+
+Events.OnTick.Add(function()
+    if installed then return end
+    if not BridgeCompatRVLife.modActive() then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    pcall(function()
+        if BridgeCompatRVLife.install() then installed = true end
+    end)
+end)
+end

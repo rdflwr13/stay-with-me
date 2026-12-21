@@ -8,7 +8,7 @@ LLMConfig.PROVIDERS = {
     { label = "IGUI_StayWithMeLLM_ProviderCustom", host = "", modelHint = "IGUI_StayWithMeLLM_ModelHintCustom", reasoning = "effort" },
     { label = "IGUI_StayWithMeLLM_ProviderDeepSeek", host = "https://api.deepseek.com", modelHint = "IGUI_StayWithMeLLM_ModelHintDeepSeek", reasoning = "effort" },
     { label = "IGUI_StayWithMeLLM_ProviderOpenCode", host = "https://opencode.ai/inference/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenCode", reasoning = "effort" },
-    { label = "IGUI_StayWithMeLLM_ProviderOpenCodeGo", host = "https://opencode.ai/inference/go/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenCodeGo", reasoning = "effort" },
+    { label = "IGUI_StayWithMeLLM_ProviderOpenCodeGo", host = "https://opencode.ai/zen/go/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintOpenCodeGo", reasoning = "effort" },
     { label = "IGUI_StayWithMeLLM_ProviderCommandCode", host = "https://api.commandcode.ai/provider/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintCommandCode", reasoning = "effort" },
     { label = "IGUI_StayWithMeLLM_ProviderGroq", host = "https://api.groq.com/openai/v1", modelHint = "IGUI_StayWithMeLLM_ModelHintGroq", reasoning = "effort" },
     { label = "IGUI_StayWithMeLLM_ProviderGoogleGemini", host = "https://generativelanguage.googleapis.com/v1beta/openai", modelHint = "IGUI_StayWithMeLLM_ModelHintGoogleGemini", reasoning = "effort" },

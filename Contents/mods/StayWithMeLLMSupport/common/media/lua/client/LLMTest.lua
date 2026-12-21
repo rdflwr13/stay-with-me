@@ -3,6 +3,8 @@ LLMTest.pending = nil
 LLMTest.ttsPending = nil
 LLMTest.bridgeNum = nil
 LLMTest.bridgeAt = 0
+LLMTest.lastError = nil
+LLMTest.lastTTSError = nil
 
 local function inGame()
     local ok = false
@@ -19,12 +21,20 @@ local function player()
     return p
 end
 
+local function openErrorWindow(title, text)
+    if type(LLMPromptWindow) ~= "table" or type(LLMPromptWindow.openReadOnly) ~= "function" then return false end
+    local ok = pcall(LLMPromptWindow.openReadOnly, title, text)
+    return ok
+end
+
 local function report(msg, good, popup)
     print("[LLM] " .. tostring(msg))
     pcall(function() BridgeChat.addLine("LLM", tostring(msg), 0.6, 0.9, 0.6) end)
     if popup ~= true then return end
     if not inGame() then return end
-    if BridgeWarn ~= nil and type(BridgeWarn.show) == "function" then
+    if not good then
+        if openErrorWindow(getText("IGUI_StayWithMeLLM_ErrorTitle"), tostring(msg)) then return end
+    elseif BridgeWarn ~= nil and type(BridgeWarn.show) == "function" then
         local shown = pcall(BridgeWarn.show, tostring(msg))
         if shown then return end
     end
@@ -55,10 +65,13 @@ function LLMTest.setStatus(optionId, msg)
 end
 
 function LLMTest.connection()
+    LLMTest.lastError = nil
     local api = LLMConfig.class()
     if api == nil or type(api.test) ~= "function" then
-        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestUnavailable"))
-        report(getText("IGUI_StayWithMeLLM_TestUnavailable"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TestUnavailable")
+        LLMTest.lastError = msg
+        local visible = LLMTest.setStatus("testStatus", msg)
+        report(msg, false, not visible)
         return
     end
     LLMAgent.configure(true)
@@ -68,8 +81,10 @@ function LLMTest.connection()
     LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
     LLMTest.pending = api.test(level, dialect)
     if LLMTest.pending == nil then
-        local visible = LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestNoRequest"))
-        report(getText("IGUI_StayWithMeLLM_TestNoRequest"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TestNoRequest")
+        LLMTest.lastError = msg
+        local visible = LLMTest.setStatus("testStatus", msg)
+        report(msg, false, not visible)
         return
     end
     report(getText("IGUI_StayWithMeLLM_TestRequested"), true, false)
@@ -92,15 +107,45 @@ function LLMTest.onResult(id, ok, text)
     if not good and LLMStore ~= nil and type(LLMStore.writeLLMResponse) == "function" then
         pcall(LLMStore.writeLLMResponse, raw)
     end
+    if good then
+        LLMTest.lastError = nil
+    else
+        LLMTest.lastError = raw
+    end
     local visible = LLMTest.setStatus("testStatus", msg)
     report(msg, good, not visible)
 end
 
+function LLMTest.showError()
+    local text = LLMTest.lastError
+    local title = getText("IGUI_StayWithMeLLM_ErrorTitle")
+    if type(text) ~= "string" or text == "" then
+        text = getText("IGUI_StayWithMeLLM_NoError")
+    end
+    if openErrorWindow(title, tostring(text)) then return true end
+    report(tostring(text), false, true)
+    return true
+end
+
+function LLMTest.showTTSError()
+    local text = LLMTest.lastTTSError
+    local title = getText("IGUI_StayWithMeLLM_TTSErrorTitle")
+    if type(text) ~= "string" or text == "" then
+        text = getText("IGUI_StayWithMeLLM_TTSNoError")
+    end
+    if openErrorWindow(title, tostring(text)) then return true end
+    report(tostring(text), false, true)
+    return true
+end
+
 function LLMTest.ttsConnection()
+    LLMTest.lastTTSError = nil
     local api = LLMConfig.class()
     if api == nil or type(api.ttsTest) ~= "function" then
-        local visible = LLMTest.setStatus("ttsConnStatus", getText("IGUI_StayWithMeLLM_TTSTestConnUnavailable"))
-        report(getText("IGUI_StayWithMeLLM_TTSTestConnUnavailable"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TTSTestConnUnavailable")
+        LLMTest.lastTTSError = msg
+        local visible = LLMTest.setStatus("ttsConnStatus", msg)
+        report(msg, false, not visible)
         return
     end
     if type(LLMVoice) == "table" and type(LLMVoice.configure) == "function" then
@@ -109,8 +154,10 @@ function LLMTest.ttsConnection()
     LLMTest.setStatus("ttsConnStatus", getText("IGUI_StayWithMeLLM_TTSTestConnRequested"))
     LLMTest.ttsPending = api.ttsTest()
     if LLMTest.ttsPending == nil then
-        local visible = LLMTest.setStatus("ttsConnStatus", getText("IGUI_StayWithMeLLM_TTSTestConnNoRequest"))
-        report(getText("IGUI_StayWithMeLLM_TTSTestConnNoRequest"), false, not visible)
+        local msg = getText("IGUI_StayWithMeLLM_TTSTestConnNoRequest")
+        LLMTest.lastTTSError = msg
+        local visible = LLMTest.setStatus("ttsConnStatus", msg)
+        report(msg, false, not visible)
         return
     end
     report(getText("IGUI_StayWithMeLLM_TTSTestConnRequested"), true, false)
@@ -120,16 +167,20 @@ function LLMTest.onTTSConnectionResult(id, ok, text)
     if id ~= LLMTest.ttsPending then return end
     LLMTest.ttsPending = nil
     local good = ok == "1"
+    local raw = tostring(text)
     local msg
     if good then
         msg = getText("IGUI_StayWithMeLLM_TTSTestConnOk")
     else
-        msg = getText("IGUI_StayWithMeLLM_TTSTestConnFailed", tostring(text))
+        msg = getText("IGUI_StayWithMeLLM_TTSTestConnFailed", raw)
     end
     if not good then
+        LLMTest.lastTTSError = raw
         if type(LLMVoice) == "table" and type(LLMVoice.writeResponse) == "function" then
-            pcall(LLMVoice.writeResponse, tostring(text))
+            pcall(LLMVoice.writeResponse, raw)
         end
+    else
+        LLMTest.lastTTSError = nil
     end
     local visible = LLMTest.setStatus("ttsConnStatus", msg)
     report(msg, good, not visible)

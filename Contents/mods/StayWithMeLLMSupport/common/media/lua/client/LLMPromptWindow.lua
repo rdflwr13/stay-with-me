@@ -65,12 +65,13 @@ function LLMPromptWindow.Panel:createChildren()
     local footer = btnH + pad * 2
     local entryW = self.width - pad * 2 - 17
     local entryH = self.height - footer - pad * 2 - titleH
+    local readOnly = self.readOnly == true
 
     local box = ISTextEntryBox:new("", pad, pad + titleH, entryW, entryH)
     box:initialise()
     box:instantiate()
     box:setMultipleLine(true)
-    box:setEditable(true)
+    box:setEditable(not readOnly)
     box.javaObject:setMaxLines(LLMPromptWindow.LINES)
     box:setText(self.startText or "")
     local api = LLMConfig.class()
@@ -82,6 +83,12 @@ function LLMPromptWindow.Panel:createChildren()
     self.box = box
 
     local by = self.height - btnH - pad
+    if readOnly then
+        local close = ISButton:new(self.width - pad - btnW, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnClose"), self, LLMPromptWindow.Panel.onClose)
+        close:initialise()
+        self:addChild(close)
+        return
+    end
     local save = ISButton:new(self.width - pad - btnW, by, btnW, btnH, getText("IGUI_StayWithMeLLM_BtnSave"), self, LLMPromptWindow.Panel.onSave)
     save:initialise()
     self:addChild(save)
@@ -106,6 +113,10 @@ function LLMPromptWindow.Panel:onCancel()
     LLMPromptWindow.close()
 end
 
+function LLMPromptWindow.Panel:onClose()
+    LLMPromptWindow.close()
+end
+
 function LLMPromptWindow.Panel:onReset()
     if self.box ~= nil then
         local def = LLMConfig.defaults.systemPrompt or ""
@@ -115,6 +126,10 @@ end
 
 function LLMPromptWindow.Panel:prerender()
     ISPanel.prerender(self)
+    if self.readOnly == true then
+        self:drawText(tostring(self.windowTitle or getText("IGUI_StayWithMeLLM_ErrorTitle")), 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
+        return
+    end
     self:drawText(getText("IGUI_StayWithMeLLM_PromptTitle"), 10, 4, 0.9, 0.9, 0.9, 1, UIFont.Small)
     self:drawText(getText("IGUI_StayWithMeLLM_PromptHint"), 130, 4, 0.6, 0.6, 0.6, 1, UIFont.Small)
 end
@@ -141,6 +156,25 @@ function LLMPromptWindow.open()
 
     local win = LLMPromptWindow.Panel:new(x, y, w, h)
     win.startText = currentText()
+    win:initialise()
+    win:addToUIManager()
+    win:setAlwaysOnTop(true)
+    LLMPromptWindow.instance = win
+end
+
+function LLMPromptWindow.openReadOnly(title, text)
+    if LLMPromptWindow.instance ~= nil then return end
+    local sw, sh = 800, 600
+    pcall(function() sw, sh = getCore():getScreenWidth(), getCore():getScreenHeight() end)
+    local w = math.min(LLMPromptWindow.WIDTH, sw - 40)
+    local h = math.min(LLMPromptWindow.HEIGHT, sh - 80)
+    local x = math.floor((sw - w) / 2)
+    local y = math.floor((sh - h) / 2)
+
+    local win = LLMPromptWindow.Panel:new(x, y, w, h)
+    win.startText = tostring(text or "")
+    win.readOnly = true
+    win.windowTitle = tostring(title or getText("IGUI_StayWithMeLLM_ErrorTitle"))
     win:initialise()
     win:addToUIManager()
     win:setAlwaysOnTop(true)

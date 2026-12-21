@@ -80,6 +80,19 @@ end
 
 function BridgeChat.addLine(author, text, r, g, b)
     if not BridgeChat.ready or ISChat.instance == nil then return false end
+    if BridgeChat.ticsActive() and type(ISChat.onMessagePacket) == "function" then
+        local ticsAuthor = tostring(author)
+        local color = {
+            math.floor(r * 255 + 0.5),
+            math.floor(g * 255 + 0.5),
+            math.floor(b * 255 + 0.5),
+        }
+        local ok, err = pcall(function()
+            ISChat.onMessagePacket("say", ticsAuthor, ticsAuthor, tostring(text), "en", color, false, nil, true, nil, false)
+        end)
+        if not ok then warn("addLine failed: " .. tostring(err)) end
+        return ok
+    end
     local prefix = string.format("<RGB:0.55,0.55,0.55>[%s] <RGB:%.2f,%.2f,%.2f>%s: <RGB:1,1,1>",
         timestamp(), r, g, b, tostring(author))
     local message = {
@@ -140,6 +153,41 @@ end
 
 
 
+function BridgeChat.ticsActive()
+    if BridgeChat.ticsOn ~= nil then return BridgeChat.ticsOn end
+    if getActivatedMods == nil then return false end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("TICS") or mods:contains("\\TICS")
+    end)
+    if not ok or on == nil then return false end
+    BridgeChat.ticsOn = on == true
+    return BridgeChat.ticsOn
+end
+
+
+function BridgeChat.appendMessage(author, text)
+    BridgeChat.seq = BridgeChat.seq + 1
+    local ok, err = pcall(function()
+        local writer = Bridge.sharedAppender(BridgeChat.file)
+        writer:write(string.format("%d %s %s\r\n", BridgeChat.seq, BridgeChat.toHex(tostring(author)), BridgeChat.toHex(tostring(text))))
+        writer:close()
+    end)
+    return ok, err
+end
+
+
+function BridgeChat.onTicsCommand(module, command, args)
+    if module ~= "TICS" or command ~= "ChatMessage" or type(args) ~= "table" then return end
+    if args.message == nil or args.message == "" then return end
+    if tostring(args.author) == BridgeChat.companionName() then return end
+    if Bridge == nil or not Bridge.bridgeOn then return end
+    local author = args.characterName or args.author
+    BridgeChat.appendMessage(author, args.message)
+end
+
+
 function BridgeChat.onAddMessage(message, tabID)
     if not isClient() then return end
     if Bridge == nil or not Bridge.bridgeOn then return end
@@ -148,12 +196,7 @@ function BridgeChat.onAddMessage(message, tabID)
     pcall(function() text = message:getText() end)
     if author == nil or text == nil or text == "" then return end
     if tostring(author) == BridgeChat.companionName() then return end
-    BridgeChat.seq = BridgeChat.seq + 1
-    pcall(function()
-        local writer = Bridge.sharedAppender(BridgeChat.file)
-        writer:write(string.format("%d %s %s\r\n", BridgeChat.seq, BridgeChat.toHex(tostring(author)), BridgeChat.toHex(tostring(text))))
-        writer:close()
-    end)
+    BridgeChat.appendMessage(author, text)
 end
 
 
@@ -179,12 +222,7 @@ function BridgeChat.onCommandEntered()
     BridgeChat.addLine(name, text, 0.75, 0.85, 1.0)
     pcall(function() red:Say(text) end)
 
-    BridgeChat.seq = BridgeChat.seq + 1
-    local ok, err = pcall(function()
-        local writer = Bridge.sharedAppender(BridgeChat.file)
-        writer:write(string.format("%d %s %s\r\n", BridgeChat.seq, BridgeChat.toHex(name), BridgeChat.toHex(text)))
-        writer:close()
-    end)
+    local ok, err = BridgeChat.appendMessage(name, text)
     if not ok then warn("write failed: " .. tostring(err)) end
 
     pcall(function() doKeyPress(false) end)
@@ -192,15 +230,26 @@ function BridgeChat.onCommandEntered()
 end
 
 function BridgeChat.create()
+    local tics = BridgeChat.ticsActive()
+    if tics and BridgeChat.ticsHooked ~= true then
+        BridgeChat.ticsHooked = true
+        Events.OnServerCommand.Add(BridgeChat.onTicsCommand)
+        log("TICS detected: listening for TICS chat messages")
+    end
     if isClient() then
         BridgeChat.ready = true
-        Events.OnAddMessage.Add(BridgeChat.onAddMessage)
+        if not tics then Events.OnAddMessage.Add(BridgeChat.onAddMessage) end
         log("multiplayer: native chat, listening to messages")
         return
     end
     if ISChat.instance ~= nil then
         BridgeChat.ready = true
         log("native chat present, using it")
+        return
+    end
+    if tics then
+        BridgeChat.ready = true
+        log("TICS chat present, using it")
         return
     end
     local ok, err = pcall(function()

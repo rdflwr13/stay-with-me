@@ -58,6 +58,8 @@ import se.krka.kahlua.integration.annotations.LuaMethod;
 public final class LLM {
     private static final String PREFIX = "[SWM LLM] ";
     private static final int MAX_RESULTS = 32;
+    private static final String OPENCODE_SESSION = "swm-" + UUID.randomUUID().toString();
+    private static final String OPENCODE_USER_AGENT = "StayWithMeLLM/1.0";
 
     private static volatile String host = "";
     private static volatile String model = "";
@@ -311,6 +313,22 @@ public final class LLM {
         return post(body.toString());
     }
 
+    private static boolean isOpenCodeGo(String url) {
+        if (url == null) {
+            return false;
+        }
+        String lower = url.toLowerCase(Locale.ROOT);
+        return lower.contains("opencode.ai/zen/go/") || lower.endsWith("opencode.ai/zen/go");
+    }
+
+    private static void applyClientHeaders(HttpURLConnection c, String url) {
+        if (!isOpenCodeGo(url)) {
+            return;
+        }
+        c.setRequestProperty("User-Agent", OPENCODE_USER_AGENT);
+        c.setRequestProperty("x-opencode-session", OPENCODE_SESSION);
+    }
+
     private static String post(String body) {
         if (host == null || host.isEmpty()) {
             return "0|no host configured";
@@ -337,6 +355,7 @@ public final class LLM {
             if (apiKey != null && !apiKey.isEmpty()) {
                 c.setRequestProperty("Authorization", "Bearer " + apiKey);
             }
+            applyClientHeaders(c, url);
             byte[] payload = body.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = c.getOutputStream()) {
                 os.write(payload);
@@ -384,6 +403,7 @@ public final class LLM {
             if (apiKey != null && !apiKey.isEmpty()) {
                 c.setRequestProperty("Authorization", "Bearer " + apiKey);
             }
+            applyClientHeaders(c, url);
 
             int code = c.getResponseCode();
             InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
