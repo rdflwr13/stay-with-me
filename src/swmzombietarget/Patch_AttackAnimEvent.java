@@ -38,7 +38,7 @@ public final class Patch_AttackAnimEvent {
         int surrounding = companion.getSurroundingAttackingZombies();
         boolean front = "FRONT".equals(companion.testDotSide(z));
         if (!front || z.crawling || surrounding > 3) {
-            applyFailure(companion);
+            applyFailure(companion, z);
             return;
         }
         int weaponEff = SwmZombieTarget.weaponSkillEff(companion);
@@ -51,7 +51,7 @@ public final class Patch_AttackAnimEvent {
         if (success) {
             applySuccess(companion, z);
         } else {
-            applyFailure(companion);
+            applyFailure(companion, z);
         }
         logRoll(success, chance, roll, fitness, strength, weaponEff, exhaustion, surrounding);
     }
@@ -70,9 +70,17 @@ public final class Patch_AttackAnimEvent {
         }
     }
 
-    public static void applyFailure(IsoZombie companion) {
+    public static void applyFailure(IsoZombie companion, IsoZombie z) {
+        if (companion == null) {
+            return;
+        }
         if (!companion.hasHitReaction()) {
             companion.setHitReaction("BiteDefended");
+        }
+        if (z != null) {
+            String hitReaction = z.getVariableString("PlayerHitReaction");
+            SwmZombieTarget.DamageRoll roll = SwmZombieTarget.rollDamage(companion, z, hitReaction);
+            SwmZombieTarget.logDamageRoll(roll);
         }
     }
 

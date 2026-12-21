@@ -6,6 +6,7 @@ import zombie.iso.Vector2;
 public class IsoZombie extends IsoGameCharacter {
     public boolean ghost;
     public boolean crawling;
+    public boolean inactive;
     public float timeSinceSeenFlesh = 100000.0f;
     public IsoMovingObject spottedLast;
     public int lastTargetSeenX = -1;

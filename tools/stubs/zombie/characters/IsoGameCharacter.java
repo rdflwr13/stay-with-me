@@ -8,6 +8,7 @@ import zombie.iso.IsoMovingObject;
 import zombie.iso.Vector2;
 import zombie.pathfind.Path;
 import zombie.pathfind.PathFindBehavior2;
+import zombie.scripting.objects.CharacterTrait;
 
 public class IsoGameCharacter extends IsoMovingObject {
     private boolean updateModelTextures;
@@ -95,6 +96,30 @@ public class IsoGameCharacter extends IsoMovingObject {
 
     public int getSurroundingAttackingZombies() {
         return 0;
+    }
+
+    public int getSurroundingAttackingZombies(boolean includeCrawlers) {
+        return 0;
+    }
+
+    public boolean hasTrait(CharacterTrait characterTrait) {
+        return false;
+    }
+
+    public boolean isGodMod() {
+        return false;
+    }
+
+    public boolean isSitOnGround() {
+        return false;
+    }
+
+    public boolean isFallOnFront() {
+        return false;
+    }
+
+    public float getBodyPartClothingDefense(Integer part, boolean bite, boolean bullet) {
+        return 0.0F;
     }
 
     public void setAttackedBy(IsoGameCharacter attackedBy) {

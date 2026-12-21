@@ -1348,21 +1348,36 @@ BridgeFight.SPEED_SCORE = {
     crawler  =  1.1,
 }
 
+local speedAt = setmetatable({}, { __mode = "k" })
+local speedVal = setmetatable({}, { __mode = "k" })
+
 function BridgeFight.speedClass(z)
     if z == nil then return nil end
-    if not BridgeData.isZombie(z) then return nil end
-    local crawling = false
-    if type(z.isCrawling) == "function" then
-        pcall(function() crawling = z:isCrawling() == true end)
+    local tick = Bridge ~= nil and Bridge.tick or 0
+    if speedAt[z] == tick then
+        local v = speedVal[z]
+        if v == false then return nil end
+        return v
     end
-    if crawling then return "crawler" end
-    if type(z.getSpeedType) ~= "function" then return nil end
-    local t = -1
-    pcall(function() t = z:getSpeedType() end)
-    if t == 1 then return "sprinter" end
-    if t == 2 then return "fast" end
-    if t == 3 then return "shambler" end
-    return nil
+    local cls = nil
+    if BridgeData.isZombie(z) then
+        local crawling = false
+        if type(z.isCrawling) == "function" then
+            pcall(function() crawling = z:isCrawling() == true end)
+        end
+        if crawling then
+            cls = "crawler"
+        elseif type(z.getSpeedType) == "function" then
+            local t = -1
+            pcall(function() t = z:getSpeedType() end)
+            if t == 1 then cls = "sprinter"
+            elseif t == 2 then cls = "fast"
+            elseif t == 3 then cls = "shambler" end
+        end
+    end
+    speedAt[z] = tick
+    speedVal[z] = cls or false
+    return cls
 end
 
 function BridgeFight.speedScore(z)
@@ -1376,21 +1391,30 @@ function BridgeFight.speedName(z)
 end
 
 
-function BridgeFight.threat(z, body, red, mode)
+function BridgeFight.threat(z, body, red, mode, dSelf, dRed, zx, zy, zz)
     mode = mode or BridgeFight.mode()
     local bySelf = BridgeFight.guardOnly or mode.rank == "self"
-    local d = bySelf and dist(z, body) or dist(z, red)
+    if zx == nil then zx, zy = z:getX(), z:getY() end
+    if zz == nil then zz = z:getZ() end
+    if dSelf == nil then
+        local bx, by = body:getX(), body:getY()
+        dSelf = math.sqrt((zx - bx) ^ 2 + (zy - by) ^ 2)
+    end
+    if dRed == nil and red ~= nil then
+        local rx, ry = red:getX(), red:getY()
+        dRed = math.sqrt((zx - rx) ^ 2 + (zy - ry) ^ 2)
+    end
+    local d = bySelf and dSelf or dRed or dSelf
     local cls = BridgeFight.classifyTarget(z)
     local down = cls.kind == "downed"
     if down and d > PRONE_BONUS_RANGE then down = false end
     local score = d + (down and PRONE_BONUS or 0)
     if d <= 6.0 then
         local clear = true
-        pcall(function() clear = BridgeMove.lineClear(body, z:getX(), z:getY(), z:getZ()) == true end)
+        pcall(function() clear = BridgeMove.lineClear(body, zx, zy, zz) == true end)
         if not clear then score = score + FENCE_HOP_PENALTY end
     end
     if cls.kind == "crawler" then
-        local dSelf = dist(z, body)
         if dSelf <= 1.5 then
             score = dSelf - 1.0
         else
@@ -1691,7 +1715,7 @@ local function combatSnapshot(body, red)
         end
         local ang = math.atan2(zy - by, zx - bx) + math.pi
         local idx = math.floor(ang / (2 * math.pi) * 8) % 8
-        local score = BridgeFight.threat(z, body, red, mode)
+        local score = BridgeFight.threat(z, body, red, mode, dSelf, dRed, zx, zy, zz)
         out.enemies[#out.enemies + 1] = {
             z = z, x = zx, y = zy, sz = zz, dSelf = dSelf, dRed = dRed, kind = cls.kind,
             pressing = pressing, crawling = crawling, downed = downed, angle = ang,

@@ -462,7 +462,6 @@ local function selectThreat(body, red, mode, S)
                         if harmless then reason = "harmless" end
                     end
                 end
-                if reason == nil and not BridgeFight.visible(z, anchor) then reason = "invisible" end
                 if reason == nil then
                     local cand = makeCandidate(z, e, e.dSelf, e.dRed or e.dSelf, false)
                     if isRemote and cand.d > reach.range + reach.hitTol then reason = "remote" end
@@ -486,6 +485,7 @@ local function selectThreat(body, red, mode, S)
                             reason = "far"
                         end
                     end
+                    if reason == nil and not BridgeFight.visible(z, anchor) then reason = "invisible" end
                     if reason == nil and not BridgeFight.reachable(body, z) then reason = "unreachable" end
                     if reason == nil then takeCandidate(cand) end
                 end
@@ -761,6 +761,7 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
     local P = M.pub
     if M.phase ~= "approach" then
         M.approachStuck = 0
+        pcall(function() BridgeMove.stopPath(body) end)
         setPhase("approach", "target")
         BridgeMelee.publishFacade({
             state = "approach",
@@ -834,7 +835,10 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
     if BridgeFight.vaultToward ~= nil then pcall(BridgeFight.vaultToward, body, t) end
     if d <= (range or 0) + ctx.approachStop then
         pcall(function()
-            BridgeMove.stopPath(body)
+            if BridgeMove.pathing then
+                BridgeMove.goToward(body, t:getX(), t:getY(), t:getZ(), true)
+                return
+            end
             local okNear = BridgeMove.goStraight(body, t:getX(), t:getY(), t:getZ(), false, nil, false)
             if walled or not okNear then
                 BridgeMove.goToward(body, t:getX(), t:getY(), t:getZ(), true)
@@ -1938,9 +1942,6 @@ function BridgeMelee.tick(body, red, mode, S)
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
     end
     if ready and d <= range + ctx.attackGap then
-        if not cls.floorAnim and not backAttackOk then
-            if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
-        end
         clearOwnedPose(body, false)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
