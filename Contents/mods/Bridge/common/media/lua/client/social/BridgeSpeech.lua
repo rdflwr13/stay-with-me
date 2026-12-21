@@ -373,6 +373,23 @@ local function speechWrap(text)
     return rows
 end
 
+local plainWrapRows = {}
+local plainWrapCount = 0
+
+local function speechWrapCached(text)
+    local key = text or ""
+    local rows = plainWrapRows[key]
+    if rows ~= nil then return rows end
+    rows = speechWrap(key)
+    plainWrapCount = plainWrapCount + 1
+    if plainWrapCount > 256 then
+        plainWrapRows = {}
+        plainWrapCount = 0
+    end
+    plainWrapRows[key] = rows
+    return rows
+end
+
 local function wrapRowsFor(font, maxWidth, hardSplit)
     local perFont = wrapFonts[font]
     if perFont == nil then perFont = {} wrapFonts[font] = perFont end
@@ -476,8 +493,14 @@ function Bridge.speechOverlayDraw()
         local now = 0
         local okNow, nowGot = pcall(getTimestampMs)
         if okNow and nowGot ~= nil then now = nowGot end
-        local entries = {}
-        local totalH = 0
+        local totalRows = 0
+        for i = 1, #Bridge.speechLines do
+            local line = Bridge.speechLines[i]
+            local rows = typed and speechWrapMeasured(font, line.text) or speechWrapCached(line.text)
+            totalRows = totalRows + #rows
+        end
+        if totalRows == 0 then return end
+        local y = anchorY - totalRows * lineH
         for i = 1, #Bridge.speechLines do
             local line = Bridge.speechLines[i]
             local alpha = 1
@@ -486,22 +509,19 @@ function Bridge.speechOverlayDraw()
                 alpha = remaining / CFG.SPEECH.FADE_MS
                 if alpha < 0 then alpha = 0 end
             end
-            local rows = typed and speechWrapMeasured(font, line.text) or speechWrap(line.text)
+            local rows = typed and speechWrapMeasured(font, line.text) or speechWrapCached(line.text)
+            local a = sa * alpha
             for r = 1, #rows do
-                entries[#entries + 1] = { text = rows[r], alpha = alpha }
-                totalH = totalH + lineH
+                local text = rows[r]
+                if alpha > 0 then
+                    tm:DrawStringCentre(font, sx - 1, y, text, sr, sg, sb, a)
+                    tm:DrawStringCentre(font, sx + 1, y, text, sr, sg, sb, a)
+                    tm:DrawStringCentre(font, sx, y - 1, text, sr, sg, sb, a)
+                    tm:DrawStringCentre(font, sx, y + 1, text, sr, sg, sb, a)
+                    tm:DrawStringCentre(font, sx, y, text, cr, cg, cb, alpha)
+                end
+                y = y + lineH
             end
-        end
-        local y = anchorY - totalH
-        for i = 1, #entries do
-            local entry = entries[i]
-            local a = sa * entry.alpha
-            tm:DrawStringCentre(font, sx - 1, y, entry.text, sr, sg, sb, a)
-            tm:DrawStringCentre(font, sx + 1, y, entry.text, sr, sg, sb, a)
-            tm:DrawStringCentre(font, sx, y - 1, entry.text, sr, sg, sb, a)
-            tm:DrawStringCentre(font, sx, y + 1, entry.text, sr, sg, sb, a)
-            tm:DrawStringCentre(font, sx, y, entry.text, cr, cg, cb, entry.alpha)
-            y = y + lineH
         end
     end)
     if not ok then warn("speech overlay draw failed: " .. tostring(err)) end
@@ -579,7 +599,7 @@ function Bridge.subtitleDraw()
         local now = 0
         local okNow, nowGot = pcall(getTimestampMs)
         if okNow and nowGot ~= nil then now = nowGot end
-        local entries = {}
+        local total = 0
         for i = 1, #Bridge.subtitleLines do
             local line = Bridge.subtitleLines[i]
             local alpha = 1
@@ -591,23 +611,38 @@ function Bridge.subtitleDraw()
             if alpha > 0 then
                 local rows = speechWrapMeasured(font, line.text, maxWidth, true)
                 for r = 1, #rows do
-                    if rows[r] ~= "" then
-                        entries[#entries + 1] = { text = rows[r], alpha = alpha }
-                    end
+                    if rows[r] ~= "" then total = total + 1 end
                 end
             end
         end
-        while #entries > 6 do
-            table.remove(entries, 1)
-        end
-        if #entries == 0 then return end
-        local y = math.floor(sh * 0.82) - #entries * lineH
+        if total == 0 then return end
+        local visible = total > 6 and 6 or total
+        local skip = total - visible
+        local y = math.floor(sh * 0.82) - visible * lineH
         local cx = sw / 2
-        for i = 1, #entries do
-            local entry = entries[i]
-            tm:DrawStringCentre(font, cx + 1, y + 1, entry.text, sr, sg, sb, sa * entry.alpha)
-            tm:DrawStringCentre(font, cx, y, entry.text, cr, cg, cb, entry.alpha)
-            y = y + lineH
+        for i = 1, #Bridge.subtitleLines do
+            local line = Bridge.subtitleLines[i]
+            local alpha = 1
+            local remaining = (line.untilMs or 0) - now
+            if remaining < CFG.SPEECH.FADE_MS then
+                alpha = remaining / CFG.SPEECH.FADE_MS
+                if alpha < 0 then alpha = 0 end
+            end
+            if alpha > 0 then
+                local rows = speechWrapMeasured(font, line.text, maxWidth, true)
+                for r = 1, #rows do
+                    local text = rows[r]
+                    if text ~= "" then
+                        if skip > 0 then
+                            skip = skip - 1
+                        else
+                            tm:DrawStringCentre(font, cx + 1, y + 1, text, sr, sg, sb, sa * alpha)
+                            tm:DrawStringCentre(font, cx, y, text, cr, cg, cb, alpha)
+                            y = y + lineH
+                        end
+                    end
+                end
+            end
         end
     end)
     if not ok and Bridge.subtitleWarned ~= true then

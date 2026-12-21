@@ -821,6 +821,8 @@ function BridgeCallout.climbTallStart() return say("EvClimbTallStart") end
 
 function BridgeCallout.climbTallDone() return say("EvClimbTallDone") end
 
+local tallSquareX, tallSquareY, tallSquareZ, tallSquareAt, tallSquareValue = nil, nil, nil, nil, nil
+
 local function playerTallClimb(red)
     if red == nil then return false end
     local asn = nil
@@ -839,21 +841,35 @@ local function playerTallClimb(red)
         local cell = getCell()
         if cell == nil then return end
         local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+        local now = Bridge.time or 0
+        if tallSquareAt ~= nil and now >= tallSquareAt and now - tallSquareAt < 30
+                and tallSquareX == x and tallSquareY == y and tallSquareZ == z then
+            tall = tallSquareValue == true
+            return
+        end
         local pts = { { x, y }, { x + 1, y }, { x - 1, y }, { x, y + 1 }, { x, y - 1 } }
         for i = 1, #pts do
             local s = cell:getGridSquare(pts[i][1], pts[i][2], z)
             if s ~= nil then
                 local objs = s:getObjects()
-                for j = 0, objs:size() - 1 do
+                local total = objs:size()
+                for j = 0, total - 1 do
                     local o = objs:get(j)
                     local th = false
                     pcall(function()
                         th = type(o.isTallHoppable) == "function" and o:isTallHoppable() == true
                     end)
-                    if th then tall = true return end
+                    if th then
+                        tall = true
+                        tallSquareX, tallSquareY, tallSquareZ = x, y, z
+                        tallSquareAt, tallSquareValue = now, true
+                        return
+                    end
                 end
             end
         end
+        tallSquareX, tallSquareY, tallSquareZ = x, y, z
+        tallSquareAt, tallSquareValue = now, tall
     end)
     return tall
 end

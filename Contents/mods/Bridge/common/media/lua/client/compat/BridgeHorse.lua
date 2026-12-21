@@ -710,6 +710,13 @@ end
 
 function BridgeHorse.tick()
     if BridgeHorse.softDisabled then return end
+    local busy = BridgeHorse.active == true or BridgeHorse.pending ~= nil
+        or BridgeHorse.requestedFor ~= nil or BridgeHorse.observedHorse ~= nil
+        or BridgeHorse.body ~= nil
+    if not busy and Bridge ~= nil and type(Bridge.companionUpdateDue) == "function"
+            and not Bridge.companionUpdateDue(BridgeHorse, "idleNext", 4) then
+        return
+    end
     if not BridgeHorse.installed then
         local now = getTimestampMs()
         if now - (BridgeHorse.lastInstallMs or 0) >= INSTALL_RETRY_MS then

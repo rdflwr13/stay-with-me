@@ -1260,6 +1260,10 @@ Events.OnTick.Add(function()
     if BridgeTorch.beamMode ~= "native" then return end
     local zt = BridgeTorch.zt
     if zt == nil then return end
+    if Bridge ~= nil and type(Bridge.companionUpdateDue) == "function"
+            and not Bridge.companionUpdateDue(BridgeTorch, "nativeNext", 2) then
+        return
+    end
     pcall(function()
         for key, e in pairs(BridgeTorch.lamps) do
             if e.native == true and e.body ~= nil then

@@ -2877,6 +2877,7 @@ Bridge.probeAcc = Bridge.probeAcc or {}
 Bridge.probeCnt = Bridge.probeCnt or {}
 
 local function probeT()
+    if not Bridge.probe then return nil end
     local v = nil
     pcall(function() v = getTimestampMs() end)
     return v
