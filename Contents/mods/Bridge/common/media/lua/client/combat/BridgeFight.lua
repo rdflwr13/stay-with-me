@@ -2615,10 +2615,7 @@ end
 
 
 local function shoveMaxTargets(body, item)
-    local maxHit = SHOVE.MAX
-    if isUnarmed(item or weapon(body)) then maxHit = 1 end
-    if SandboxVars ~= nil and SandboxVars.MultiHitZombies == false then maxHit = 1 end
-    return maxHit
+    return SHOVE.MAX
 end
 BridgeFight.shoveMaxTargets = shoveMaxTargets
 
@@ -2999,10 +2996,10 @@ function BridgeFight.selftest()
         getMinDamage = function() return 0.5 end, getMaxDamage = function() return 1.0 end,
         getSwingAnim = function() return "" end, getMaxRange = function() return 1.5 end, getMinAngle = function() return 0 end }
     local fb = { getPrimaryHandItem = function() return nil end }
-    check("shove cap unarmed", BridgeFight.shoveMaxTargets(fb, unarmed) == 1)
-    check("shove cap armed", BridgeFight.shoveMaxTargets(fb, armed) == 3)
+    check("shove cap unarmed always 3", BridgeFight.shoveMaxTargets(fb, unarmed) == 3)
+    check("shove cap armed always 3", BridgeFight.shoveMaxTargets(fb, armed) == 3)
     SandboxVars = { MultiHitZombies = false }
-    check("shove cap sandbox", BridgeFight.shoveMaxTargets(fb, armed) == 1)
+    check("shove cap sandbox always 3", BridgeFight.shoveMaxTargets(fb, armed) == 3)
     SandboxVars = savedSV
     WeaponType = savedWT
 

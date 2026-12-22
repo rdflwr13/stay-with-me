@@ -159,6 +159,17 @@ local function dist(a, b)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+local function devTrace(channel, fields)
+    if SWMDevTrace ~= nil then pcall(SWMDevTrace, channel, fields) end
+end
+
+local function traceUnitId(z)
+    if z == nil then return nil end
+    local id = nil
+    pcall(function() id = z:getID() end)
+    return id
+end
+
 local function setPhase(phase, reason)
     if M.phase == phase and M.reason == reason then return end
     M.phase, M.reason = phase, reason
@@ -411,6 +422,14 @@ local function selectThreat(body, red, mode, S)
             npc = false
         end
         local score = dSelf
+        local actState = ""
+        local okAct, actNow = pcall(z.getActionStateName, z)
+        if okAct and actNow ~= nil then actState = tostring(actNow) end
+        local proneNow = actState == "falldown" or actState == "knockdown" or actState == "onground"
+            or actState == "sitonground" or string.sub(actState, 1, 5) == "getup"
+        if M ~= nil and M.pub ~= nil and M.pub.target == z and not proneNow then score = score - 0.45 end
+        if actState == "attack" then score = score - 0.5 end
+        if proneNow then score = score + 0.9 end
         if pressing then score = score - 0.35 end
         if kind == "crawler" then score = score - 0.15 end
         if downed then score = score + 2.0 end
@@ -768,7 +787,7 @@ end
 
 local retreatTick
 
-local function approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx)
+local function approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx, closing)
     ctx = ctx or BridgeMelee.reachContext(range)
     local wallRange = range or 0
     local walled = d <= wallRange + ctx.attackGap and BridgeFight.wallBetween(body, t)
@@ -814,7 +833,7 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
     end
     local adx = body:getX() - (P.approachX or body:getX())
     local ady = body:getY() - (P.approachY or body:getY())
-    if math.sqrt(adx * adx + ady * ady) < STUCK_MOVE then
+    if math.sqrt(adx * adx + ady * ady) < STUCK_MOVE and not (closing ~= nil and closing > 0) then
         M.approachStuck = (M.approachStuck or 0) + 1
     else
         M.approachStuck = 0
@@ -879,6 +898,14 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
         BridgeFight.plantWalkAim(body, aim, d)
     else
         BridgeFight.clearAimBump(body, aimReason)
+    end
+    if SWMDevTrace ~= nil then
+        devTrace("melee.decision", {
+            action = "approach", target = traceUnitId(t), body = traceUnitId(body),
+            d = d, range = range, walled = walled == true, phase = M.phase,
+            aimReason = aimReason, targetState = tostring(t:getActionStateName()),
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
     end
     return true
 end
@@ -1050,6 +1077,19 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
         end
         return false
     end
+    if gx == nil and BridgeFight.stepOwner == "melee" and BridgeFight.stepGoalX ~= nil
+            and BridgeFight.stepGoalY ~= nil and BridgeFight.stepWhy ~= nil
+            and (BridgeFight.stepTarget == nil or BridgeFight.stepTarget == t)
+            and (BridgeFight.stepWhy == "push" or BridgeFight.stepWhy == "side"
+                or BridgeFight.stepWhy == "out" or BridgeFight.stepWhy == "around")
+            and now < (BridgeFight.stepUntil or 0) then
+        local rgx, rgy, rgz = BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ or gz
+        local rdx, rdy = rgx - body:getX(), rgy - body:getY()
+        if math.abs(rgz - gz) < 0.5 and (rdx * rdx + rdy * rdy) > 0.1225
+                and retreatClear(body, rgx, rgy, rgz) then
+            gx, gy, gz, how = rgx, rgy, rgz, BridgeFight.stepWhy
+        end
+    end
     if gx == nil then
         gx, gy, how = BridgeFight.resolveStepGoal(body, red, t, mode, S, {
             directThreat = t,
@@ -1067,6 +1107,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
                 return true
             end,
         })
+        if gx ~= nil then BridgeFight.stepUntil = now + 72 end
     end
     if gx ~= nil and how ~= "exit" and not retreatClear(body, gx, gy, gz) then
         gx, gy = clearRetreatPoint(body, red, t, mode, S)
@@ -1347,6 +1388,14 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx)
         state = "step",
         info = string.format("step %s %.1f", tostring(how), math.sqrt((gx - body:getX()) ^ 2 + (gy - body:getY()) ^ 2)),
     })
+    if SWMDevTrace ~= nil then
+        devTrace("melee.decision", {
+            action = "retreat", target = traceUnitId(t), body = traceUnitId(body),
+            d = d, range = range, want = want, gx = gx, gy = gy, how = how, maxGap = maxGap,
+            time = now, targetState = tostring(t:getActionStateName()),
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
+    end
     setPhase("retreat_move", how == "route" and "route exit" or "standoff")
     return true
 end
@@ -1401,6 +1450,13 @@ function BridgeMelee.beginSwing(body, t, opts)
         floorSwing = opts.floorSwing == true,
     })
     setPhase("swing", opts.reason)
+    if SWMDevTrace ~= nil then
+        devTrace("melee.swing_begin", {
+            anim = anim, kind = opts.kind, len = len, at = at, reason = opts.reason,
+            target = traceUnitId(t), body = traceUnitId(body),
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
+    end
     return true
 end
 
@@ -1426,6 +1482,13 @@ function BridgeMelee.startShove(body, t, anim)
         swingWasBwd = false,
     })
     if not ok then return false end
+    if SWMDevTrace ~= nil then
+        devTrace("melee.shove_start", {
+            target = traceUnitId(t), body = traceUnitId(body), len = len, at = at,
+            anim = tostring(anim), gap = dist(body, t),
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
+    end
     vlog(string.format("shove start len=%d anim=%s gap=%.2f", len, tostring(anim), dist(body, t)))
     return true
 end
@@ -1540,6 +1603,14 @@ local function swingTick(body, red, mode, S, now)
                 })
                 vlog(string.format("shove: %d target(s) crit=%s (%.0f%%) streak=%d",
                     res.count or 0, tostring(res.crit), res.chance or 0, streak))
+                if SWMDevTrace ~= nil then
+                    devTrace("melee.shove_result", {
+                        target = traceUnitId(t), body = traceUnitId(body),
+                        count = res.count or 0, hits = res.hits or 0, lethal = res.lethal == true,
+                        crit = res.crit == true, chance = res.chance or 0, d = dist(body, t),
+                        bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+                    })
+                end
             end
         elseif t ~= nil and BridgeMelee.validTarget(t, body, red, mode) then
             local w = BridgeFight.weapon(body)
@@ -1547,6 +1618,13 @@ local function swingTick(body, red, mode, S, now)
             local cls = BridgeFight.classifyTarget(t)
             local ok, res, strengthXp = pcall(function() return BridgeFight.hitTarget(body, w, t, false, nil, reach, cls.kind) end)
             BridgeMelee.publishFacade({ info = ok and ("swing " .. tostring(res)) or ("hit error: " .. tostring(res)) })
+            if SWMDevTrace ~= nil then
+                devTrace("melee.hit_result", {
+                    target = traceUnitId(t), body = traceUnitId(body), ok = ok == true,
+                    result = tostring(res), d = dist(body, t), anim = M.pub.anim,
+                    bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+                })
+            end
             if not ok or res ~= "hit" then
                 local st, crawl = "?", false
                 pcall(function() st = tostring(t:getActionStateName()) crawl = t:isCrawling() end)
@@ -1587,6 +1665,19 @@ local function swingTick(body, red, mode, S, now)
             M.bwdLearned = math.sqrt(mx * mx + my * my)
         end
         M.swingWasBwd = false
+        if SWMDevTrace ~= nil then
+            local sxw = M.swingStartX or body:getX()
+            local syw = M.swingStartY or body:getY()
+            local dxw, dyw = body:getX() - sxw, body:getY() - syw
+            devTrace("melee.swing_end", {
+                anim = tostring(M.pub.anim), kind = tostring(kind),
+                hit = M.pub.hit == true, dx = dxw, dy = dyw,
+                dist = math.sqrt(dxw * dxw + dyw * dyw),
+                bump = tostring(body:getBumpType()), target = traceUnitId(t), body = traceUnitId(body),
+                bodyX = body:getX(), bodyY = body:getY(),
+                phase = M.phase,
+            })
+        end
         BridgeMelee.publishFacade({ state = "idle" })
         setPhase("recover", kind == "shove" and "shove" or "swing")
         return true
@@ -1645,11 +1736,11 @@ local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
             anim = anim .. "B"
         end
     end
-    if not prone and closing > 0 then
-        local ctx = BridgeMelee.reachContext(range)
-        local estLen = tonumber(M.pub.swingLen) or 60
-        local projected = d - closing * estLen
-        if projected < ctx.retreatGap then
+    if not prone then
+        local targetAttackingNow = false
+        local okSt, stNow = pcall(t.getActionStateName, t)
+        if okSt then targetAttackingNow = tostring(stNow) == "attack" end
+        if targetAttackingNow then
             local back = BridgeFight.backAttackNode(anim)
             if back ~= nil then anim = back end
         end
@@ -1685,6 +1776,14 @@ local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
         logState = true,
     })
     if not ok then return false end
+    if SWMDevTrace ~= nil then
+        devTrace("melee.decision", {
+            action = "attack", target = traceUnitId(t), body = traceUnitId(body),
+            d = d, range = range, closing = closing, anim = anim, backwards = isBwd,
+            targetState = tostring(t:getActionStateName()), phase = M.phase,
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
+    end
     vlog(string.format("swing start %s kind=hit back=%s gap=%.2f len=%d since=%.2fs range=%.2f dt=%.3f",
         tostring(anim), tostring(isBwd), d, sfLen,
         M.pub.lastSwingAt and (now - M.pub.lastSwingAt) / 60 or -1,
@@ -1852,6 +1951,8 @@ function BridgeMelee.tick(body, red, mode, S)
         end
     end
     local underAttack = false
+    local attackerClose = false
+    local otherThreatDist = math.huge
     if S ~= nil and S.enemies ~= nil then
         local bxT, byT = body:getX(), body:getY()
         for i = 1, #S.enemies do
@@ -1861,11 +1962,15 @@ function BridgeMelee.tick(body, red, mode, S)
                 local stz = ""
                 local okSt, stNow = pcall(ez.getActionStateName, ez)
                 if okSt then stz = tostring(stNow) end
+                local exx, eyy = en.x or ez:getX(), en.y or ez:getY()
+                local dd = math.sqrt((exx - bxT) ^ 2 + (eyy - byT) ^ 2)
+                local proneNow = stz == "falldown" or stz == "knockdown" or stz == "onground"
+                    or stz == "sitonground"
+                if ez ~= t and not proneNow and dd < otherThreatDist then otherThreatDist = dd end
                 if stz == "attack" or stz == "staggerback" or (routeHold and stz == "lunge") then
-                    local exx, eyy = en.x or ez:getX(), en.y or ez:getY()
-                    local dd = math.sqrt((exx - bxT) ^ 2 + (eyy - byT) ^ 2)
                     local reachZ = ctx.retreatGap
                     if dd <= reachZ then underAttack = true end
+                    if stz == "attack" and dd <= range + ctx.attackGap then attackerClose = true end
                 end
             end
         end
@@ -1891,7 +1996,7 @@ function BridgeMelee.tick(body, red, mode, S)
         if meleeStepActive() then
             clearOwnedPose(body, false)
         end
-        return approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx)
+        return approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx, closing)
     end
 
     local routeKeep = BridgeRoute ~= nil and BridgeRoute.state ~= nil and BridgeRoute.state.detour ~= nil
@@ -1905,7 +2010,7 @@ function BridgeMelee.tick(body, red, mode, S)
         if okSt then crossing = stNow == "climbfence" or stNow == "climbwindow" end
     end
     if crossing and d > range + ctx.attackGap then
-        if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
+    if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
         BridgeMelee.publishFacade({ info = "target crossing edge" })
         return true
     end
@@ -1924,16 +2029,12 @@ function BridgeMelee.tick(body, red, mode, S)
         local estLen = tonumber(M.pub.swingLen) or 60
         if d - closing * estLen < ctx.retreatGap then backAttackOk = true end
     end
-    if picked and danger and d <= range + ctx.attackGap then
-        if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
-    end
     local pressing = danger and T.pressing == true
     local shoveable = danger and T.shoveable == true and T.npc ~= true
     local shoveBlocked = not BridgeMelee.shoveReady(now)
     local SHOVE = BridgeFight.SHOVE or {}
     local shoveBand = pressing and ctx.shoveCrowdRange or ctx.shoveTrigger
     local allowEmergency = pressing and d <= ctx.shoveCrowdRange
-    local preferAttack = M.pub.kind == "shove" and ready and d <= range + ctx.attackGap
     local closeN = 0
     if S ~= nil and S.enemies ~= nil then
         for i = 1, #S.enemies do
@@ -1943,16 +2044,69 @@ function BridgeMelee.tick(body, red, mode, S)
             end
         end
     end
+    local otherInsideReach = otherThreatDist <= range
+    local otherThreatClose = otherThreatDist <= 2.0
+    local otherUnsafe = false
+    if otherInsideReach and S ~= nil and S.enemies ~= nil and t ~= nil then
+        local bx, by = body:getX(), body:getY()
+        local tdx, tdy = t:getX() - bx, t:getY() - by
+        local tl = math.sqrt(tdx * tdx + tdy * tdy)
+        local dotLim = SHOVE.DOT or 0.5
+        if tl > 0.001 then
+            tdx, tdy = tdx / tl, tdy / tl
+            for i = 1, #S.enemies do
+                local e = S.enemies[i]
+                local ez = e.z
+                if ez ~= nil and ez ~= t and e.danger == true and e.downed ~= true
+                        and e.dSelf ~= nil and e.dSelf > 0.001 and e.dSelf <= range then
+                    local stz = ""
+                    local okSt, stNow = pcall(ez.getActionStateName, ez)
+                    if okSt then stz = tostring(stNow) end
+                    local proneNow = stz == "falldown" or stz == "knockdown" or stz == "onground"
+                        or stz == "sitonground"
+                    if not proneNow then
+                        local ex, ey = (ez:getX() - bx) / e.dSelf, (ez:getY() - by) / e.dSelf
+                        if ex * tdx + ey * tdy < dotLim then otherUnsafe = true end
+                    end
+                end
+            end
+        end
+    end
+    local attackReach = M.pub.kind == "shove" and range or math.min(range, ctx.shoveCrowdRange)
+    local canAttackNow = ready and d <= attackReach and not otherThreatClose and not attackerClose
+    local preferAttack = M.pub.kind == "shove" and canAttackNow
+    local pickedBack = picked and danger and not preferAttack and not otherUnsafe
+        and d <= shoveBand and d <= range
+    if pickedBack and M.phase ~= "retreat_move" then
+        if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
+    end
     if danger and SHOVE.ON == 1 and not shoveBlocked and shoveable and not crossing
             and (ready or allowEmergency) and d <= shoveBand and d <= range
-            and closeN <= 1 and not preferAttack then
+            and not otherUnsafe and not preferAttack then
+        if SWMDevTrace ~= nil then
+            devTrace("melee.decision", {
+                action = "shove_request", target = traceUnitId(t), body = traceUnitId(body),
+                d = d, range = range, closing = closing, attackReady = ready,
+                shoveReady = not shoveBlocked, shoveBand = shoveBand, allowEmergency = allowEmergency,
+                preferAttack = preferAttack, closeN = closeN, pressing = pressing, shoveable = shoveable,
+                crowded = S ~= nil and S.crowded == true, n = S ~= nil and S.n or 0,
+                underAttack = underAttack, targetState = tostring(t:getActionStateName()),
+                time = now, phase = M.phase, kind = M.pub.kind,
+                bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+            })
+        end
         return BridgeMelee.startShove(body, t, nil)
     end
 
     local inShoveBand = danger and d <= shoveBand
     local cannotShove = danger and not shoveable
+    local crowdGap = danger and closeN >= 2 and d > range and d <= range + ctx.attackGap
+        and (closing or 0) <= 0
     local defend = (inShoveBand and (cannotShove or shoveBlocked or not ready))
         or (danger and not ready)
+        or (danger and attackerClose)
+        or crowdGap
+        or (danger and otherUnsafe)
     local tooClose = danger and d < threatGap
     if not tooClose and not defend then
         local aimIdle = BridgeFight.aimBumpFor(item, false)
@@ -1967,27 +2121,50 @@ function BridgeMelee.tick(body, red, mode, S)
     local defended = false
     if defend then
         defended = true
+        if SWMDevTrace ~= nil then
+            devTrace("melee.decision", {
+                action = "retreat_request", reason = "defend", target = traceUnitId(t), body = traceUnitId(body),
+                d = d, range = range, closing = closing, attackReady = ready, shoveBlocked = shoveBlocked,
+                defend = defend, tooClose = tooClose, underAttack = underAttack, inShoveBand = inShoveBand,
+                cannotShove = cannotShove, shoveable = shoveable, preferAttack = preferAttack, closeN = closeN,
+                targetState = tostring(t:getActionStateName()), time = now, phase = M.phase,
+                bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+            })
+        end
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
     end
-    if ready and d <= range + ctx.attackGap then
+    if canAttackNow and M.phase ~= "retreat_move" then
+        if SWMDevTrace ~= nil then
+            devTrace("melee.decision", {
+                action = "attack_request", target = traceUnitId(t), body = traceUnitId(body),
+                d = d, range = range, closing = closing, attackReady = ready, shoveBlocked = shoveBlocked,
+                defend = defend, tooClose = tooClose, underAttack = underAttack, closeN = closeN,
+                pressing = pressing, shoveable = shoveable, preferAttack = preferAttack,
+                targetState = tostring(t:getActionStateName()), time = now, phase = M.phase, kind = M.pub.kind,
+                bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+            })
+        end
         clearOwnedPose(body, false)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
     end
 
-    if tooClose and not defended then
-        if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
-        if ready and (cls.floorAnim or backAttackOk) then
-            clearOwnedPose(body, false)
-            return startAttack(body, red, t, mode, item, range, d, S, now, closing)
-        end
-    end
 
     if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
     clearOwnedPose(body, false)
     if M.phase == "retreat_move" then setPhase("hold", "standoff") end
     if M.phase ~= "recover" then setPhase("recover", "attack") end
     BridgeMelee.publishFacade({ state = "idle" })
+    if SWMDevTrace ~= nil then
+        devTrace("melee.decision", {
+            action = "idle", target = traceUnitId(t), body = traceUnitId(body),
+            d = d, range = range, closing = closing, attackReady = ready, shoveBlocked = shoveBlocked,
+            defend = defend, tooClose = tooClose, underAttack = underAttack, closeN = closeN,
+            pressing = pressing, shoveable = shoveable, preferAttack = preferAttack,
+            targetState = tostring(t:getActionStateName()), time = now, phase = M.phase, kind = M.pub.kind,
+            bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
+        })
+    end
     return true
 end
 
