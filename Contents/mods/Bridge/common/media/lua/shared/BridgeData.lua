@@ -1640,8 +1640,19 @@ BridgeData.DEFAULT_MALE_HAIR = "Bald"
 function BridgeData.hairOf(rec)
     local app = BridgeData.appearanceOf(rec)
     local hair = app ~= nil and BridgeData.cleanHair(app.hair) or nil
-    if hair ~= nil then return hair end
-    return BridgeData.isMale(rec) and BridgeData.DEFAULT_MALE_HAIR or BridgeData.DEFAULT_HAIR
+    local male = BridgeData.isMale(rec)
+    local fallback = male and BridgeData.DEFAULT_MALE_HAIR or BridgeData.DEFAULT_HAIR
+    if hair == nil then return fallback end
+    if type(BridgeWindow) == "table" and type(BridgeWindow.hairStyles) == "function" then
+        local ok, list = pcall(BridgeWindow.hairStyles, male and "male" or "female")
+        if ok and type(list) == "table" and #list > 0 then
+            for _, entry in ipairs(list) do
+                if entry.id == hair then return hair end
+            end
+            return fallback
+        end
+    end
+    return hair
 end
 
 BridgeData.DEFAULT_SKIN = "FemaleBody01"
