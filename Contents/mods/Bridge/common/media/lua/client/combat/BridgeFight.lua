@@ -329,6 +329,7 @@ end
 
 local BARRIER_STATE = { thump = true, climbfence = true, climbwindow = true }
 SWING.DEFAULT = 55
+local SWING_BY_ANIM = { Stab = 40, Bat = 55, Heavy = 75, Spear = 60, Shove = 45 }
 
 
 local STALE_END_MAX = 40
@@ -801,6 +802,7 @@ BridgeFight.wallBetween = wallBetween
 
 
 local function swingFrames(body, item, anim, crit)
+    if item == nil then item = body end
     local t = nil
     pcall(function() t = item:getSwingTime() end)
     local kind = "?"
@@ -813,41 +815,17 @@ local function swingFrames(body, item, anim, crit)
             " minSwing=" .. tostring(mn) .. " dmg=" .. tostring(item:getMinDamage()) ..
             ".." .. tostring(item:getMaxDamage()))
     end
-    anim = tostring(anim or "")
-    local baseAnim = anim
-    if string.sub(baseAnim, 1, 3) == "NA_" then baseAnim = string.sub(baseAnim, 4) end
-    if string.sub(baseAnim, -3) == "Bwd" then baseAnim = string.sub(baseAnim, 1, #baseAnim - 3) end
-    if anim == "Shove" or anim == "ShoveRifle" then
-        local len, at = BridgeFight.swingTiming(anim)
-        return len, at
-    end
-    if string.sub(anim, 1, 15) == "AttackBareHands" then return 75, 24 end
-    if string.sub(anim, 1, 11) == "AttackStomp" then return 58, 20 end
-    if string.find(baseAnim, "Floor", 1, true) ~= nil then
-        local frames = CLIP_FRAMES[baseAnim] or 60
-        return frames, math.min(math.floor(frames * 0.25 + 0.5) + 1, HIT_FALLBACK_MAX)
-    end
-    local base = 1.0
-    pcall(function() base = item:getBaseSpeed() end)
-    if type(base) ~= "number" or base <= 0 then base = 1.0 end
-    local speed = 0.8 * base
-    local two = false
-    pcall(function() two = item:isTwoHandWeapon() == true end)
-    if two then
-        local sec = nil
-        pcall(function() sec = body:getSecondaryHandItem() end)
-        if sec ~= item then speed = speed * 0.77 end
-    end
-    local cat, raw = weaponSkill(item)
-    if cat == "Axe" then speed = speed * 0.8 end
-    speed = speed + SKILL_SPEED_PER_LEVEL * (raw or 0) + fitnessSpeedAdd(fitnessLevel())
-    speed = speed * ZombRandFloat(1.1, 1.2)
-    if speed < 0.8 then speed = 0.8 elseif speed > 1.6 then speed = 1.6 end
-    if weaponKind(item) == WeaponType.HEAVY and two then speed = speed * 1.2 end
-    if crit then speed = speed * 1.1 end
-    local frames = CLIP_FRAMES[baseAnim] or 60
-    local len = math.max(1, math.floor(frames / speed + 0.5))
-    return len, math.min(math.floor(len * 0.25 + 0.5) + 1, HIT_FALLBACK_MAX), speed
+    local itemAnim, speed = nil, 1.0
+    pcall(function() itemAnim = item:getSwingAnim() end)
+    pcall(function() speed = item:getBaseSpeed() end)
+    if type(speed) ~= "number" or speed <= 0 then speed = 1.0 end
+    local _, _, eff = weaponSkill(item)
+    speed = speed + SKILL_SPEED_PER_LEVEL * (eff or 0)
+    speed = speed + fitnessSpeedAdd(fitnessLevel())
+    local len = math.floor((SWING_BY_ANIM[itemAnim] or SWING.DEFAULT) / speed + 0.5)
+    if len < SWING.MIN then len = SWING.MIN end
+    if len > SWING.MAX then len = SWING.MAX end
+    return len, math.min(math.floor(len * 0.45 + 0.5), HIT_FALLBACK_MAX)
 end
 BridgeFight.swingFrames = swingFrames
 

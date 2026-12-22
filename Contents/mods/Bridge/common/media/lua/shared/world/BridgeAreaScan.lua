@@ -190,7 +190,12 @@ end
 
 local function keyOf(room, z)
     local sq = nil
-    pcall(function() sq = room:getSquares():get(0) end)
+    pcall(function()
+        local squares = room:getSquares()
+        if squares ~= nil and squares:size() > 0 then
+            sq = squares:get(0)
+        end
+    end)
     local rid = nil
     if sq ~= nil then
         pcall(function() rid = sq:getRoomIDString() end)

@@ -137,11 +137,12 @@ local assignedAt, assignedBody, assignedKey, assignedVal = nil, nil, nil, nil
 local function assignedImpl(body, id)
     local item = BridgeWeapon.assignedItem
     if item ~= nil then
-        local inHand = false
+        local inHand, same = false, false
         pcall(function()
+            same = item:getID() == id
             inHand = body:getPrimaryHandItem() == item or body:getSecondaryHandItem() == item
         end)
-        if inHand then return item end
+        if same and inHand then return item end
     end
     local found = nil
     pcall(function() found = body:getInventory():getItemWithID(id) end)
@@ -383,7 +384,9 @@ function BridgeWeapon.putAway(body)
         clearHands(body)
         local slot = BridgeWeapon.slotFor(body, item)
         if slot ~= nil then
-            BridgeWeapon.assignedId = item:getID()
+            if BridgeWeapon.assignedId == nil or BridgeWeapon.assignedId == item:getID() then
+                BridgeWeapon.assignedId = item:getID()
+            end
             attach(body, item)
         end
         BridgeWeapon.info = "put away " .. tostring(item:getType())
@@ -603,12 +606,15 @@ function BridgeWeapon.assign(body, item)
     pcall(function() top = item:getContainer() == body:getInventory() end)
     if not top then return false end
     if BridgeWeapon.isAssigned(body, item) then return true end
+    local hand = body:getPrimaryHandItem()
+    if hand ~= nil and hand ~= item and isHandWeapon(hand) then clearHands(body) end
     local can0, why0 = BridgeWeapon.canMove(body, false)
     if not can0 and not BridgeWeapon.never(why0) then
 
 
 
         BridgeWeapon.assignedId = item:getID()
+        BridgeWeapon.assignedItem = item
         BridgeWeapon.attachFailed = nil
         BridgeWeapon.changeAt = Bridge.time
         BridgeWeapon.waitWhy = why0
@@ -616,12 +622,9 @@ function BridgeWeapon.assign(body, item)
         log("assign waits: " .. tostring(why0))
         return true
     end
-    local hand = body:getPrimaryHandItem()
-
-
-    if hand ~= nil and isWeapon(hand) and BridgeWeapon.want ~= true then clearHands(body) end
     detach(body)
     BridgeWeapon.assignedId = item:getID()
+    BridgeWeapon.assignedItem = item
     BridgeWeapon.attachFailed = nil
     BridgeWeapon.changeAt = nil
 
@@ -996,7 +999,9 @@ local function connectMove(body, m)
     elseif m.kind == "away" then
         clearHands(body)
         if BridgeWeapon.slotFor(body, item) ~= nil then
-            BridgeWeapon.assignedId = item:getID()
+            if BridgeWeapon.assignedId == nil or BridgeWeapon.assignedId == item:getID() then
+                BridgeWeapon.assignedId = item:getID()
+            end
             attach(body, item)
         else
             syncModel(body)

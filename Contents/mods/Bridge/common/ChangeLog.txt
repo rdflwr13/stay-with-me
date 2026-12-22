@@ -604,3 +604,44 @@ Compatibility:
 - Equip Items While Running: Wrapped the item transfer system to prevent the mod from blocking item transfers in multiplayer.
 
 [ ------ ]
+
+[ v0.7.8 ]
+
+Sound
+
+Changelog:
+
+LLM Plugin:
+- Added Text to Speech to the LLM plugin. By connecting to an OpenAI host that supports /audio/speech or using VoiceStudio, you can hear her speak in-game.
+- Added a reasoning level option in LLM settings. Default is off.
+- Added "Talking attracts zombies", a setting that makes your and the NPCs' LLM chats attract zombies. Default is off.
+- Added "LLM rewrites" to her automatic lines. Her automatic spoken lines will be rewritten by the LLM before being spoken.
+- Speech is now gated on distance to the player and on whether she is spawned, rather than allowing her to talk across the map.
+- Fixed a bug that prevented connecting to certain models.
+- Fixed the x-opencode-session authenticator being missing on OpenCode.
+
+General:
+- Improved melee combat performance. Rin will now actively navigate around obstacles, seek out safe exits, and kite more efficiently while fighting zombies. Additionally, removed Rin's chance to miss based on stamina.
+- Pre-Ingame: Added "Meet them hours later" and a "Random spawn distance" option.
+- Rin now clears bodyToEat/eatBodyTarget every tick instead of only once at spawn, to prevent other mods from forcing her to eat corpses.
+- Added an additional check for stray zombie copies of Rin in single-player.
+- Viewpoint Mod: Rin no longer destroys sheet ropes.
+
+Bug Fixes:
+- Fixed basements being excluded from the home grid (re-draw the home grid or toggle all floors on/off to make it render).
+- Fixed showering not cleaning the NPC.
+- Fixed a Lua error caused by Johnson's Bikes proxy item tooltips on gifts.
+- SizeMatters: Fixed companion appearance not being preserved when no vsmBody profile exists.
+- TchernoLib: Wrapped onZombieUpdateDontAttack to prevent Lua errors with SMW.
+
+Optimizations:
+- Split BridgeFight into 2 files.
+- Split BridgeGunFight into 4 files.
+- Optimized numerous systems to reduce overhead.
+
+Compatibility:
+- Crossed Mixer: Rin is now excluded from the mixer classification.
+- Immersive Looting B42: Rin's completed companion-inventory search state is now preserved across vehicle enter/exit and out-of-range unload/respawn body replacements.
+- RV Life: Added compatibility.
+
+[ ------ ]
