@@ -371,6 +371,7 @@ end
 function BridgeMove.turnToward(body, px, py, maxDeg)
     if BridgeMove.turnLimit == nil then
         pcall(function() body:faceLocationF(px, py) end)
+        if SWMDevTrace ~= nil then pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py }) end
         return
     end
     maxDeg = BridgeMove.turnLimit
@@ -390,6 +391,7 @@ function BridgeMove.turnToward(body, px, py, maxDeg)
         local a = cur + diff
         body:faceLocationF(bx + math.cos(a), by + math.sin(a))
     end)
+    if SWMDevTrace ~= nil then pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py, maxDeg = maxDeg }) end
 end
 
 
@@ -400,6 +402,7 @@ end
 
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 function BridgeMove.pivotToward(body, px, py, maxDeg)
+    local wrote = false
     local ok, left = pcall(function()
         local tx, ty = px - body:getX(), py - body:getY()
         if tx * tx + ty * ty < 0.0001 then return 0 end
@@ -410,8 +413,12 @@ function BridgeMove.pivotToward(body, px, py, maxDeg)
         local step = diff
         if step > lim then step = lim elseif step < -lim then step = -lim end
         body:setTargetAndCurrentDirection(math.cos(cur + step), math.sin(cur + step))
+        wrote = true
         return math.abs(diff - step)
     end)
+    if wrote and SWMDevTrace ~= nil then
+        pcall(SWMDevTrace, "move.pivot", { fn = "pivotToward", x = px, y = py, maxDeg = maxDeg })
+    end
     if ok then return left end
 
     if not BridgeMove.pivotFailed then

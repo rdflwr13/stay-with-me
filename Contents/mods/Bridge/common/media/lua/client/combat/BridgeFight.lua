@@ -158,7 +158,7 @@ for _, n in ipairs({ "Attack2H1", "Attack2H2", "Attack2H3", "Attack2H4", "Attack
     "Attack1H1", "Attack1H2", "Attack1H3", "Attack1H4", "Attack1H5", "Attack1HFloor", "Attack1HFloorB",
     "AttackS1", "AttackS2", "AttackS1B", "AttackS2B", "AttackS1Floor", "AttackS1FloorB", "AttackKnife", "AttackKnifeB", "AttackKnifeFloor",
     "AttackKnifeFloorB", "AttackStomp", "AttackStompB", "AttackBareHands1", "AttackBareHands2", "AttackBareHands3",
-    "AttackBareHands4", "AttackBareHands5", "AttackBareHands6", "Shove", "ShoveRifle" }) do ATTACK_NODES[n] = true end
+    "AttackBareHands4", "AttackBareHands5", "AttackBareHands6", "Shove", "ShoveRifle", "NA_ShoveBwd" }) do ATTACK_NODES[n] = true end
 function BridgeFight.isAttackNode(name) return type(name) == "string" and ATTACK_NODES[name] == true end
 
 BridgeFight.BUTTSTROKE_ANIM = "ShoveRifle"
@@ -750,7 +750,8 @@ local function classifyUncached(z)
         prone = okProne and proneNow == true
     end
     if crawl then return CLASS_KINDS.crawler end
-    if prone or asn == "onground" or asn == "sitonground" or string.sub(asn, 1, 5) == "getup" then
+    if prone or asn == "falldown" or asn == "knockdown" or asn == "onground"
+            or asn == "sitonground" or string.sub(asn, 1, 5) == "getup" then
         return CLASS_KINDS.downed
     end
     if asn == "climbfence" or asn == "climbwindow" then
