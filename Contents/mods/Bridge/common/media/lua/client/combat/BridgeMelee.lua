@@ -176,6 +176,270 @@ local function traceUnitId(z)
     return id
 end
 
+local indoorDiag = {}
+function indoorDiag.roomName(sq)
+    if sq == nil then return nil end
+    local r = nil
+    pcall(function() r = sq:getRoom() end)
+    if r == nil then return nil end
+    local n = nil
+    pcall(function() n = r:getName() end)
+    return n
+end
+function indoorDiag.ctx(body, red)
+    local out = {}
+    if body ~= nil then
+        local bsq = nil
+        pcall(function() bsq = body:getCurrentSquare() end)
+        if bsq ~= nil then
+            if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                pcall(function() out.bK = BridgeDoors.enclosureKey(bsq) end)
+            end
+            if BridgeDoors ~= nil and type(BridgeDoors.buildingId) == "function" then
+                pcall(function() out.bld = BridgeDoors.buildingId(bsq) end)
+            end
+            if BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" then
+                pcall(function() out.room = BridgeDoors.roomLabel(bsq:getRoom()) end)
+            end
+            out.roomName = indoorDiag.roomName(bsq)
+            out.cell = string.format("%d,%d", bsq:getX(), bsq:getY())
+        end
+    end
+    if red ~= nil then
+        local rsq = nil
+        pcall(function() rsq = red:getCurrentSquare() end)
+        if rsq ~= nil then
+            if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                pcall(function() out.redK = BridgeDoors.enclosureKey(rsq) end)
+            end
+            if BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" then
+                pcall(function() out.redRoom = BridgeDoors.roomLabel(rsq:getRoom()) end)
+            end
+            out.redRoomName = indoorDiag.roomName(rsq)
+            out.redCell = string.format("%d,%d", rsq:getX(), rsq:getY())
+        end
+    end
+    return out
+end
+
+function indoorDiag.desc(d)
+    if d == nil then return nil end
+    local out = { key = d.key, kind = d.kind }
+    local state = tostring(d.kind or "?")
+    if d.inside ~= nil then
+        out.inside = string.format("%d,%d", d.inside:getX(), d.inside:getY())
+        if BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" then
+            pcall(function() out.roomIn = BridgeDoors.roomLabel(d.inside:getRoom()) end)
+        end
+        out.roomInName = indoorDiag.roomName(d.inside)
+    end
+    if d.outside ~= nil then
+        out.outside = string.format("%d,%d", d.outside:getX(), d.outside:getY())
+        if BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" then
+            pcall(function() out.roomOut = BridgeDoors.roomLabel(d.outside:getRoom()) end)
+        end
+        out.roomOutName = indoorDiag.roomName(d.outside)
+    end
+    if d.kind == "door" and d.obj ~= nil then
+        local open, barricaded, obstructed = nil, nil, nil
+        pcall(function() open = d.obj:IsOpen() == true end)
+        pcall(function() barricaded = d.obj:isBarricaded() == true end)
+        pcall(function() obstructed = d.obj:isObstructed() == true end)
+        state = state .. (open and ":open" or ":closed")
+        if barricaded then state = state .. ":barricaded" end
+        if obstructed then state = state .. ":obstructed" end
+        if BridgeDoors ~= nil and type(BridgeDoors.canOpen) == "function" then
+            local can = false
+            pcall(function() can = BridgeDoors.canOpen(d.obj, d.inside) == true end)
+            if can then state = state .. ":canOpen" end
+        end
+    elseif d.kind == "window" and d.obj ~= nil then
+        local climb = false
+        if BridgeDoors ~= nil and type(BridgeDoors.isClimbable) == "function" then
+            pcall(function() climb = BridgeDoors.isClimbable(d.obj) == true end)
+        end
+        if climb then state = state .. ":climbable" end
+    end
+    out.state = state
+    return out
+end
+
+function indoorDiag.openings(bld, z)
+    local list = {}
+    if bld == nil or BridgeDoors == nil or type(BridgeDoors.exteriorOpenings) ~= "function" then
+        return list
+    end
+    local ok, opens = pcall(BridgeDoors.exteriorOpenings, bld, z)
+    if not ok or opens == nil then return list end
+    for i = 1, #opens do
+        local d = indoorDiag.desc(opens[i])
+        if d ~= nil then list[#list + 1] = d end
+    end
+    return list
+end
+
+function indoorDiag.pushCenter(S, t)
+    local cx, cy, n = 0, 0, 0
+    if S ~= nil and S.enemies ~= nil then
+        for i = 1, #S.enemies do
+            local e = S.enemies[i]
+            if e ~= nil and e.z ~= nil and e.danger == true and e.downed ~= true then
+                local ex, ey = e.x, e.y
+                if ex == nil or ey == nil then
+                    pcall(function() ex, ey = e.z:getX(), e.z:getY() end)
+                end
+                if type(ex) == "number" and type(ey) == "number" then
+                    cx, cy, n = cx + ex, cy + ey, n + 1
+                end
+            end
+        end
+    end
+    if n == 0 and t ~= nil then
+        local tx, ty = nil, nil
+        pcall(function() tx, ty = t:getX(), t:getY() end)
+        if type(tx) == "number" and type(ty) == "number" then return tx, ty, 1 end
+    end
+    if n == 0 then return nil, nil, 0 end
+    return cx / n, cy / n, n
+end
+
+function indoorDiag.findKitchen(building, z, tx, ty)
+    if building == nil then return nil end
+    local def = nil
+    pcall(function() def = building:getDef() end)
+    if def == nil then return nil end
+    local x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
+    if (x2 - x1 + 1) * (y2 - y1 + 1) > 3600 then return nil end
+    local cell = getCell()
+    if cell == nil then return nil end
+    local squares = {}
+    local cx, cy, n = 0.5, 0.5, 0
+    local label, rname = nil, nil
+    for x = x1, x2 do
+        for y = y1, y2 do
+            local sq = cell:getGridSquare(x, y, z)
+            if sq ~= nil then
+                local r = nil
+                pcall(function() r = sq:getRoom() end)
+                if r ~= nil then
+                    local nm = indoorDiag.roomName(sq)
+                    if nm ~= nil and string.find(string.lower(tostring(nm)), "kitchen", 1, true) then
+                        if label == nil and BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" then
+                            pcall(function() label = BridgeDoors.roomLabel(r) end)
+                        end
+                        rname = rname or tostring(nm)
+                        cx, cy, n = cx + x, cy + y, n + 1
+                        local stand = false
+                        pcall(function() stand = sq:isFree(false) == true end)
+                        if stand then squares[#squares + 1] = { x = x, y = y } end
+                    end
+                end
+            end
+        end
+    end
+    if n == 0 then return nil end
+    cx, cy = cx / n, cy / n
+    local best, bestScore = nil, -math.huge
+    for i = 1, #squares do
+        local p = squares[i]
+        local dThreat = 0
+        if tx ~= nil and ty ~= nil then
+            dThreat = math.sqrt((p.x + 0.5 - tx) ^ 2 + (p.y + 0.5 - ty) ^ 2)
+        end
+        local dCenter = math.sqrt((p.x - cx) ^ 2 + (p.y - cy) ^ 2)
+        local score = dThreat - dCenter * 1.2
+        if score > bestScore then best, bestScore = p, score end
+    end
+    if best == nil then return nil end
+    return { kind = "kitchen", key = "kitchen:" .. tostring(label or "?"), x = best.x + 0.5, y = best.y + 0.5,
+        z = z, roomLabel = label, roomName = rname, centerX = cx + 0.5, centerY = cy + 0.5 }
+end
+
+function indoorDiag.goalFor(body, red, t, S, bK, gz)
+    if body == nil or bK == nil or bK == -1 then return nil end
+    if BridgeDoors == nil or type(BridgeDoors.exteriorOpenings) ~= "function" then return nil end
+    local bsq = nil
+    pcall(function() bsq = body:getCurrentSquare() end)
+    if bsq == nil then return nil end
+    local building = nil
+    pcall(function() building = BridgeDoors.buildingOf(bsq) end)
+    if building == nil then return nil end
+    local z = math.floor(gz)
+    local tx, ty, tn = indoorDiag.pushCenter(S, t)
+    local bx, by = body:getX(), body:getY()
+    local bodyD = 0
+    if tx ~= nil and ty ~= nil then bodyD = math.sqrt((bx - tx) ^ 2 + (by - ty) ^ 2) end
+    local okList, list = pcall(BridgeDoors.exteriorOpenings, building, z)
+    if not okList or list == nil then list = {} end
+    local bestDoor, bestScore = nil, nil
+    for i = 1, #list do
+        local d = list[i]
+        if d ~= nil and d.kind == "door" and d.obj ~= nil and d.inside ~= nil and d.outside ~= nil then
+            local roomIn = indoorDiag.roomName(d.inside)
+            local isKitchenDoor = roomIn ~= nil and string.find(string.lower(tostring(roomIn)), "kitchen", 1, true) ~= nil
+            if not isKitchenDoor then
+                local can = false
+                pcall(function()
+                    can = d.obj:IsOpen() == true
+                    if not can and BridgeDoors.canOpen ~= nil then can = BridgeDoors.canOpen(d.obj, d.inside) == true end
+                end)
+                if can then
+                    local ox, oy = d.outside:getX() + 0.5, d.outside:getY() + 0.5
+                    local dThreat = 0
+                    local towardDot = 0
+                    if tx ~= nil and ty ~= nil then
+                        dThreat = math.sqrt((ox - tx) ^ 2 + (oy - ty) ^ 2)
+                        local dBodyAll = math.sqrt((ox - bx) ^ 2 + (oy - by) ^ 2)
+                        if dBodyAll > 0.001 and bodyD > 0.001 then
+                            towardDot = ((ox - bx) * (tx - bx) + (oy - by) * (ty - by)) / (dBodyAll * bodyD)
+                        end
+                    end
+                    local dBody = math.sqrt((ox - bx) ^ 2 + (oy - by) ^ 2)
+                    if towardDot <= 0.25 then
+                        local score = dThreat * 2.0 - dBody * 0.4
+                        if bestScore == nil or score > bestScore then
+                            bestScore = score
+                            bestDoor = { kind = "exit", key = d.key, bld = bK, obj = d.obj,
+                                near = d.inside, far = d.outside, x = ox, y = oy, z = z,
+                                insideX = d.inside:getX(), insideY = d.inside:getY(),
+                                outsideX = d.outside:getX(), outsideY = d.outside:getY(),
+                                reason = "back_door_safest", threatDist = dThreat, bodyThreatDist = bodyD,
+                                gain = dThreat - bodyD, dBody = dBody, towardDot = towardDot, threatN = tn }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if bestDoor ~= nil then return bestDoor end
+    local k = indoorDiag.findKitchen(building, z, tx, ty)
+    if k ~= nil then
+        k.bld = bK
+        k.reason = "kitchen_fallback_no_door"
+        k.threatDist = tx ~= nil and math.sqrt((k.x - tx) ^ 2 + (k.y - ty) ^ 2) or 0
+        return k
+    end
+    return nil
+end
+
+function indoorDiag.fallbackKitchen(body, t, S, bK, gz)
+    if body == nil or bK == nil or bK == -1 then return nil end
+    local bsq = nil
+    pcall(function() bsq = body:getCurrentSquare() end)
+    if bsq == nil then return nil end
+    local building = nil
+    pcall(function() building = BridgeDoors.buildingOf(bsq) end)
+    if building == nil then return nil end
+    local tx, ty = indoorDiag.pushCenter(S, t)
+    local k = indoorDiag.findKitchen(building, math.floor(gz), tx, ty)
+    if k == nil then return nil end
+    k.kind = "kitchen"
+    k.bld = bK
+    k.reason = "kitchen_fallback_back_door_blocked"
+    k.threatDist = tx ~= nil and math.sqrt((k.x - tx) ^ 2 + (k.y - ty) ^ 2) or 0
+    return k
+end
+
 local function faceOff(body, x, y)
     if body == nil or x == nil or y == nil then return 999 end
     if BridgeMove ~= nil and type(BridgeMove.facingOff) == "function" then
@@ -822,6 +1086,10 @@ function BridgeMelee.suspend(reason)
     M.escapeAsn = nil
     M.fenceEarlyAt = nil
     M.extOpenCache = nil
+    M.exitGoal = nil
+    M.exitGoalAt = nil
+    M.exitEvalSig = nil
+    M.exitCommitSig = nil
 end
 
 function BridgeMelee.resetCombat(body, reason, info)
@@ -860,6 +1128,12 @@ function BridgeMelee.resetCombat(body, reason, info)
     M.escapeAsn = nil
     M.fenceEarlyAt = nil
     M.extOpenCache = nil
+    if reason == "trial stage" or reason == "reset" then
+        M.exitGoal = nil
+        M.exitGoalAt = nil
+        M.exitEvalSig = nil
+        M.exitCommitSig = nil
+    end
     BridgeMelee.publishFacade({
         state = "idle",
         hit = false,
@@ -1003,6 +1277,20 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
             else
                 pcall(function() any = #BridgeDoors.exteriorOpenings(bld, math.floor(body:getZ())) end)
                 if tickA ~= nil then M.extOpenCache = { tick = tickA, bld = bld, any = any } end
+            end
+            if SWMDevTrace ~= nil then
+                local ctxIA = indoorDiag.ctx(body, red)
+                local sigIA = tostring(bK) .. "|" .. tostring(bld) .. "|" .. tostring(any)
+                    .. "|" .. tostring(ctxIA.redK) .. "|" .. tostring(M.phase)
+                if M.indoorApproachSig ~= sigIA then
+                    M.indoorApproachSig = sigIA
+                    devTrace("melee.indoor_approach", {
+                        bK = bK, bld = ctxIA.bld, any = any, room = ctxIA.room, cell = ctxIA.cell,
+                        redK = ctxIA.redK, redRoom = ctxIA.redRoom, redCell = ctxIA.redCell,
+                        phase = M.phase, n = S ~= nil and S.n or 0,
+                        pressN = S ~= nil and S.pressN or 0, d = d,
+                    })
+                end
             end
             if any > 0 and retreatTick(body, red, t, mode, S, range, d, now) then return true end
         end
@@ -1653,6 +1941,9 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
     local gz = body:getZ()
     local gx, gy, how = nil, nil, nil
     local forwardRoute = false
+    local exitDiag = nil
+    local exitGoalKey = nil
+    local exitGoalKind = nil
     local bK0 = -1
     if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
         local bsqT = body:getCurrentSquare()
@@ -1727,67 +2018,170 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
         if bK ~= -1 then
             local ex, ey, ez = nil, nil, nil
-            if BridgeRoute.state == nil or BridgeRoute.state.exitedBld == nil then
-                local rk = -2
-                local rsq = red:getCurrentSquare()
-                if rsq ~= nil then pcall(function() rk = BridgeDoors.enclosureKey(rsq) end) end
-                local exitGX, exitGY, exitGZ = red:getX(), red:getY(), red:getZ()
-                if t ~= nil then
-                    local ax, ay = body:getX() - t:getX(), body:getY() - t:getY()
-                    local al = math.sqrt(ax * ax + ay * ay)
-                    if al > 0.001 then
-                        exitGX = body:getX() + ax / al * 5.0
-                        exitGY = body:getY() + ay / al * 5.0
+            local exitWhy = nil
+            local curKey, curKind = nil, nil
+            local goalE = M.exitGoal
+            if goalE ~= nil and goalE.bld ~= bK then
+                M.exitGoal = nil
+                goalE = nil
+            end
+            if goalE == nil then
+                goalE = indoorDiag.goalFor(body, red, t, S, bK, gz)
+                M.exitGoal = goalE
+                M.exitGoalAt = Bridge.time
+                exitWhy = goalE ~= nil and (goalE.kind .. ":" .. tostring(goalE.reason)) or "no_goal"
+                if goalE ~= nil then
+                    log(string.format("exit goal select kind=%s key=%s reason=%s from=%.2f,%.2f goal=%.2f,%.2f bK=%s",
+                        tostring(goalE.kind), tostring(goalE.key), tostring(goalE.reason),
+                        body:getX(), body:getY(), goalE.x or -1, goalE.y or -1, tostring(bK)))
+                    devTrace("melee.exit_select", {
+                        goal = goalE.key, goalKind = goalE.kind, reason = goalE.reason,
+                        x = goalE.x, y = goalE.y, z = goalE.z, bK = bK,
+                        threatDist = goalE.threatDist, bodyThreatDist = goalE.bodyThreatDist,
+                        gain = goalE.gain, dBody = goalE.dBody, towardDot = goalE.towardDot, threatN = goalE.threatN,
+                        insideX = goalE.insideX, insideY = goalE.insideY,
+                        outsideX = goalE.outsideX, outsideY = goalE.outsideY,
+                    })
+                end
+            else
+                exitWhy = "committed:" .. tostring(goalE.reason)
+            end
+            if goalE ~= nil then
+                if goalE.kind == "kitchen" then
+                    local roomNow = nil
+                    if BridgeDoors ~= nil and type(BridgeDoors.roomLabel) == "function" and bsq ~= nil then
+                        pcall(function() roomNow = BridgeDoors.roomLabel(bsq:getRoom()) end)
                     end
-                end
-                if rk ~= bK then
-                    pcall(function()
-                        ex, ey, ez = BridgeRoute.openingWay(body, exitGX, exitGY, exitGZ)
-                    end)
-                end
-                if ex == nil and BridgeMove ~= nil and type(BridgeDoors.findOpening) == "function" then
-                    local cur = BridgeMove.openingWay
-                    if cur ~= nil and (cur.bld ~= bK or cur.far == nil or cur.interior) then cur = nil end
-                    if cur == nil and bsq ~= nil then
-                        local plan = nil
-                        pcall(function()
-                            plan = BridgeDoors.findOpening(BridgeDoors.buildingOf(bsq), math.floor(gz),
-                                body:getX(), body:getY(), body:getX(), body:getY(), true, true,
-                                BridgeMove.badDoors or nil)
-                        end)
-                        if plan ~= nil and plan.far ~= nil and plan.near ~= nil then
-                            BridgeMove.openingWay = { x = plan.near:getX() + 0.5, y = plan.near:getY() + 0.5,
-                                z = math.floor(gz), key = plan.key, bld = bK, obj = plan.obj, kind = plan.kind,
-                                far = plan.far, near = plan.near, best = math.huge, bestAt = Bridge.time }
-                            cur = BridgeMove.openingWay
+                    if goalE.roomLabel ~= nil and roomNow == goalE.roomLabel then
+                        if not goalE.reached then
+                            goalE.reached = true
+                            log(string.format("exit goal reached kind=kitchen key=%s cell=%d,%d",
+                                tostring(goalE.key), bsq:getX(), bsq:getY()))
+                            devTrace("melee.exit_reached", {
+                                goal = goalE.key, goalKind = "kitchen", bK = bK,
+                                bodyX = body:getX(), bodyY = body:getY(),
+                                cell = string.format("%d,%d", bsq:getX(), bsq:getY()),
+                            })
+                        end
+                    elseif not goalE.reached then
+                        pcall(function() ex, ey, ez = BridgeRoute.openingWay(body, goalE.x, goalE.y, goalE.z or gz) end)
+                        curKey, curKind = goalE.key, "kitchen"
+                    end
+                elseif BridgeRoute.state == nil or BridgeRoute.state.exitedBld == nil then
+                    if goalE.obj ~= nil and goalE.near ~= nil and goalE.far ~= nil and BridgeMove ~= nil and not goalE.reached then
+                        local cur = BridgeMove.openingWay
+                        local needPlan = cur == nil or (not cur.interior and (cur.bld ~= bK or cur.key ~= goalE.key))
+                        if needPlan then
+                            BridgeMove.openingWay = { x = goalE.near:getX() + 0.5, y = goalE.near:getY() + 0.5,
+                                z = math.floor(gz), key = goalE.key, bld = bK, obj = goalE.obj, kind = "door",
+                                far = goalE.far, near = goalE.near, best = math.huge, bestAt = Bridge.time }
                         end
                     end
-                    if cur ~= nil and cur.far ~= nil then
-                        pcall(function()
-                            ex, ey, ez = BridgeRoute.openingWay(body, cur.far:getX() + 0.5, cur.far:getY() + 0.5, cur.far:getZ())
-                        end)
+                    if not goalE.reached then
+                        pcall(function() ex, ey, ez = BridgeRoute.openingWay(body, goalE.x, goalE.y, goalE.z or gz) end)
+                        if ex == nil and goalE.far ~= nil then
+                            pcall(function()
+                                ex, ey, ez = BridgeRoute.openingWay(body, goalE.far:getX() + 0.5,
+                                    goalE.far:getY() + 0.5, goalE.far:getZ())
+                            end)
+                        end
                     end
+                    curKey, curKind = goalE.key, "door"
+                else
+                    exitWhy = (exitWhy or "") .. "+exitedBld_set"
+                    curKey, curKind = goalE.key, "door"
                 end
             end
-            if ex ~= nil then
-                gx, gy, gz, how = ex, ey, ez or gz, "exit"
+            if ex ~= nil and goalE ~= nil then
+                gx, gy, gz, how = ex, ey, ez or gz, (goalE.kind == "kitchen" and "kitchen" or "exit")
+                exitGoalKey, exitGoalKind = curKey, curKind
+            end
+            if SWMDevTrace ~= nil then
+                local bldD = nil
+                if bsq ~= nil then pcall(function() bldD = BridgeDoors.buildingOf(bsq) end) end
+                local ctxD = indoorDiag.ctx(body, red)
+                exitDiag = {
+                    bK = bK, bld = ctxD.bld, room = ctxD.room, cell = ctxD.cell,
+                    redK = ctxD.redK, redRoom = ctxD.redRoom, redCell = ctxD.redCell,
+                    exitedBld = BridgeRoute.state ~= nil and BridgeRoute.state.exitedBld ~= nil,
+                    why = exitWhy,
+                    chosenKey = curKey, chosenKind = curKind,
+                    goalKind = goalE ~= nil and goalE.kind or nil,
+                    goalReason = goalE ~= nil and goalE.reason or nil,
+                    goalX = goalE ~= nil and goalE.x or nil, goalY = goalE ~= nil and goalE.y or nil,
+                    goalReached = goalE ~= nil and goalE.reached == true or nil,
+                    ex = ex, ey = ey, ez = ez,
+                    openings = indoorDiag.openings(bldD, math.floor(gz)),
+                }
             end
         elseif BridgeMove ~= nil and BridgeMove.openingWay ~= nil then
             BridgeMove.openingWay = nil
         end
     end
-    if gx ~= nil and how == "exit" then
+    local exitRejectWhy = nil
+    if gx ~= nil and (how == "exit" or how == "kitchen") then
         local towardThreat = false
-        if t ~= nil then
+        if how == "exit" and t ~= nil then
             local bxE, byE = body:getX(), body:getY()
             local oldD2 = (t:getX() - bxE) ^ 2 + (t:getY() - byE) ^ 2
             local newD2 = (t:getX() - gx) ^ 2 + (t:getY() - gy) ^ 2
             towardThreat = newD2 < oldD2 - 0.01
         end
-        if towardThreat or not retreatClear(body, gx, gy, gz) then
+        if (how == "exit" and towardThreat) or not retreatClear(body, gx, gy, gz) then
+            exitRejectWhy = (how == "exit" and towardThreat) and "toward_threat" or "not_clear"
             gx, gy, how = nil, nil, nil
+            local goalE = M.exitGoal
+            if goalE ~= nil and goalE.kind == "exit" and not goalE.fallbackTried then
+                goalE.fallbackTried = true
+                goalE.blockedReason = exitRejectWhy
+                local kg = indoorDiag.fallbackKitchen(body, t, S, bK0, gz)
+                if kg ~= nil then
+                    M.exitGoal = kg
+                    M.exitGoalAt = Bridge.time
+                    BridgeMove.openingWay = nil
+                    log(string.format("exit goal fallback kind=kitchen key=%s reason=back_door_%s from=%s bK=%s",
+                        tostring(kg.key), tostring(exitRejectWhy), tostring(goalE.key), tostring(bK0)))
+                    devTrace("melee.exit_replan", {
+                        from = goalE.key, to = kg.key, toKind = "kitchen",
+                        reason = "back_door_" .. tostring(exitRejectWhy), bK = bK0,
+                        bodyX = body:getX(), bodyY = body:getY(),
+                    })
+                end
+            end
         end
     end
+    if SWMDevTrace ~= nil and exitDiag ~= nil then
+        exitDiag.result = ((how == "exit" or how == "kitchen") and gx ~= nil) and how or "rejected"
+        if exitRejectWhy ~= nil then exitDiag.reject = exitRejectWhy end
+        local sigE = string.format("%s|%s|%s|%s|%s|%s|%s|%s|%d",
+            tostring(exitDiag.bK), tostring(exitDiag.chosenKey), tostring(exitDiag.why),
+            tostring(exitDiag.result), tostring(exitDiag.reject), tostring(exitDiag.redK),
+            tostring(exitDiag.exitedBld), tostring(#exitDiag.openings),
+            S ~= nil and S.n or 0)
+        if M.exitEvalSig ~= sigE then
+            M.exitEvalSig = sigE
+            devTrace("melee.exit_eval", exitDiag)
+        end
+    end
+    if (how == "exit" or how == "kitchen") and gx ~= nil then
+        local goalC = M.exitGoal
+        local gk = exitGoalKey or (goalC ~= nil and goalC.key) or string.format("%d,%d", math.floor(gx), math.floor(gy))
+        local sigC = string.format("%s|%s|%s", tostring(gk), tostring(exitGoalKind or ""),
+            tostring(goalC ~= nil and goalC.reason or "committed"))
+        if M.exitCommitSig ~= sigC then
+            M.exitCommitSig = sigC
+            local ctxC = indoorDiag.ctx(body, red)
+            devTrace("melee.exit_commit", {
+                goal = gk, goalKind = exitGoalKind, x = gx, y = gy, z = gz, goalX = gx, goalY = gy,
+                bK = bK0, room = ctxC.room, cell = ctxC.cell,
+                redK = ctxC.redK, redRoom = ctxC.redRoom,
+                reason = goalC ~= nil and goalC.reason or nil,
+                n = S ~= nil and S.n or 0, pressN = S ~= nil and S.pressN or 0,
+                d = d, phase = M.phase,
+            })
+        end
+    end
+    local exitMode = (M.exitGoal ~= nil) or (bK0 ~= -1)
     local escapeDetour = false
     if BridgeRoute ~= nil and BridgeRoute.state ~= nil and BridgeFight.stepWhy == "route_forward"
             and M.phase == "retreat_move" then
@@ -1797,7 +2191,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             escapeDetour = true
         end
     end
-    if tryFenceEscape(body, t, S, now, pinBlocked ~= nil or confined) then return true end
+    if not exitMode and tryFenceEscape(body, t, S, now, pinBlocked ~= nil or confined) then return true end
     if gx == nil and d ~= nil and d > maxGap and not escapeDetour then
         if SWMDevTrace ~= nil and M.navBlockTick ~= (Bridge ~= nil and Bridge.tick or nil) then
             M.navBlockTick = Bridge ~= nil and Bridge.tick or nil
@@ -1939,7 +2333,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         M.pinEscapeFollow = 0
         M.pinEscapeAllow = false
     end
-    if not routeOn and not detActive
+    if not exitMode and not routeOn and not detActive
             and ((not M.pinEscapeHeld) or (M.pinEscapeAllow == true and (M.pinEscapeFollow or 0) < 1))
             and (confined or pinBlocked ~= nil) then
         if S ~= nil and (S.pressN or 0) >= 1
@@ -2701,6 +3095,42 @@ function BridgeMelee.tick(body, red, mode, S)
     end
     if T == nil then
         M.threat = nil
+        if S ~= nil and ((S.n or 0) >= 2 or M.exitGoal ~= nil) then
+            local bsqN = nil
+            local bKN = -1
+            pcall(function() bsqN = body:getCurrentSquare() end)
+            if bsqN ~= nil and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                pcall(function() bKN = BridgeDoors.enclosureKey(bsqN) end)
+            end
+            if bKN ~= -1 then
+                local nearE, nearED = nil, math.huge
+                if S.enemies ~= nil then
+                    for i = 1, #S.enemies do
+                        local en = S.enemies[i]
+                        if en.z ~= nil and en.danger == true and en.downed ~= true
+                                and en.dSelf ~= nil and en.dSelf < nearED then
+                            nearED = en.dSelf
+                            nearE = en.z
+                        end
+                    end
+                end
+                if nearE ~= nil then
+                    local itemE = BridgeFight.weapon(body)
+                    local rangeE = 1.0
+                    if type(itemE.getMaxRange) == "function" then
+                        local okR, gotR = pcall(itemE.getMaxRange, itemE)
+                        if okR then rangeE = gotR end
+                    end
+                    local dE = dist(body, nearE)
+                    local ctxE = BridgeMelee.reachContext(rangeE)
+                    if retreatTick(body, red, nearE, mode, S, rangeE, dE, now, ctxE) then return true end
+                end
+                if M.exitGoal ~= nil then
+                    BridgeFight.clearAimBump(body, "exit wait")
+                    return false
+                end
+            end
+        end
         if prev ~= nil or M.phase ~= "idle" or meleeStepActive() then
             BridgeMelee.resetCombat(body, "no target", "none")
             BridgeFight.clearAimBump(body, "no target")
@@ -2851,16 +3281,16 @@ function BridgeMelee.tick(body, red, mode, S)
         end
     end
     if d > approachGate or downedGap or walled then
-        if M.escapePathAt == nil and BridgeFight.stepWhy ~= "escape"
+        local gzE = body:getZ()
+        local bKE = -1
+        if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+            local bsqE = body:getCurrentSquare()
+            if bsqE ~= nil then pcall(function() bKE = BridgeDoors.enclosureKey(bsqE) end) end
+        end
+        if M.exitGoal == nil and bKE == -1 and M.escapePathAt == nil and BridgeFight.stepWhy ~= "escape"
                 and (M.fenceEarlyAt == nil or now >= M.fenceEarlyAt)
                 and fenceCrowdN(S, FENCE_CROWD_RANGE) >= FENCE_CROWD_MIN then
             M.fenceEarlyAt = now + 5
-            local gzE = body:getZ()
-            local bKE = -1
-            if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
-                local bsqE = body:getCurrentSquare()
-                if bsqE ~= nil then pcall(function() bKE = BridgeDoors.enclosureKey(bsqE) end) end
-            end
             local _, confinedE, pinE = pinProbe(body, t, gzE, bKE)
             if confinedE or pinE ~= nil then
                 if tryFenceEscape(body, t, S, now, true) then return true end
@@ -3159,6 +3589,28 @@ function BridgeMelee.update(body)
         BridgeFight.oppositeGun = S.oppositeGun or 0
         BridgeFight.sectorNCrowd = S.sectorNCrowd or 0
         BridgeFight.oppositeCrowd = S.oppositeCrowd or 0
+        if M.exitGoal ~= nil and not M.exitGoal.reached and M.exitGoal.bld ~= nil then
+            local bsqR = nil
+            local bKR = -1
+            pcall(function() bsqR = body:getCurrentSquare() end)
+            if bsqR ~= nil and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                pcall(function() bKR = BridgeDoors.enclosureKey(bsqR) end)
+            end
+            if bKR ~= M.exitGoal.bld then
+                M.exitGoal.reached = true
+                local ctxR = indoorDiag.ctx(body, red)
+                log(string.format("exit goal reached kind=%s key=%s cell=%s exitCell=%s",
+                    tostring(M.exitGoal.kind), tostring(M.exitGoal.key), tostring(ctxR.cell),
+                    tostring(M.exitGoal.outsideX) .. "," .. tostring(M.exitGoal.outsideY)))
+                if SWMDevTrace ~= nil then
+                    devTrace("melee.exit_reached", {
+                        goal = M.exitGoal.key, goalKind = M.exitGoal.kind, bK = bKR,
+                        bodyX = body:getX(), bodyY = body:getY(), cell = ctxR.cell,
+                        room = ctxR.room, roomName = ctxR.roomName,
+                    })
+                end
+            end
+        end
         local gunMode = BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil
             and BridgeGunfight.isAssigned(body) and BridgeGunfight.stance ~= "melee"
         local sectors = gunMode and (S.sectorNGun or 0) or (S.sectorN or 0)
@@ -3176,7 +3628,22 @@ function BridgeMelee.update(body)
                     and Bridge.time >= (M.fleeUntil or 0)
                     and (panic or (sectors >= needSectors
                         and (S.pressN or 0) >= FLEE.ENTER_PRESS)) then
-                return BridgeMelee.fleeStart(body, red, mode, S, gunMode, sectors, panic)
+                local ctxF = indoorDiag.ctx(body, red)
+                local indoorBlocked = ctxF.bK ~= nil and ctxF.bK ~= -1
+                if SWMDevTrace ~= nil then
+                    devTrace("melee.flee_gate", {
+                        needSectors = needSectors, sectors = sectors, pressN = S.pressN or 0,
+                        target = M.pub.target ~= nil, threat = M.threat ~= nil,
+                        gunMode = gunMode == true, panic = panic == true,
+                        n = S.n or 0, nearN = S.nearN or 0, crowded = S.crowded == true,
+                        bK = ctxF.bK, bld = ctxF.bld, room = ctxF.room, cell = ctxF.cell,
+                        redK = ctxF.redK, redRoom = ctxF.redRoom, redCell = ctxF.redCell,
+                        suppressed = indoorBlocked and "indoor" or nil,
+                    })
+                end
+                if not indoorBlocked then
+                    return BridgeMelee.fleeStart(body, red, mode, S, gunMode, sectors, panic)
+                end
             end
         end
     end
