@@ -1201,8 +1201,16 @@ end
 
 
 function BridgeGunfight.releaseForFollow(body, why)
-    if BridgeGunfight.fireUntil ~= nil or BridgeGunfight.pendingShot ~= nil then return false end
     local wasHold = BridgeGunfight.followHold == true
+    if body ~= nil and BridgeMove ~= nil and not wasHold
+            and BridgeMove.pendingClimb == nil and BridgeMove.cross == nil then
+        pcall(function() if BridgeMove.onPath() then BridgeMove.stopPath(body) end end)
+        BridgeMove.moving = false
+        BridgeMove.steering = false
+        pcall(function() BridgeMove.endFollowBump(body, "") end)
+    end
+    BridgeGunfight.followHold = true
+    if BridgeGunfight.fireUntil ~= nil or BridgeGunfight.pendingShot ~= nil then return false end
     GF._.clearAmmoPresence()
     BridgeGunfight.target = nil
     BridgeGunfight.blockSince = nil
@@ -1217,16 +1225,8 @@ function BridgeGunfight.releaseForFollow(body, why)
     BridgeGunfight.standoffAt = 0
     BridgeGunfight.standoffHoldAt = 0
     BridgeGunfight.reposition = nil
-    if body ~= nil and BridgeMove ~= nil and not wasHold
-            and BridgeMove.pendingClimb == nil and BridgeMove.cross == nil then
-        pcall(function() if BridgeMove.onPath() then BridgeMove.stopPath(body) end end)
-        BridgeMove.moving = false
-        BridgeMove.steering = false
-        pcall(function() BridgeMove.endFollowBump(body, "") end)
-    end
     BridgeGunfight.state = "idle"
     BridgeGunfight.info = "follow: " .. tostring(why)
-    BridgeGunfight.followHold = true
     if not wasHold then U.vlog("follow hold on: " .. tostring(why)) end
     return true
 end

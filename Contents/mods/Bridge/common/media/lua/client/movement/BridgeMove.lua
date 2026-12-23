@@ -2427,12 +2427,12 @@ end
 STRAIGHT.TURN_DEG = 25
 STRAIGHT.PIVOT_DEG = 60
 STRAIGHT.TURN_MAX = 8
-function BridgeMove.goStraight(body, x, y, z, run, clear, backwards)
+function BridgeMove.goStraight(body, x, y, z, run, clear, backwards, forceStraight)
     local red = BridgeData.owner()
     if red == nil then return false end
     local F = BridgeMove.follow
 
-    if F.pathUntil ~= nil and Bridge.time < F.pathUntil then return false end
+    if forceStraight ~= true and F.pathUntil ~= nil and Bridge.time < F.pathUntil then return false end
 
     if clear ~= nil then
         if not clear(body, x, y, z or 0) then return false end

@@ -2743,17 +2743,9 @@ function BridgeFight.releaseForFollow(body, why)
     if body ~= nil then
         if BridgeFight.stepOwner == "gun" then pcall(FOOT.footEnd, body) end
         clearAimBump(body, "follow")
-        if BridgeMove ~= nil and not wasHold
-                and BridgeMove.pendingClimb == nil and BridgeMove.cross == nil then
-            pcall(function() BridgeMove.stopPath(body) end)
-        end
     end
     if BridgeGunfight ~= nil and type(BridgeGunfight.releaseForFollow) == "function" then
-        local assigned = false
-        if type(BridgeGunfight.isAssigned) == "function" then
-            pcall(function() assigned = BridgeGunfight.isAssigned(body) == true end)
-        end
-        if assigned then pcall(function() BridgeGunfight.releaseForFollow(body, why) end) end
+        pcall(function() BridgeGunfight.releaseForFollow(body, why) end)
     end
     if not wasHold and Bridge.verbose and BridgeLog ~= nil and BridgeLog.on() then
         log("release for follow: " .. tostring(why))
