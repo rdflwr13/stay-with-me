@@ -747,12 +747,13 @@ function Bridge.sweepStaleBodies(reason)
     local n = 0
     local toRemove = {}
     pcall(function()
-        local cell = getCell()
-        if cell == nil then return end
-        local list = cell:getZombieList()
-        if list == nil then return end
-        for i = 0, list:size() - 1 do
-            local z = list:get(i)
+        local selfBody = Bridge.body
+        local list = {}
+        if BridgeZScan ~= nil and type(BridgeZScan.find) == "function" then
+            list = BridgeZScan.find(function(z) return z ~= nil and z ~= selfBody end, nil, { tag = "stale.sweep" }) or {}
+        end
+        for i = 1, #list do
+            local z = list[i]
             if z ~= nil and z ~= Bridge.body then
                 local pid = zombieOutfitId(z)
                 if pid ~= nil then
@@ -800,6 +801,9 @@ function Bridge.sweepStaleBodies(reason)
                     tostring(reason), tostring(e.pid), e.x, e.y, e.z))
             end
         end
+    end
+    if n > 0 and BridgeZScan ~= nil and type(BridgeZScan.invalidate) == "function" then
+        BridgeZScan.invalidate("cell")
     end
     return n
 end
@@ -858,12 +862,13 @@ function Bridge.restartPass()
     local best, bestD = {}, {}
     if #active > 0 then
         pcall(function()
-            local cell = getCell()
-            if cell == nil then return end
-            local list = cell:getZombieList()
-            if list == nil then return end
-            for i = 0, list:size() - 1 do
-                local z = list:get(i)
+            local selfBody = Bridge.body
+            local list = {}
+            if BridgeZScan ~= nil and type(BridgeZScan.find) == "function" then
+                list = BridgeZScan.find(function(z) return z ~= nil and z ~= selfBody end, nil, { tag = "stale.restart" }) or {}
+            end
+            for i = 1, #list do
+                local z = list[i]
                 if z ~= nil and z ~= Bridge.body then
                     local zx, zy, zz = nil, nil, nil
                     pcall(function() zx, zy, zz = z:getX(), z:getY(), z:getZ() end)
@@ -916,6 +921,9 @@ function Bridge.restartPass()
         end
     end
     Bridge.restartSeen = seenNow
+    if n > 0 and BridgeZScan ~= nil and type(BridgeZScan.invalidate) == "function" then
+        BridgeZScan.invalidate("cell")
+    end
     return n
 end
 

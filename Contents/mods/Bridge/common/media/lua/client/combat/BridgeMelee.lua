@@ -676,7 +676,8 @@ local function selectThreat(body, red, mode, S)
     end
 
     if bestDanger ~= nil then
-        if not bestDanger.surrounded or best == nil or best.z == bestDanger.z then
+        if (not bestDanger.surrounded or best == nil or best.z == bestDanger.z)
+            and (best == nil or best.downed ~= true) then
             best, bestScore = bestDanger, bestDangerScore
         end
     end

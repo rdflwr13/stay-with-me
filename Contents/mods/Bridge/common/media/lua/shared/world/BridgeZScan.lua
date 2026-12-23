@@ -54,6 +54,8 @@ S.TAGS = {
     ["compat.companion"] = true,
     ["torch.marked"] = true,
     ["companion.bodies"] = true,
+    ["stale.sweep"] = true,
+    ["stale.restart"] = true,
 }
 
 local function newStats()
@@ -951,6 +953,8 @@ S.TAG_AGE = {
     ["compat.companion"] = "zscanShort",
     ["torch.marked"] = "zscan",
     ["companion.bodies"] = "zscan",
+    ["stale.sweep"] = "zscan",
+    ["stale.restart"] = "zscan",
 }
 
 local function optsTag(opts)

@@ -2396,3 +2396,74 @@ Events.OnTick.Add(function()
     end)
 end)
 end
+
+do
+BridgeCompatExcalibar = BridgeCompatExcalibar or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+local reported = false
+local activeCache = nil
+
+local function active()
+    if activeCache ~= nil then return activeCache end
+    if getActivatedMods == nil then return false end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("P4Excalibar") or mods:contains("\\P4Excalibar")
+    end)
+    if not ok or on == nil then return false end
+    activeCache = on == true
+    return activeCache
+end
+
+local function patch(body)
+    if not active() then return false end
+    if installed or body == nil then return installed end
+    local zombie = false
+    pcall(function() zombie = instanceof(body, "IsoZombie") == true end)
+    if not zombie then return false end
+    local ok, mt = pcall(getmetatable, body)
+    if not ok or type(mt) ~= "table" then return false end
+    local index = mt.__index
+    if type(index) ~= "table" then return false end
+    if rawget(index, "isLocalPlayer") == nil then
+        rawset(index, "isLocalPlayer", function() return false end)
+    end
+    installed = true
+    if not reported then
+        reported = true
+        print("[BridgeCompat] installed IsoZombie.isLocalPlayer guard (Excalibar)")
+    end
+    return true
+end
+
+local function fromWorld()
+    if installed then return true end
+    local cell = nil
+    pcall(function() cell = getCell() end)
+    if cell == nil then return false end
+    local list = nil
+    pcall(function() list = cell:getZombieList() end)
+    if list == nil or list:size() == 0 then return false end
+    return patch(list:get(0))
+end
+
+Events.OnGameStart.Add(function()
+    retryTick = 0
+    if not active() then return end
+    pcall(fromWorld)
+    pcall(function() patch(Bridge ~= nil and Bridge.body or nil) end)
+end)
+
+Events.OnTick.Add(function()
+    if installed or not active() then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    pcall(fromWorld)
+    pcall(function() patch(Bridge ~= nil and Bridge.body or nil) end)
+end)
+end

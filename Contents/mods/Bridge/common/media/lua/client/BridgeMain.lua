@@ -1590,7 +1590,7 @@ function Bridge.onPlayerUpdate(red)
     local body = Bridge.anyBody()
 
 
-    if Bridge.every(CFG.SEEN_EVERY) then watchOthers(red, body, around) end
+    if (body ~= nil or around) and Bridge.every(CFG.SEEN_EVERY) then watchOthers(red, body, around) end
 
     if BridgeMood ~= nil then pcall(BridgeMood.frame, red) end
     if body == nil then Bridge.restoreRed() return end
