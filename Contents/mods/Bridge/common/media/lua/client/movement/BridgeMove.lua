@@ -5270,6 +5270,76 @@ local function inPathFindState(body)
 end
 
 
+BridgeMove.FENCE_LAND_MIN = 3.0
+local FENCE_GUARD_CONE = 3.8
+local FENCE_GUARD_DOT = 0.5
+local fenceThreatCache = { tick = nil, S = nil, map = {} }
+
+function BridgeMove.fenceLandingThreat(px, py, S)
+    local nearD, coneN, dangerN = math.huge, 0, 0
+    if S == nil or S.enemies == nil then return nearD, coneN, dangerN end
+    local tick = Bridge ~= nil and Bridge.tick or nil
+    local key = nil
+    if tick ~= nil then
+        key = tostring(px) .. "," .. tostring(py)
+        if fenceThreatCache.tick ~= tick or fenceThreatCache.S ~= S then
+            fenceThreatCache.tick, fenceThreatCache.S, fenceThreatCache.map = tick, S, {}
+        end
+        local hit = fenceThreatCache.map[key]
+        if hit ~= nil then return hit[1], hit[2], hit[3] end
+    end
+    for i = 1, #S.enemies do
+        local en = S.enemies[i]
+        local ez = en.z
+        if ez ~= nil and en.kind ~= "dead" and en.kind ~= "invalid" and en.downed ~= true
+                and en.npc ~= true then
+            local ex, ey = en.x or ez:getX(), en.y or ez:getY()
+            local ddx, ddy = ex - px, ey - py
+            local dd = math.sqrt(ddx * ddx + ddy * ddy)
+            if dd < nearD then nearD = dd end
+            if en.kind == "standing" then
+                dangerN = dangerN + 1
+                if dd > 0.001 and dd <= FENCE_GUARD_CONE then
+                    local fx, fy = nil, nil
+                    pcall(function() fx = tonumber(ez:getForwardDirectionX()) end)
+                    pcall(function() fy = tonumber(ez:getForwardDirectionY()) end)
+                    if fx ~= nil and fy ~= nil then
+                        local fl = math.sqrt(fx * fx + fy * fy)
+                        if fl > 0.001 and ((px - ex) * fx + (py - ey) * fy) / (fl * dd) >= FENCE_GUARD_DOT then
+                            coneN = coneN + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if key ~= nil then fenceThreatCache.map[key] = { nearD, coneN, dangerN } end
+    return nearD, coneN, dangerN
+end
+
+function BridgeMove.fenceLandingCheck(px, py, S)
+    local nearD, coneN, dangerN = BridgeMove.fenceLandingThreat(px, py, S)
+    if nearD < BridgeMove.FENCE_LAND_MIN then return false, "near", nearD, coneN, dangerN end
+    if coneN > 0 then return false, "cone", nearD, coneN, dangerN end
+    return true, "ok", nearD, coneN, dangerN
+end
+
+local function fenceLandingUnsafe(toSq, body, S)
+    if toSq == nil then return false end
+    if S == nil then
+        local red = nil
+        if BridgeData ~= nil and type(BridgeData.owner) == "function" then red = BridgeData.owner() end
+        if BridgeFight ~= nil and type(BridgeFight.combatSnapshot) == "function" then
+            local ok, snap = pcall(BridgeFight.combatSnapshot, body, red)
+            if ok then S = snap end
+        end
+    end
+    if S == nil or S.enemies == nil then return false end
+    local px, py = toSq:getX() + 0.5, toSq:getY() + 0.5
+    local landSafe = BridgeMove.fenceLandingCheck(px, py, S)
+    return not landSafe
+end
+
 function BridgeMove.crossStep(body)
     if BridgeMove.noClimb then return false end
     local c = BridgeMove.cross
@@ -5358,6 +5428,13 @@ function BridgeMove.crossStep(body)
             if BridgeMove.edgeLogged ~= "back" .. key then
                 BridgeMove.edgeLogged = "back" .. key
                 log("edge " .. kind .. " ahead, not climbing back: " .. back)
+            end
+            return false
+        end
+        if kind == "fence" and fenceLandingUnsafe(to, body) then
+            if BridgeMove.edgeLogged ~= "land" .. key then
+                BridgeMove.edgeLogged = "land" .. key
+                log("edge fence ahead, landing unsafe")
             end
             return false
         end
@@ -6101,6 +6178,11 @@ BridgeMove.noClimb = false
                         obstacleEv(body, object, "fence", pass, nil, BridgeMove.obstacle)
                         return pass == "new"
                     end
+                    if fenceLandingUnsafe(square, body) then
+                        BridgeMove.obstacle = "low fence: landing unsafe"
+                        obstacleEv(body, object, "fence", nil, false, BridgeMove.obstacle)
+                        return false
+                    end
                     if BridgeMove.askClimb(body, "fence", object) then
                         BridgeMove.obstacle = "low fence"
                         obstacleEv(body, object, "fence", nil, true, BridgeMove.obstacle)
@@ -6382,12 +6464,25 @@ function BridgeMove.goToward(body, x, y, z, way)
     local curSq = nil
     pcall(function() curSq = body:getCurrentSquare() end)
     if curSq ~= nil and (curSq:isFree(false) ~= true or body:isCollidedThisFrame() == true) then
-        pcall(function()
-            if x > body:getX() then body:setX(body:getX() + 0.05) else body:setX(body:getX() - 0.05) end
-            if y > body:getY() then body:setY(body:getY() + 0.05) else body:setY(body:getY() - 0.05) end
-        end)
-        log(sformat("unstick nudge body=%.2f,%.2f goal=%.1f,%.1f free=%s",
-            body:getX(), body:getY(), x, y, tostring(curSq:isFree(false))))
+        local bnud = body:getX() + ((x > body:getX()) and 0.05 or -0.05)
+        local bny = body:getY() + ((y > body:getY()) and 0.05 or -0.05)
+        local nudgeBlocked = false
+        local nCell = getCell()
+        if nCell ~= nil then
+            local nSq = nCell:getGridSquare(math.floor(bnud), math.floor(bny), math.floor(body:getZ()))
+            if nSq ~= nil and nSq ~= curSq then
+                local ek = BridgeMove.edgeBetween(body, curSq, nSq)
+                if ek == "fence" and fenceLandingUnsafe(nSq, body) then nudgeBlocked = true end
+            end
+        end
+        if not nudgeBlocked then
+            pcall(function()
+                if x > body:getX() then body:setX(body:getX() + 0.05) else body:setX(body:getX() - 0.05) end
+                if y > body:getY() then body:setY(body:getY() + 0.05) else body:setY(body:getY() - 0.05) end
+            end)
+            log(sformat("unstick nudge body=%.2f,%.2f goal=%.1f,%.1f free=%s",
+                body:getX(), body:getY(), x, y, tostring(curSq:isFree(false))))
+        end
     end
     if BridgeRoute.enginePathNeed(body, x, y) then
         local wasPathing = BridgeMove.pathing

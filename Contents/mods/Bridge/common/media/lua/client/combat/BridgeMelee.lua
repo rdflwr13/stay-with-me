@@ -28,6 +28,8 @@ local CARDINAL_DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local ROUTE_EXIT_RADII = { 1.4, 2.1, 3.0, 4.0 }
 local ROUTE_FRONT_RANGE = 3.8
 local ROUTE_FRONT_DOT = 0.5
+local FENCE_CROWD_RANGE = 6.0
+local FENCE_CROWD_MIN = 3
 local approachInfoD, approachInfoHp, approachInfoSt, approachInfoLast = nil, nil, nil, nil
 
 local function goTowardTarget(body, t)
@@ -427,6 +429,27 @@ function BridgeMelee.validTarget(z, body, red, mode)
     return v
 end
 
+local enemyStateHit = {}
+local function enemyState(z)
+    if z == nil then return "", false, false end
+    local tick = Bridge ~= nil and Bridge.tick or nil
+    if tick ~= nil and enemyStateHit.tick == tick and enemyStateHit.map ~= nil then
+        local hit = enemyStateHit.map[z]
+        if hit ~= nil then return hit.act, hit.prone, hit.attack end
+    end
+    local st = ""
+    local ok, now = pcall(z.getActionStateName, z)
+    if ok and now ~= nil then st = tostring(now) end
+    local prone = st == "falldown" or st == "knockdown" or st == "onground"
+        or st == "sitonground" or string.sub(st, 1, 5) == "getup"
+    local attack = st == "attack"
+    if tick ~= nil then
+        if enemyStateHit.tick ~= tick then enemyStateHit.tick, enemyStateHit.map = tick, {} end
+        enemyStateHit.map[z] = { act = st, prone = prone, attack = attack }
+    end
+    return st, prone, attack
+end
+
 local function selectThreat(body, red, mode, S)
     mode = mode or BridgeMelee.mode()
     local reach = BridgeFight.weaponReach(body)
@@ -447,10 +470,8 @@ local function selectThreat(body, red, mode, S)
             if e.z ~= nil then
                 local isFloor = e.downed == true or e.kind == "downed" or e.danger ~= true
                 if not isFloor then
-                    local st = ""
-                    pcall(function() st = tostring(e.z:getActionStateName()) end)
-                    isFloor = st == "falldown" or st == "knockdown" or st == "onground"
-                        or st == "sitonground" or string.sub(st, 1, 5) == "getup"
+                    local _, proneE = enemyState(e.z)
+                    isFloor = proneE == true
                 end
                 if isFloor then floorCount = floorCount + 1 end
             end
@@ -462,10 +483,8 @@ local function selectThreat(body, red, mode, S)
                 if e.z ~= nil and e.x ~= nil and e.y ~= nil then
                     local isFloor = e.downed == true or e.kind == "downed" or e.danger ~= true
                     if not isFloor then
-                        local st = ""
-                        pcall(function() st = tostring(e.z:getActionStateName()) end)
-                        isFloor = st == "falldown" or st == "knockdown" or st == "onground"
-                            or st == "sitonground" or string.sub(st, 1, 5) == "getup"
+                        local _, proneE = enemyState(e.z)
+                        isFloor = proneE == true
                     end
                     floorPos[i] = { z = e.z, x = e.x, y = e.y, floor = isFloor,
                         standing = (not isFloor and e.danger == true) }
@@ -493,11 +512,7 @@ local function selectThreat(body, red, mode, S)
             npc = false
         end
         local score = dSelf
-        local actState = ""
-        local okAct, actNow = pcall(z.getActionStateName, z)
-        if okAct and actNow ~= nil then actState = tostring(actNow) end
-        local proneNow = actState == "falldown" or actState == "knockdown" or actState == "onground"
-            or actState == "sitonground" or string.sub(actState, 1, 5) == "getup"
+        local actState, proneNow = enemyState(z)
         if M ~= nil and M.pub ~= nil and M.pub.target == z and not proneNow then score = score - 0.45 end
         if actState == "attack" then score = score - 0.5 end
         if proneNow then score = score + 0.9 end
@@ -590,12 +605,8 @@ local function selectThreat(body, red, mode, S)
                     banned = okBan and banRes == true
                 end
                 local busy = false
-                if e.kind == "standing" then
-                    local stFn = z.getActionStateName
-                    if type(stFn) == "function" then
-                        local okSt, stNow = pcall(stFn, z)
-                        if okSt and stNow == "thump" then busy = BridgeFight.barrierSide(z, body) end
-                    end
+                if e.kind == "standing" and enemyState(z) == "thump" then
+                    busy = BridgeFight.barrierSide(z, body)
                 end
                 local isRemote = e.npc ~= true and BridgeFight.remoteZombie(z)
                 local reason = nil
@@ -702,8 +713,7 @@ local function selectThreat(body, red, mode, S)
                             if dx * dx + dy * dy <= 4.0 then
                                 total = total + 1
                                 if e.downed == true or e.kind == "downed" then
-                                    local act = ""
-                                    pcall(function() act = tostring(e.z:getActionStateName()) end)
+                                    local act = enemyState(e.z)
                                     if string.sub(act, 1, 5) == "getup" then getup = getup + 1 else downed = downed + 1 end
                                 elseif e.danger == true then
                                     standing = standing + 1
@@ -808,6 +818,10 @@ function BridgeMelee.suspend(reason)
     M.pinEscapeAllow = false
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
+    M.fenceDiagSig = nil
+    M.escapeAsn = nil
+    M.fenceEarlyAt = nil
+    M.extOpenCache = nil
 end
 
 function BridgeMelee.resetCombat(body, reason, info)
@@ -842,6 +856,10 @@ function BridgeMelee.resetCombat(body, reason, info)
     M.pinEscapeAllow = false
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
+    M.fenceDiagSig = nil
+    M.escapeAsn = nil
+    M.fenceEarlyAt = nil
+    M.extOpenCache = nil
     BridgeMelee.publishFacade({
         state = "idle",
         hit = false,
@@ -964,6 +982,7 @@ function BridgeMelee.fleeTick(body, red, mode, S, gunMode)
 end
 
 local retreatTick
+local vaultLandingSafe
 
 local function approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx, closing)
     ctx = ctx or BridgeMelee.reachContext(range)
@@ -975,7 +994,16 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
         if bsq ~= nil then pcall(function() bK = BridgeDoors.enclosureKey(bsq) end) end
         if bK ~= -1 and retreatTick ~= nil then
             local any = 0
-            pcall(function() any = #BridgeDoors.exteriorOpenings(BridgeDoors.buildingOf(bsq), math.floor(body:getZ())) end)
+            local bld = nil
+            pcall(function() bld = BridgeDoors.buildingOf(bsq) end)
+            local tickA = Bridge ~= nil and Bridge.tick or nil
+            if tickA ~= nil and M.extOpenCache ~= nil and M.extOpenCache.tick == tickA
+                    and M.extOpenCache.bld == bld then
+                any = M.extOpenCache.any or 0
+            else
+                pcall(function() any = #BridgeDoors.exteriorOpenings(bld, math.floor(body:getZ())) end)
+                if tickA ~= nil then M.extOpenCache = { tick = tickA, bld = bld, any = any } end
+            end
             if any > 0 and retreatTick(body, red, t, mode, S, range, d, now) then return true end
         end
     end
@@ -1066,7 +1094,51 @@ local function approachTick(body, red, t, mode, item, range, d, modeName, now, S
     end
     pcall(BridgeMove.endFollowBump, body, "")
     pcall(BridgeMove.setCollide, body, true)
-    if BridgeFight.vaultToward ~= nil then pcall(BridgeFight.vaultToward, body, t) end
+    local fenceHold = false
+    if BridgeFight.vaultToward ~= nil then
+        local vok, vwhy, vnear, vcone = true, nil, nil, nil
+        if vaultLandingSafe ~= nil then vok, vwhy, vnear, vcone = vaultLandingSafe(body, t, S) end
+        if vok then
+            pcall(BridgeFight.vaultToward, body, t)
+        elseif vwhy == "near" or vwhy == "cone" or vwhy == "not_free" or vwhy == "vault_unsafe" then
+            fenceHold = true
+        end
+        if not vok and SWMDevTrace ~= nil and vwhy ~= "no_fence" and vwhy ~= "invalid" then
+            local cellV = body:getCurrentSquare()
+            local cellStrV = cellV ~= nil and string.format("%d,%d", cellV:getX(), cellV:getY()) or "nil"
+            local sigV = tostring(t ~= nil and traceUnitId(t) or "t0") .. "|" .. cellStrV .. "|" .. tostring(vwhy)
+            if M.vaultSkipSig ~= sigV then
+                M.vaultSkipSig = sigV
+                devTrace("melee.fence_vault", {
+                    kind = "skip", why = vwhy, near = vnear, cone = vcone,
+                    target = traceUnitId(t), body = traceUnitId(body),
+                    bodyX = body:getX(), bodyY = body:getY(), cell = cellStrV,
+                    targetX = t ~= nil and t:getX() or nil, targetY = t ~= nil and t:getY() or nil,
+                })
+            end
+        end
+    end
+    if fenceHold then
+        M.approachStuck = 0
+        P.approachX, P.approachY, P.approachStart = body:getX(), body:getY(), now
+        pcall(BridgeMove.stopPath, body)
+        pcall(function() faceSoft(body, t, "fence_hold", 10) end)
+        BridgeMelee.publishFacade({ info = "fence landing unsafe" })
+        if SWMDevTrace ~= nil then
+            local sigH = tostring(t ~= nil and traceUnitId(t) or "t0") .. "|" ..
+                string.format("%.1f", body:getX()) .. "," .. string.format("%.1f", body:getY())
+            if M.fenceHoldSig ~= sigH then
+                M.fenceHoldSig = sigH
+                devTrace("melee.decision", {
+                    action = "approach_blocked", reason = "fence_landing_unsafe",
+                    target = traceUnitId(t), body = traceUnitId(body),
+                    d = d, bodyX = body:getX(), bodyY = body:getY(),
+                    targetX = t ~= nil and t:getX() or nil, targetY = t ~= nil and t:getY() or nil,
+                })
+            end
+        end
+        return true
+    end
     if d <= (range or 0) + ctx.approachStop then
         pcall(approachMove, body, t, walled)
     else
@@ -1148,8 +1220,10 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
         local oldCrowdD = cx0 ~= nil and math.sqrt((bx - cx0) ^ 2 + (by - cy0) ^ 2) or 0
         local minNeed = pinBlocked ~= nil and STAND_ATTACK_REACH or 1.5
         local bestX, bestY, bestScore, bestMin, bestOpen, bestRad, bestFront = nil, nil, nil, 0, 0, 0, 0
+        local wantRows = SWMDevTrace ~= nil
         local diag = { point = 0, leash = 0, cand = 0, fit = 0, away = 0, path = 0, min = 0, open = 0,
-            safe = 0, minNeed = minNeed, leashMax = leash, rawax = rawax, raway = raway, rows = {}, rowN = 0 }
+            safe = 0, minNeed = minNeed, leashMax = leash, rawax = rawax, raway = raway,
+            rows = wantRows and {} or nil, rowN = 0 }
         local ef, efN = {}, 0
         if S ~= nil and S.enemies ~= nil then
             for i = 1, #S.enemies do
@@ -1181,14 +1255,18 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                 local rad = ROUTE_EXIT_RADII[ri]
                 local cx, cy = BridgeFight.footPoint(body, ux, uy, rad)
                 if cx == nil then
-                    diag.rowN = diag.rowN + 1
-                    diag.rows[diag.rowN] = string.format("%d:%.1f point", ra, rad)
+                    if wantRows then
+                        diag.rowN = diag.rowN + 1
+                        diag.rows[diag.rowN] = string.format("%d:%.1f point", ra, rad)
+                    end
                 else
                     diag.point = diag.point + 1
                     local lx, ly = cx - rx, cy - ry
                     if lx * lx + ly * ly > leash * leash then
-                        diag.rowN = diag.rowN + 1
-                        diag.rows[diag.rowN] = string.format("%d:%.1f leash", ra, rad)
+                        if wantRows then
+                            diag.rowN = diag.rowN + 1
+                            diag.rows[diag.rowN] = string.format("%d:%.1f leash", ra, rad)
+                        end
                     else
                         diag.leash = diag.leash + 1
                         local ddx, ddy = cx - bx, cy - by
@@ -1276,10 +1354,12 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                                 end
                             end
                         end
-                        diag.rowN = diag.rowN + 1
-                        diag.rows[diag.rowN] = string.format("%d:%.1f %s fit=%s away=%s path=%s minE=%.2f open=%s front=%d score=%s",
-                            ra, rad, rowStage, tostring(fitPin), tostring(awayOk), tostring(okPath), minE,
-                            tostring(rowOpen or "-"), frontN, rowScore ~= nil and string.format("%.2f", rowScore) or "-")
+                        if wantRows then
+                            diag.rowN = diag.rowN + 1
+                            diag.rows[diag.rowN] = string.format("%d:%.1f %s fit=%s away=%s path=%s minE=%.2f open=%s front=%d score=%s",
+                                ra, rad, rowStage, tostring(fitPin), tostring(awayOk), tostring(okPath), minE,
+                                tostring(rowOpen or "-"), frontN, rowScore ~= nil and string.format("%.2f", rowScore) or "-")
+                        end
                     end
                 end
             end
@@ -1335,7 +1415,7 @@ local function nearestCloseEnemy(S, limit)
     return best, bestD
 end
 
-local function pinProbe(body, t, gz, bK0)
+local function pinProbeRaw(body, t, gz, bK0)
     local blocked = nil
     if bK0 == -1 and BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
         local bE, bW, bS, bN = false, false, false, false
@@ -1363,6 +1443,206 @@ local function pinProbe(body, t, gz, bK0)
     local pinKey = pinBlocked ~= nil and ((pinBlocked.E and "E" or "") .. (pinBlocked.W and "W" or "")
         .. (pinBlocked.S and "S" or "") .. (pinBlocked.N and "N" or "")) or "none"
     return blocked, confined, pinBlocked, blkKey, pinKey
+end
+
+local pinHit = {}
+local function pinProbe(body, t, gz, bK0)
+    local tick = Bridge ~= nil and Bridge.tick or nil
+    if tick ~= nil and pinHit.tick == tick and pinHit.has
+            and pinHit.body == body and pinHit.target == t and pinHit.bK0 == bK0 and pinHit.gz == gz then
+        return pinHit.blocked, pinHit.confined, pinHit.pinBlocked, pinHit.blkKey, pinHit.pinKey
+    end
+    local blocked, confined, pinBlocked, blkKey, pinKey = pinProbeRaw(body, t, gz, bK0)
+    if tick ~= nil then
+        pinHit.tick, pinHit.body, pinHit.target, pinHit.bK0, pinHit.gz, pinHit.has =
+            tick, body, t, bK0, gz, true
+        pinHit.blocked, pinHit.confined, pinHit.pinBlocked, pinHit.blkKey, pinHit.pinKey =
+            blocked, confined, pinBlocked, blkKey, pinKey
+    end
+    return blocked, confined, pinBlocked, blkKey, pinKey
+end
+
+local function fenceCrowdN(S, radius)
+    local n = 0
+    if S == nil or S.enemies == nil then return n end
+    for i = 1, #S.enemies do
+        local en = S.enemies[i]
+        if en.z ~= nil and en.kind == "standing" and en.downed ~= true and en.npc ~= true
+                and (en.dSelf or 99) <= radius then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+function vaultLandingSafe(body, t, S)
+    if body == nil or t == nil or BridgeMove == nil then return false, "invalid" end
+    if type(BridgeMove.edgeBetween) ~= "function" or type(BridgeMove.vaultSafe) ~= "function" then
+        return false, "invalid"
+    end
+    local cur = body:getCurrentSquare()
+    local cell = getCell()
+    if cur == nil or cell == nil then return false, "invalid" end
+    local dx, dy = t:getX() - body:getX(), t:getY() - body:getY()
+    if math.abs(dx) < 0.05 and math.abs(dy) < 0.05 then return false, "invalid" end
+    local sx, sy = 0, 0
+    if math.abs(dx) >= math.abs(dy) then sx = (dx >= 0) and 1 or -1 else sy = (dy >= 0) and 1 or -1 end
+    local ahead = cell:getGridSquare(cur:getX() + sx, cur:getY() + sy, cur:getZ())
+    if ahead == nil then return false, "no_fence" end
+    local kind = nil
+    pcall(function() kind = BridgeMove.edgeBetween(body, cur, ahead) end)
+    if kind ~= "fence" then return false, "no_fence" end
+    local safe = false
+    pcall(function() safe = BridgeMove.vaultSafe(body, cur, ahead) == true end)
+    if not safe then return false, "vault_unsafe" end
+    local free = false
+    pcall(function() free = ahead:isFree(false) == true end)
+    if not free then return false, "not_free" end
+    local tx, ty = ahead:getX() + 0.5, ahead:getY() + 0.5
+    local landSafe, whyL, nearD, coneN = BridgeMove.fenceLandingCheck(tx, ty, S)
+    if not landSafe then return false, whyL, nearD, coneN end
+    return true, "ok", nearD, coneN
+end
+
+local fenceScanHit = {}
+local function scanFenceEscapeRaw(body, t, S, wantDiag)
+    local rows = nil
+    local best, bestGain = nil, nil
+    local cell = getCell()
+    local cur = body:getCurrentSquare()
+    if cell == nil or cur == nil then return best, bestGain, rows end
+    local cz = cur:getZ()
+    local bx, by = body:getX(), body:getY()
+    if wantDiag then rows = {} end
+    for _, e in ipairs(CARDINAL_DIRS) do
+        local nx, ny = cur:getX() + e[1], cur:getY() + e[2]
+        local nextSq = cell:getGridSquare(nx, ny, cz)
+        if nextSq ~= nil then
+            local edgeKind = nil
+            pcall(function() edgeKind = BridgeMove.edgeBetween(body, cur, nextSq) end)
+            if edgeKind == "fence" then
+                local tx, ty = nx + 0.5, ny + 0.5
+                local safe, beyond, free = false, false, false
+                pcall(function() safe = BridgeMove.vaultSafe(body, cur, nextSq) == true end)
+                pcall(function() beyond = BridgeMove.beyondEdge(cur, nextSq, tx, ty, 0) == true end)
+                pcall(function() free = nextSq:isFree(false) == true end)
+                local okZ, gain = false, nil
+                local landSafe, whyL, nearD, coneN, dangerN = BridgeMove.fenceLandingCheck(tx, ty, S)
+                if safe and beyond and free then
+                    local okZv = true
+                    local gainV = nil
+                    if S ~= nil and S.enemies ~= nil then
+                        for i = 1, #S.enemies do
+                            local en = S.enemies[i]
+                            local ez = en.z
+                            if ez ~= nil and en.kind == "standing" then
+                                local oldD = math.sqrt((ez:getX() - bx) ^ 2 + (ez:getY() - by) ^ 2)
+                                local newD = math.sqrt((ez:getX() - tx) ^ 2 + (ez:getY() - ty) ^ 2)
+                                local g2 = newD - oldD
+                                if g2 < 0.5 then okZv = false end
+                                if gainV == nil or g2 < gainV then gainV = g2 end
+                            end
+                        end
+                    end
+                    okZ = okZv and gainV ~= nil
+                    gain = gainV
+                    if okZ and landSafe and (bestGain == nil or gain > bestGain) then
+                        best = { x = tx, y = ty, z = cz, from = cur, to = nextSq }
+                        bestGain = gain
+                    end
+                end
+                if wantDiag then
+                    local dirName = "N"
+                    if e[1] > 0 then dirName = "E"
+                    elseif e[1] < 0 then dirName = "W"
+                    elseif e[2] > 0 then dirName = "S" end
+                    rows[#rows + 1] = string.format(
+                        "%s:%d,%d edge=%s safe=%s beyond=%s free=%s near=%s cone=%d danger=%d gain=%s okZ=%s land=%s",
+                        dirName, nx, ny, tostring(edgeKind), tostring(safe), tostring(beyond), tostring(free),
+                        nearD >= 1e6 and "99" or string.format("%.2f", nearD), coneN, dangerN,
+                        gain ~= nil and string.format("%.2f", gain) or "nil", tostring(okZ), tostring(landSafe))
+                end
+            end
+        end
+    end
+    return best, bestGain, rows
+end
+
+local function scanFenceEscape(body, t, S, wantDiag)
+    local tick = Bridge ~= nil and Bridge.tick or nil
+    local cur = body ~= nil and body:getCurrentSquare() or nil
+    local wx, wy = cur ~= nil and cur:getX() or -9999, cur ~= nil and cur:getY() or -9999
+    if tick ~= nil and fenceScanHit.tick == tick and fenceScanHit.has
+            and fenceScanHit.body == body and fenceScanHit.target == t and fenceScanHit.S == S
+            and fenceScanHit.x == wx and fenceScanHit.y == wy and fenceScanHit.wantDiag == wantDiag then
+        return fenceScanHit.best, fenceScanHit.gain, fenceScanHit.rows
+    end
+    local best, gain, rows = scanFenceEscapeRaw(body, t, S, wantDiag)
+    if tick ~= nil then
+        fenceScanHit.tick, fenceScanHit.body, fenceScanHit.target, fenceScanHit.S =
+            tick, body, t, S
+        fenceScanHit.x, fenceScanHit.y, fenceScanHit.wantDiag, fenceScanHit.has = wx, wy, wantDiag, true
+        fenceScanHit.best, fenceScanHit.gain, fenceScanHit.rows = best, gain, rows
+    end
+    return best, gain, rows
+end
+
+local function tryFenceEscape(body, t, S, now, pinned)
+    if S == nil or BridgeFight.stepWhy == "escape" or M.escapePathAt ~= nil then return false end
+    if BridgeMove == nil or type(BridgeMove.edgeBetween) ~= "function"
+            or type(BridgeMove.vaultSafe) ~= "function" or type(BridgeMove.askClimb) ~= "function" then
+        return false
+    end
+    local pressed = (S.n or 0) >= 2 and (S.crowded == true or (S.pressN or 0) >= 1)
+    local early = pinned == true and fenceCrowdN(S, FENCE_CROWD_RANGE) >= FENCE_CROWD_MIN
+    if not pressed and not early then return false end
+    local best, bestGain, rows = scanFenceEscape(body, t, S, SWMDevTrace ~= nil)
+    if best == nil then return false end
+    clearOwnedPose(body, false)
+    pcall(function() BridgeMove.stopPath(body) end)
+    pcall(function() body:faceLocationF(best.x, best.y) end)
+    if SWMDevTrace ~= nil then
+        devTrace("melee.facing", {
+            why = "escape_fence", target = traceUnitId(t), body = traceUnitId(body),
+            x = best.x, y = best.y, bodyX = body:getX(), bodyY = body:getY(),
+        })
+    end
+    local okAsk = false
+    pcall(function() okAsk = BridgeMove.askClimb(body, "fence", nil) == true end)
+    if not (okAsk and BridgeMove.pendingClimb ~= nil) then return false end
+    local dir = nil
+    pcall(function()
+        if BridgeMove.stepDir ~= nil then dir = BridgeMove.stepDir(best.from, best.to) end
+    end)
+    if dir ~= nil then BridgeMove.pendingClimb.dir = dir end
+    M.escapePathAt = now
+    M.escapePathX, M.escapePathY = body:getX(), body:getY()
+    M.escapeAsn = nil
+    BridgeFight.stepOwner = "melee"
+    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = best.x, best.y, best.z
+    BridgeFight.stepTarget = t
+    BridgeFight.stepWhy = "escape"
+    BridgeFight.stepStart = now
+    BridgeFight.stepUntil = now + 120
+    BridgeMelee.publishFacade({ state = "step", info = string.format("escape fence %.1f", bestGain) })
+    setPhase("retreat_move", "fence escape")
+    log(string.format("escape fence start from=%d,%d to=%d,%d goal=%.1f,%.1f gain=%.2f body=%.2f,%.2f",
+        best.from:getX(), best.from:getY(), best.to:getX(), best.to:getY(),
+        best.x, best.y, bestGain, body:getX(), body:getY()))
+    if SWMDevTrace ~= nil then
+        devTrace("melee.fence_escape", {
+            kind = "start", body = traceUnitId(body), target = traceUnitId(t),
+            bodyX = body:getX(), bodyY = body:getY(),
+            fromX = best.from:getX(), fromY = best.from:getY(),
+            toX = best.to:getX(), toY = best.to:getY(),
+            goalX = best.x, goalY = best.y, gain = bestGain,
+            dir = dir, pinned = pinned == true, early = early == true,
+            n = S.n or 0, pressN = S.pressN or 0,
+            crowded = S.crowded == true, crowdN = fenceCrowdN(S, FENCE_CROWD_RANGE), rows = rows,
+        })
+    end
+    pcall(function() BridgeMove.climbStep(body) end)
+    return true
 end
 
 function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
@@ -1404,6 +1684,40 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             allow = M.pinEscapeAllow == true, pinOnly = pinOnly == true, phase = M.phase,
             stepWhy = BridgeFight ~= nil and BridgeFight.stepWhy or nil,
         })
+    end
+    if SWMDevTrace ~= nil and (pinBlocked ~= nil or confined or blkKey ~= "") then
+        local curD = body:getCurrentSquare()
+        local diagBest, diagGain, rows = nil, nil, nil
+        if BridgeMove ~= nil and type(BridgeMove.edgeBetween) == "function"
+                and type(BridgeMove.vaultSafe) == "function" then
+            diagBest, diagGain, rows = scanFenceEscape(body, t, S, true)
+        end
+        local rowSig = rows ~= nil and table.concat(rows, ";") or ""
+        local nS = S ~= nil and S.n or 0
+        local pS = S ~= nil and S.pressN or 0
+        local cS = S ~= nil and S.crowded == true
+        local db = math.floor((d or 0) * 2 + 0.5) / 2
+        local cellStr = curD ~= nil and string.format("%d,%d", curD:getX(), curD:getY()) or "nil"
+        local sig = string.format("r|%s|%s|%s|%s|%d|%d|%s|%s|%.1f|%s|%s|%s",
+            blkKey, pinKey, tostring(confined), tostring(pinBlocked ~= nil),
+            nS, pS, tostring(cS), cellStr, db,
+            tostring(BridgeFight.stepWhy), tostring(M.escapePathAt ~= nil), rowSig)
+        if M.fenceDiagSig ~= sig then
+            M.fenceDiagSig = sig
+            devTrace("melee.fence_gate", {
+                via = "retreat", body = traceUnitId(body), target = traceUnitId(t),
+                bodyX = body:getX(), bodyY = body:getY(), cell = cellStr,
+                targetX = t ~= nil and t:getX() or nil, targetY = t ~= nil and t:getY() or nil,
+                d = d, range = range, n = nS, pressN = pS, nearN = S ~= nil and S.nearN or 0,
+                crowded = cS, blocked = blkKey, confined = confined == true, pin = pinKey,
+                pinOnly = pinOnly == true, phase = M.phase, stepWhy = BridgeFight.stepWhy,
+                escapeActive = M.escapePathAt ~= nil, pinHeld = M.pinEscapeHeld == true,
+                gate = (d ~= nil and range ~= nil and d > (range + 0.1)) and "far" or "close",
+                bestX = diagBest ~= nil and diagBest.x or nil,
+                bestY = diagBest ~= nil and diagBest.y or nil,
+                bestGain = diagGain, rows = rows,
+            })
+        end
     end
     if pinOnly and not confined and pinBlocked == nil then return false end
     if S ~= nil and (S.n or 0) >= 2 and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function"
@@ -1483,6 +1797,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             escapeDetour = true
         end
     end
+    if tryFenceEscape(body, t, S, now, pinBlocked ~= nil or confined) then return true end
     if gx == nil and d ~= nil and d > maxGap and not escapeDetour then
         if SWMDevTrace ~= nil and M.navBlockTick ~= (Bridge ~= nil and Bridge.tick or nil) then
             M.navBlockTick = Bridge ~= nil and Bridge.tick or nil
@@ -1536,89 +1851,6 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
     if gx ~= nil and how ~= "exit" and not retreatClear(body, gx, gy, gz) then
         gx, gy = clearRetreatPoint(body, red, t, mode, S)
         how = gx ~= nil and "around" or nil
-    end
-    if S ~= nil and (S.n or 0) >= 2 and (S.crowded == true or (S.pressN or 0) >= 1)
-            and BridgeFight.stepWhy ~= "escape" and M.escapePathAt == nil
-            and BridgeMove ~= nil and type(BridgeMove.edgeBetween) == "function"
-            and type(BridgeMove.vaultSafe) == "function" and type(BridgeMove.askClimb) == "function" then
-        local cell = getCell()
-        local cur = body:getCurrentSquare()
-        if cell ~= nil and cur ~= nil then
-            local cz = cur:getZ()
-            local bx, by = body:getX(), body:getY()
-            local best, bestGain = nil, nil
-            for _, e in ipairs(CARDINAL_DIRS) do
-                local nx, ny = cur:getX() + e[1], cur:getY() + e[2]
-                local nextSq = cell:getGridSquare(nx, ny, cz)
-                if nextSq ~= nil then
-                    local edgeKind = nil
-                    pcall(function() edgeKind = BridgeMove.edgeBetween(body, cur, nextSq) end)
-                    if edgeKind == "fence" then
-                        local tx, ty = nx + 0.5, ny + 0.5
-                        local safe, beyond, free = false, false, false
-                        pcall(function() safe = BridgeMove.vaultSafe(body, cur, nextSq) == true end)
-                        pcall(function() beyond = BridgeMove.beyondEdge(cur, nextSq, tx, ty, 0) == true end)
-                        pcall(function() free = nextSq:isFree(false) == true end)
-                        if safe and beyond and free then
-                            local gain = nil
-                            local okZ = true
-                            if S.enemies ~= nil then
-                                for i = 1, #S.enemies do
-                                    local en = S.enemies[i]
-                                    local ez = en.z
-                                    if ez ~= nil and en.kind == "standing" then
-                                        local oldD = math.sqrt((ez:getX() - bx) ^ 2 + (ez:getY() - by) ^ 2)
-                                        local newD = math.sqrt((ez:getX() - tx) ^ 2 + (ez:getY() - ty) ^ 2)
-                                        local g2 = newD - oldD
-                                        if g2 < 0.5 then okZ = false end
-                                        if gain == nil or g2 < gain then gain = g2 end
-                                    end
-                                end
-                            end
-                            if okZ and gain ~= nil and (bestGain == nil or gain > bestGain) then
-                                best = { x = tx, y = ty, z = cz, from = cur, to = nextSq }
-                                bestGain = gain
-                            end
-                        end
-                    end
-                end
-            end
-            if best ~= nil then
-                clearOwnedPose(body, false)
-                pcall(function() BridgeMove.stopPath(body) end)
-                pcall(function() body:faceLocationF(best.x, best.y) end)
-                if SWMDevTrace ~= nil then
-                    devTrace("melee.facing", {
-                        why = "escape_fence", target = traceUnitId(t), body = traceUnitId(body),
-                        x = best.x, y = best.y, bodyX = body:getX(), bodyY = body:getY(),
-                    })
-                end
-                local okAsk = false
-                pcall(function() okAsk = BridgeMove.askClimb(body, "fence", nil) == true end)
-                if okAsk and BridgeMove.pendingClimb ~= nil then
-                    local dir = nil
-                    pcall(function()
-                        if BridgeMove.stepDir ~= nil then dir = BridgeMove.stepDir(best.from, best.to) end
-                    end)
-                    if dir ~= nil then BridgeMove.pendingClimb.dir = dir end
-                    M.escapePathAt = now
-                    M.escapePathX, M.escapePathY = body:getX(), body:getY()
-                    BridgeFight.stepOwner = "melee"
-                    BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = best.x, best.y, best.z
-                    BridgeFight.stepTarget = t
-                    BridgeFight.stepWhy = "escape"
-                    BridgeFight.stepStart = now
-                    BridgeFight.stepUntil = now + 120
-                    BridgeMelee.publishFacade({ state = "step", info = string.format("escape fence %.1f", bestGain) })
-                    setPhase("retreat_move", "fence escape")
-                    log(string.format("escape fence start from=%d,%d to=%d,%d goal=%.1f,%.1f gain=%.2f body=%.2f,%.2f",
-                        best.from:getX(), best.from:getY(), best.to:getX(), best.to:getY(),
-                        best.x, best.y, bestGain, body:getX(), body:getY()))
-                    pcall(function() BridgeMove.climbStep(body) end)
-                    return true
-                end
-            end
-        end
     end
     local routeOn = false
     local bxR, byR = body:getX(), body:getY()
@@ -2077,10 +2309,7 @@ local function swingTick(body, red, mode, S, now)
     local P = M.pub
     local t = P.target
     if t ~= nil then faceSoft(body, t, "swing_tick", 8) end
-    local targetAttackingNow = false
-    if t ~= nil then
-        pcall(function() targetAttackingNow = tostring(t:getActionStateName()) == "attack" end)
-    end
+    local targetAttackingNow = t ~= nil and enemyState(t) == "attack"
     local pressuredNow = targetAttackingNow or M.swingWasBwd
         or (S ~= nil and (S.crowded == true or ((S.pressN or 0) >= 2 and (S.n or 0) >= 2)))
     local animFinished = false
@@ -2291,9 +2520,7 @@ local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
         end
     end
     if not prone then
-        local targetAttackingNow = false
-        local okSt, stNow = pcall(t.getActionStateName, t)
-        if okSt then targetAttackingNow = tostring(stNow) == "attack" end
+        local targetAttackingNow = enemyState(t) == "attack"
         local heavyPressure = S ~= nil and (S.crowded == true or ((S.pressN or 0) >= 2 and (S.n or 0) >= 2))
         local estLen = tonumber(M.pub.swingLen) or 60
         local projected = d - (closing or 0) * estLen
@@ -2310,9 +2537,7 @@ local function startAttack(body, red, t, mode, item, range, d, S, now, closing)
         for i = 1, #S.enemies do
             local e = S.enemies[i]
             if e.z ~= nil and e.danger == true and e.downed ~= true and e.dSelf ~= nil and e.dSelf <= 1.6 then
-                local st = "?"
-                pcall(function() st = tostring(e.z:getActionStateName()) end)
-                near[#near + 1] = string.format("%.2f:%s", e.dSelf, st)
+                near[#near + 1] = string.format("%.2f:%s", e.dSelf, enemyState(e.z))
             end
         end
         local tst = "?"
@@ -2360,6 +2585,19 @@ function BridgeMelee.tick(body, red, mode, S)
         or (BridgeData ~= nil and BridgeData.combatOf ~= nil and BridgeData.combatOf(Bridge.store) or "?")
     if M.phase == "swing" then return swingTick(body, red, mode, S, now) end
 
+    if SWMDevTrace ~= nil and BridgeFight.stepWhy == "escape" then
+        local asnE = ""
+        pcall(function() asnE = tostring(body:getActionStateName()) end)
+        local sigE = asnE .. "|" .. tostring(M.phase) .. "|" .. tostring(BridgeMove.pendingClimb ~= nil)
+        if M.escEntrySig ~= sigE then
+            M.escEntrySig = sigE
+            devTrace("melee.fence_escape", {
+                kind = "tick", asn = asnE, phase = M.phase,
+                pending = BridgeMove.pendingClimb ~= nil,
+                bodyX = body:getX(), bodyY = body:getY(),
+            })
+        end
+    end
     if BridgeFight.stepWhy == "escape" and BridgeFight.stepGoalX ~= nil then
         local gx, gy, gz = BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ
         local edgeKind = nil
@@ -2371,14 +2609,43 @@ function BridgeMelee.tick(body, red, mode, S)
             M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
             BridgeMelee.publishFacade({ state = "idle", info = "escape done" })
             log(string.format("escape done body=%.2f,%.2f goal=%.1f,%.1f", body:getX(), body:getY(), gx, gy))
+            if SWMDevTrace ~= nil then
+                M.escapeAsn = nil
+                devTrace("melee.fence_escape", {
+                    kind = "done", body = traceUnitId(body),
+                    bodyX = body:getX(), bodyY = body:getY(), goalX = gx, goalY = gy, goalZ = gz,
+                })
+            end
             return true
+        end
+        local asn = ""
+        pcall(function() asn = tostring(body:getActionStateName()) end)
+        if SWMDevTrace ~= nil and M.escapeAsn ~= asn then
+            local zlist = {}
+            if S ~= nil and S.enemies ~= nil then
+                for i = 1, #S.enemies do
+                    local en = S.enemies[i]
+                    if en.z ~= nil and en.downed ~= true and en.dSelf ~= nil and en.dSelf <= 3.0 then
+                        local est = enemyState(en.z)
+                        zlist[#zlist + 1] = string.format("%s@%.2f,%.2f:d=%.2f:%s",
+                            tostring(traceUnitId(en.z)), en.x or en.z:getX(), en.y or en.z:getY(),
+                            en.dSelf, est)
+                    end
+                end
+            end
+            devTrace("melee.fence_escape", {
+                kind = "state", from = M.escapeAsn, asn = asn,
+                body = traceUnitId(body), bodyX = body:getX(), bodyY = body:getY(),
+                goalX = gx, goalY = gy, pending = BridgeMove.pendingClimb ~= nil,
+                escapePathAt = M.escapePathAt, climbUntil = BridgeMove.climbUntil,
+                zombies = zlist,
+            })
+            M.escapeAsn = asn
         end
         if BridgeMove.pendingClimb ~= nil then
             pcall(function() BridgeMove.climbStep(body) end)
             return true
         end
-        local asn = ""
-        pcall(function() asn = tostring(body:getActionStateName()) end)
         if asn == "climbfence" then return true end
         if M.escapePathAt == nil then
             M.escapePathAt = now
@@ -2392,6 +2659,13 @@ function BridgeMelee.tick(body, red, mode, S)
                 BridgeMelee.publishFacade({ state = "idle", info = "escape stalled" })
                 log(string.format("escape stalled moved=%.2f body=%.2f,%.2f goal=%.1f,%.1f",
                     moved, body:getX(), body:getY(), gx, gy))
+                if SWMDevTrace ~= nil then
+                    M.escapeAsn = nil
+                    devTrace("melee.fence_escape", {
+                        kind = "stalled", asn = asn, moved = moved, body = traceUnitId(body),
+                        bodyX = body:getX(), bodyY = body:getY(), goalX = gx, goalY = gy,
+                    })
+                end
                 return true
             end
             M.escapePathAt = now
@@ -2402,6 +2676,13 @@ function BridgeMelee.tick(body, red, mode, S)
             M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
             BridgeMelee.publishFacade({ state = "idle", info = "escape ended" })
             log(string.format("escape ended no climb body=%.2f,%.2f goal=%.1f,%.1f", body:getX(), body:getY(), gx, gy))
+            if SWMDevTrace ~= nil then
+                M.escapeAsn = nil
+                devTrace("melee.fence_escape", {
+                    kind = "ended", asn = asn, body = traceUnitId(body),
+                    bodyX = body:getX(), bodyY = body:getY(), goalX = gx, goalY = gy,
+                })
+            end
             return true
         end
         return true
@@ -2522,13 +2803,9 @@ function BridgeMelee.tick(body, red, mode, S)
             local en = S.enemies[i]
             local ez = en.z
             if ez ~= nil and en.danger == true and en.downed ~= true then
-                local stz = ""
-                local okSt, stNow = pcall(ez.getActionStateName, ez)
-                if okSt then stz = tostring(stNow) end
+                local stz, proneNow = enemyState(ez)
                 local exx, eyy = en.x or ez:getX(), en.y or ez:getY()
                 local dd = math.sqrt((exx - bxT) ^ 2 + (eyy - byT) ^ 2)
-                local proneNow = stz == "falldown" or stz == "knockdown" or stz == "onground"
-                    or stz == "sitonground"
                 if ez ~= t and not proneNow and dd < otherThreatDist then otherThreatDist = dd end
                 if stz == "attack" or stz == "staggerback" or (routeHold and stz == "lunge") then
                     local reachZ = ctx.retreatGap
@@ -2554,6 +2831,14 @@ function BridgeMelee.tick(body, red, mode, S)
             .. "|" .. tostring(BridgeFight.stepWhy)
         if M.pinGateSig ~= gateSig then
             M.pinGateSig = gateSig
+            local rowsG, bestGX, bestGY, bestGG = nil, nil, nil, nil
+            if (pinG ~= nil or confinedG or blkKG ~= "") and BridgeMove ~= nil
+                    and type(BridgeMove.edgeBetween) == "function"
+                    and type(BridgeMove.vaultSafe) == "function" then
+                local bG, gG, rowsScan = scanFenceEscape(body, t, S, true)
+                rowsG = rowsScan
+                if bG ~= nil then bestGX, bestGY, bestGG = bG.x, bG.y, gG end
+            end
             devTrace("melee.pin_gate", {
                 body = traceUnitId(body), target = traceUnitId(t),
                 bodyX = body:getX(), bodyY = body:getY(), targetX = t:getX(), targetY = t:getY(),
@@ -2561,10 +2846,26 @@ function BridgeMelee.tick(body, red, mode, S)
                 blocked = blkKG ~= "" and blkKG or "none", confined = confinedG == true, pin = pinKG,
                 pressN = S ~= nil and S.pressN or 0, n = S ~= nil and S.n or 0,
                 phase = M.phase, stepWhy = BridgeFight.stepWhy,
+                fenceRows = rowsG, fenceBestX = bestGX, fenceBestY = bestGY, fenceBestGain = bestGG,
             })
         end
     end
     if d > approachGate or downedGap or walled then
+        if M.escapePathAt == nil and BridgeFight.stepWhy ~= "escape"
+                and (M.fenceEarlyAt == nil or now >= M.fenceEarlyAt)
+                and fenceCrowdN(S, FENCE_CROWD_RANGE) >= FENCE_CROWD_MIN then
+            M.fenceEarlyAt = now + 5
+            local gzE = body:getZ()
+            local bKE = -1
+            if BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function" then
+                local bsqE = body:getCurrentSquare()
+                if bsqE ~= nil then pcall(function() bKE = BridgeDoors.enclosureKey(bsqE) end) end
+            end
+            local _, confinedE, pinE = pinProbe(body, t, gzE, bKE)
+            if confinedE or pinE ~= nil then
+                if tryFenceEscape(body, t, S, now, true) then return true end
+            end
+        end
         if walled and underAttack then
             if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
         end
@@ -2599,8 +2900,8 @@ function BridgeMelee.tick(body, red, mode, S)
     if M.phase == "approach" then setPhase("hold", "close") end
     local crossing = false
     do
-        local okSt, stNow = pcall(t.getActionStateName, t)
-        if okSt then crossing = stNow == "climbfence" or stNow == "climbwindow" end
+        local stNow = enemyState(t)
+        crossing = stNow == "climbfence" or stNow == "climbwindow"
     end
     if crossing and d > range + ctx.attackGap then
     if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
@@ -2658,11 +2959,7 @@ function BridgeMelee.tick(body, red, mode, S)
                 local ez = e.z
                 if ez ~= nil and ez ~= t and e.danger == true and e.downed ~= true
                         and e.dSelf ~= nil and e.dSelf > 0.001 and e.dSelf <= shoveArcReach then
-                    local stz = ""
-                    local okSt, stNow = pcall(ez.getActionStateName, ez)
-                    if okSt then stz = tostring(stNow) end
-                    local proneNow = stz == "falldown" or stz == "knockdown" or stz == "onground"
-                        or stz == "sitonground"
+                    local _, proneNow = enemyState(ez)
                     if not proneNow then
                         local ex, ey = (ez:getX() - bx) / e.dSelf, (ez:getY() - by) / e.dSelf
                         if ex * tdx + ey * tdy < dotLim then otherUnsafe = true end
@@ -2671,17 +2968,21 @@ function BridgeMelee.tick(body, red, mode, S)
             end
         end
     end
-    local attackReach = M.pub.kind == "shove" and range or math.min(range, ctx.shoveCrowdRange)
     local targetAttackState = false
-    if t ~= nil and type(t.getActionStateName) == "function" then
-        local okA, aNow = pcall(t.getActionStateName, t)
-        targetAttackState = okA and tostring(aNow) == "attack"
+    if t ~= nil then
+        local _, _, attackNow = enemyState(t)
+        targetAttackState = attackNow == true
     end
+    local retreatActive = M.phase == "retreat_move" and BridgeFight.stepOwner == "melee"
+        and BridgeFight.stepWhy ~= "route_forward" and BridgeFight.stepWhy ~= "escape"
+    local attackReach = math.min(range, ctx.shoveCrowdRange)
     local shoveOnly = BridgeMelee.testShoveOnly == true
     local attackerNow = (not shoveOnly) and ready and d <= attackReach and targetAttackState
     local strongPressure = danger and (targetAttackState or (S ~= nil and S.crowded == true) or closeN >= 2)
+    local emergencyAttack = attackerNow or (strongPressure and backAttackOk)
     local canAttackNow = (not shoveOnly) and ready and d <= attackReach
-        and ((not otherThreatClose and not attackerClose) or attackerNow or (strongPressure and backAttackOk))
+        and ((not otherThreatClose and not attackerClose) or emergencyAttack)
+    if retreatActive and not emergencyAttack then canAttackNow = false end
     local preferAttack = (not shoveOnly) and ((M.pub.kind == "shove" and canAttackNow) or attackerNow)
     if not routeKeep and M.phase ~= "swing" and (underAttack or targetAttackState or pressing) then
         if retreatTick(body, red, t, mode, S, range, d, now, ctx, true) then return true end
@@ -2692,6 +2993,7 @@ function BridgeMelee.tick(body, red, mode, S)
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
     end
     if danger and SHOVE.ON == 1 and not shoveBlocked and shoveable and not crossing
+            and (not retreatActive or targetAttackState)
             and (ready or allowEmergency) and d <= shoveBand and d <= range
             and not otherUnsafe and not preferAttack then
         if SWMDevTrace ~= nil then
@@ -2719,7 +3021,8 @@ function BridgeMelee.tick(body, red, mode, S)
         or (danger and not ready)
         or (danger and attackerClose)
         or crowdGap
-        or (danger and otherUnsafe))
+        or (danger and otherUnsafe)
+        or (retreatActive and not emergencyAttack))
     local tooClose = danger and d < threatGap
     if not tooClose and not defend then
         local aimIdle = BridgeFight.aimBumpFor(item, false)
@@ -2798,8 +3101,7 @@ local function watchCrawlers(body, red)
             local e = S.enemies[i]
             local z = e.z
             if z ~= nil and z ~= body and e.kind == "crawler" and e.dSelf < 4 then
-                local stateName = "?"
-                pcall(function() stateName = tostring(z:getActionStateName()) end)
+                local stateName = enemyState(z)
                 vlog(string.format("crawler d=%.2f dred=%.2f state=%s seen=%s target=%s fight=%s info=%s",
                     e.dSelf, e.dRed, stateName, tostring(BridgeFight.visible(z, red)),
                     tostring(BridgeFight.target == z), tostring(BridgeFight.state), tostring(BridgeFight.info)))
@@ -2820,6 +3122,19 @@ function BridgeMelee.update(body)
         pcall(BridgeMelee.suspend, "no owner")
         BridgeFight.clearAimBump(body, "no owner")
         return false
+    end
+    if SWMDevTrace ~= nil and BridgeFight.stepWhy == "escape" and body ~= nil then
+        local asnU = ""
+        pcall(function() asnU = tostring(body:getActionStateName()) end)
+        local sigU = asnU .. "|" .. tostring(M.phase)
+        if M.escUpdateSig ~= sigU then
+            M.escUpdateSig = sigU
+            devTrace("melee.fence_escape", {
+                kind = "update", asn = asnU, phase = M.phase,
+                state = BridgeFight.state, pubFlee = M.pub.flee == true,
+                pending = BridgeMove.pendingClimb ~= nil,
+            })
+        end
     end
 
     if BridgeFight.stepOwner == "gun" and BridgeFight.stepBump ~= nil
