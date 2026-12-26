@@ -1705,7 +1705,7 @@ end
 
 local function pinProbeRaw(body, t, gz, bK0)
     local blocked = nil
-    if bK0 == -1 and BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
+    if BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
         local bE, bW, bS, bN = false, false, false, false
         local bxP, byP = body:getX(), body:getY()
         pcall(function() bE = BridgeMove.lineClear(body, bxP + 1.4, byP, gz) ~= true end)
@@ -1713,6 +1713,10 @@ local function pinProbeRaw(body, t, gz, bK0)
         pcall(function() bS = BridgeMove.lineClear(body, bxP, byP + 1.4, gz) ~= true end)
         pcall(function() bN = BridgeMove.lineClear(body, bxP, byP - 1.4, gz) ~= true end)
         if bE or bW or bS or bN then blocked = { E = bE, W = bW, S = bS, N = bN } end
+        if bK0 ~= -1 and t ~= nil and blocked ~= nil
+                and not ((bE or bW) and (bS or bN)) then
+            blocked = nil
+        end
     end
     local confined = t ~= nil and blocked ~= nil and (blocked.E or blocked.W) and (blocked.S or blocked.N)
     local pinBlocked = nil
@@ -2011,7 +2015,8 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         end
     end
     if pinOnly and not confined and pinBlocked == nil then return false end
-    if S ~= nil and (S.n or 0) >= 2 and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function"
+    if S ~= nil and (S.n or 0) >= 2 and not M.pinEscapeHeld and (M.exitGoal ~= nil or not confined)
+            and BridgeDoors ~= nil and type(BridgeDoors.enclosureKey) == "function"
             and BridgeRoute ~= nil and type(BridgeRoute.openingWay) == "function" then
         local bsq = body:getCurrentSquare()
         local bK = -1
@@ -2328,12 +2333,14 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         local wdx, wdy = gx - body:getX(), gy - body:getY()
         if wdx * wdx + wdy * wdy < 0.25 then weakStep = true end
     end
-    if M.pinEscapeHeld and pinBlocked == nil and not confined and not detActive then
+    if M.pinEscapeHeld and pinBlocked == nil and not confined and not detActive
+            and (bK0 == -1 or S == nil or (S.n or 0) < 2 or (S.pressN or 0) < 1) then
         M.pinEscapeHeld = false
         M.pinEscapeFollow = 0
         M.pinEscapeAllow = false
     end
-    if not exitMode and not routeOn and not detActive
+    if M.exitGoal == nil and (not exitMode or (bK0 ~= -1 and (confined or pinBlocked ~= nil)))
+            and not routeOn and not detActive
             and ((not M.pinEscapeHeld) or (M.pinEscapeAllow == true and (M.pinEscapeFollow or 0) < 1))
             and (confined or pinBlocked ~= nil) then
         if S ~= nil and (S.pressN or 0) >= 1
