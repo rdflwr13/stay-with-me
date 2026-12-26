@@ -3867,7 +3867,7 @@ function BridgeMenu.addRinActions(menu, sink)
     local busy = BridgeTask ~= nil and BridgeTask.active
     local brushOk = false
     pcall(function() brushOk = BridgeTask ~= nil and BridgeTask.brushSinkOk ~= nil and BridgeTask.brushSinkOk(sink) == true end)
-    local brushOpt = menu:addOption("Brush teeth", sink, BridgeMenu.onBrushTeethThis)
+    local brushOpt = menu:addOption(tr("MenuBrushTeeth"), sink, BridgeMenu.onBrushTeethThis)
     if brushOpt ~= nil then
         local hasBrush = false
         pcall(function() hasBrush = BridgeTask.brushItem ~= nil and BridgeTask.brushItem(Bridge.body) ~= nil end)
