@@ -1,48 +1,53 @@
 BridgeAnim = BridgeAnim or {}
 
-BridgeAnim.PG_ID = "PlayerGreetings"
-BridgeAnim.BUMP = "NAPghugHigh2"
-BridgeAnim.MS = 3700
 BridgeAnim.TICKS_PER_SEC = 60
 BridgeAnim.RANGE = 1.6
-BridgeAnim.GAP = 0.171
-BridgeAnim.PLAYER_EMOTE = "PGHugLow2"
+BridgeAnim.GAP = 0.247
+
+-- bump is her clip, emote the player's; the A clip leads, B answers. gap is in squares.
+local function pair(label, clip, playerLeads, ms, gap, mode, loop)
+    local lead, answer = "SWM" .. clip .. "A", "SWM" .. clip .. "B"
+    return {
+        label = label, mode = mode, ms = ms, gap = gap, pinPlayer = true, loopUntilStop = loop,
+        bump = "NA" .. (playerLeads and answer or lead),
+        emote = playerLeads and lead or answer,
+    }
+end
+
 BridgeAnim.VARIANTS = {
-    romantic = { label = "HugRomantic", bump = "NAPGhugHigh2", emote = "PGHugLow2", ms = 3700, gap = 0.171, mode = "front" },
-    reversed = { label = "HugReversed", bump = "NAPghugLow2", emote = "PGHugHigh2", ms = 3700, gap = 0.171, mode = "front" },
-    tight = { label = "HugTight", bump = "NAPghugHigh1", emote = "PGHugLow1", ms = 3700, gap = 0.132, mode = "front" },
-    wide = { label = "HugWide", bump = "NAPghugHigh3", emote = "PGHugLow3", ms = 3700, gap = 0.211, mode = "front" },
-    backYou = { label = "BackHugYou", bump = "NAPGDance2Follow", emote = "PGDance2Lead", ms = 6349, gap = 0.03, mode = "frontSame", pinPlayer = true, loopUntilStop = true },
-    backHer = { label = "BackHugHer", bump = "NAPGDance2Lead", emote = "PGDance2Follow", ms = 6349, gap = 0.03, mode = "behind", pinPlayer = true, loopUntilStop = true },
-    shoulderYou = { label = "ShoulderComfortYou", bump = "NAPGMassageF", emote = "PGMassageL", ms = 8000, gap = 0.03, mode = "frontSame", pinPlayer = true },
-    shoulderHer = { label = "ShoulderComfortHer", bump = "NAPGMassageL", emote = "PGMassageF", ms = 8000, gap = 0.03, mode = "behind", pinPlayer = true },
-    bump1 = { label = "FistBump", bump = "NAPGbump1", emote = "PGBump1", ms = 2500, gap = 0.421, mode = "front" },
-    bump2 = { label = "FistBump", bump = "NAPGbump2", emote = "PGBump2", ms = 2500, gap = 0.474, mode = "front" },
-    bump3 = { label = "FistBump", bump = "NAPGbump3", emote = "PGBump3", ms = 2500, gap = 0.526, mode = "front" },
-    shake1 = { label = "Handshake", bump = "NAPGshake1", emote = "PGShake1", ms = 3000, gap = 0.316, mode = "front" },
-    shake2 = { label = "Handshake", bump = "NAPGshake2", emote = "PGShake2", ms = 3000, gap = 0.368, mode = "front" },
-    shake3 = { label = "Handshake", bump = "NAPGshake3", emote = "PGShake3", ms = 3000, gap = 0.421, mode = "front" },
-    kissLead = { label = "Kiss", bump = "NAPGKissL", emote = "PGKissF", ms = 4800, gap = 0.303, mode = "front" },
-    kissFollow = { label = "Kiss", bump = "NAPGKissF", emote = "PGKissL", ms = 4800, gap = 0.303, mode = "front" },
-    dance = { label = "SlowDance", bump = "NAPGDanceLead", emote = "PGDanceFollow", ms = 6349, gap = 0.01, mode = "front", pinPlayer = true, loopUntilStop = true },
+    hugYou = pair("Hug", "Hug", true, 3900, 0.247, "front"),
+    hugHer = pair("Hug", "Hug", false, 3900, 0.247, "front"),
+    hugClose = pair("Hug", "Hug2", true, 3333, 0.247, "front"),
+    backYou = pair("BackHugYou", "BackHug", true, 6400, 0.203, "frontSame", true),
+    backHer = pair("BackHugHer", "BackHug", false, 6400, 0.203, "behind", true),
+    kissYou = pair("Kiss", "Kiss", true, 4267, 0.24, "front"),
+    kissHer = pair("Kiss", "Kiss", false, 4267, 0.24, "front"),
+    comfort1 = pair("Comfort", "Shoulders", true, 3133, 0.45, "front"),
+    comfort2 = pair("Comfort", "Shoulder", true, 2867, 0.45, "front"),
+    shoulderYou = pair("ShoulderComfortYou", "Massage", true, 7700, 0.405, "frontSame"),
+    shoulderHer = pair("ShoulderComfortHer", "Massage", false, 7700, 0.405, "behind"),
+    shake1 = pair("Handshake", "Shake1", true, 2000, 0.645, "front"),
+    shake2 = pair("Handshake", "Shake2", true, 1833, 0.645, "front"),
+    bump = pair("FistBump", "Bump", true, 1567, 0.75, "front"),
+    dance = pair("SlowDance", "Dance", true, 3967, 0.307, "front", true),
 }
-BridgeAnim.HUG_POOL = { "romantic", "reversed", "tight", "wide" }
 BridgeAnim.POOLS = {
-    kiss  = { label = "Kiss",      ids = { "kissLead", "kissFollow" } },
-    bump  = { label = "FistBump",  ids = { "bump1", "bump2", "bump3" } },
-    shake = { label = "Handshake", ids = { "shake1", "shake2", "shake3" } },
+    hug = { "hugYou", "hugHer", "hugClose", "backYou", "backHer" },
+    kiss = { "kissYou", "kissHer" },
+    shake = { "shake1", "shake2" },
+    comfort = { "comfort1", "comfort2" },
 }
-BridgeAnim.ORDER = { "romantic", "backYou", "backHer", "shoulderYou", "shoulderHer", "kiss", "bump", "shake", "dance" }
-BridgeAnim.current = "romantic"
+BridgeAnim.current = "hugYou"
 
 BridgeAnim.SHIP = {
     Handshake = "shake",
     FistBump = "bump",
-    Hug = "romantic",
-    Kiss = "kissFollow",
+    Hug = "hug",
+    Kiss = "kiss",
     SlowDance = "dance",
     SlowDance2 = "backYou",
     ShoulderMassage = "shoulderYou",
+    Comfort = "comfort",
 }
 
 function BridgeAnim.pick(name)
@@ -50,16 +55,9 @@ function BridgeAnim.pick(name)
     return BridgeAnim.current
 end
 
-function BridgeAnim.randomHug()
-    local pick = BridgeAnim.HUG_POOL[ZombRand(#BridgeAnim.HUG_POOL) + 1]
-    BridgeAnim.current = pick
-    return pick
-end
-
 function BridgeAnim.resolve(name)
-    if name == "romantic" then return BridgeAnim.randomHug() end
     local pool = BridgeAnim.POOLS[name]
-    if pool ~= nil then name = pool.ids[ZombRand(#pool.ids) + 1] end
+    if pool ~= nil then name = pool[ZombRand(#pool) + 1] end
     return BridgeAnim.pick(name)
 end
 
@@ -169,17 +167,26 @@ end
 function BridgeAnim.taskConfig()
     local id = nil
     if BridgeTask ~= nil then id = BridgeTask.hugVariant end
-    return BridgeAnim.VARIANTS[id] or BridgeAnim.VARIANTS.romantic
+    return BridgeAnim.VARIANTS[id] or BridgeAnim.VARIANTS.hugYou
 end
 BridgeAnim.END_BUFFER = 6
 BridgeAnim.PREP_MAX = 90
 BridgeAnim.PREP_TICKS = 30
+BridgeAnim.TURN_TICKS = 15
+BridgeAnim.TURN_MAX = 240
+BridgeAnim.TURN_WAIT = 8
+BridgeAnim.TURN_STEP = 2
+BridgeAnim.WALK_MAX = 180
+BridgeAnim.WALK_STUCK = 20
+BridgeAnim.WALK_NEAR = 0.1
+BridgeAnim.WALK_AROUND = 0.55
+BridgeAnim.SETTLE_STEP = 0.02
+BridgeAnim.SETTLE_MAX = 0.5
 BridgeAnim.RETRY_TICKS = 24
 BridgeAnim.RETRY_MAX = 1
 
 function BridgeAnim.enabled()
-    local mods = getActivatedMods()
-    return mods ~= nil and mods:contains(BridgeAnim.PG_ID) == true
+    return true
 end
 
 function BridgeAnim.tip(option, text)
@@ -283,109 +290,202 @@ local function playerBusy(owner)
     return busy
 end
 
-local function placeCompanion(body, owner, v)
-    if body == nil or owner == nil then return false end
-    v = v or BridgeAnim.VARIANTS.romantic
-    local px, py, pz = 0, 0, 0
-    local bx, by = 0, 0
-    pcall(function()
-        px, py, pz = owner:getX(), owner:getY(), math.floor(owner:getZ())
-        bx, by = body:getX(), body:getY()
-    end)
+-- Ticks since the last look, so a slow computer turns and moves them as fast as a quick one.
+function BridgeAnim.sincePrep()
+    return math.max(1, math.min(10, BridgeTask.hugPrepTicks or 1))
+end
 
-    local mode = v.mode or "front"
-    local tx, ty = 0, 0
-    local fx, fy = 0, 1
-    if mode == "behind" or mode == "frontSame" then
+local TURN_FLAGS = { "isTurning", "isTurning90", "isTurningAround" }
+
+-- True once the character stands exactly where it looks. The engine gives up a few degrees short, and hands that
+-- should meet would miss each other, so the rest is turned here.
+local function turned(character, slot, ticks)
+    local st = BridgeTask[slot]
+    if st == nil then
+        st = {}
+        BridgeTask[slot] = st
+    end
+    for _, name in ipairs(TURN_FLAGS) do
+        local on = false
+        if hasMethod(character, name) then pcall(function() on = character[name](character) == true end) end
+        if on then
+            st.at = nil
+            return false
+        end
+    end
+    local angle, want = nil, nil
+    pcall(function()
+        local f = character:getForwardDirection()
+        want = math.deg(math.atan2(f:getY(), f:getX()))
+        angle = tonumber(character:getAnimAngle())
+    end)
+    if angle == nil or want == nil then return true end
+    local off = want - angle
+    while off > 180 do off = off - 360 end
+    while off < -180 do off = off + 360 end
+    if math.abs(off) > 1 then
+        st.at = nil
+        if st.angle ~= nil and st.mine ~= true and math.abs(angle - st.angle) > 0.3 then st.movedAt = Bridge.time end
+        st.angle = angle
+        if Bridge.time - (st.movedAt or BridgeTask.hugArmedAt or 0) >= BridgeAnim.TURN_WAIT then
+            st.mine = true
+            local step = BridgeAnim.TURN_STEP * ticks
+            local to = math.rad(angle + math.max(-step, math.min(step, off)))
+            pcall(function() character:setTargetAndCurrentDirection(math.cos(to), math.sin(to)) end)
+        end
+        return false
+    end
+    if st.at == nil then st.at = Bridge.time end
+    return Bridge.time - st.at >= BridgeAnim.TURN_TICKS
+end
+
+local function bothTurned(body, owner)
+    local ticks = BridgeAnim.sincePrep()
+    local his, hers = turned(owner, "hugHisTurn", ticks), turned(body, "hugHerTurn", ticks)
+    return his and hers
+end
+
+local function unit(x, y)
+    local d = math.sqrt(x * x + y * y)
+    if d < 0.01 then return nil end
+    return x / d, y / d, d
+end
+
+-- For the poses that share one facing: she comes to his front, so he turns to her; from behind he stays as he is.
+local function setFacing(body, owner, v)
+    BridgeTask.hugFaceX, BridgeTask.hugFaceY = nil, nil
+    if v.mode ~= "behind" and v.mode ~= "frontSame" then return end
+    local fx, fy = nil, nil
+    if v.mode == "frontSame" then
+        pcall(function() fx, fy = unit(body:getX() - owner:getX(), body:getY() - owner:getY()) end)
+    end
+    if fx == nil then
         pcall(function()
             local f = owner:getForwardDirection()
-            if f ~= nil then
-                fx, fy = f:getX(), f:getY()
-                local d = math.sqrt(fx * fx + fy * fy)
-                if d > 0.001 then fx, fy = fx / d, fy / d end
-            end
+            fx, fy = unit(f:getX(), f:getY())
         end)
-        local gap = v.gap or BridgeAnim.GAP
-        if mode == "behind" then
-            tx, ty = px - fx * gap, py - fy * gap
-        else
-            tx, ty = px + fx * gap, py + fy * gap
+    end
+    BridgeTask.hugFaceX, BridgeTask.hugFaceY = fx or 0, fy or 1
+end
+
+-- Where she has to stand; nil and the reason when there is no room.
+local function spotFor(body, owner, v)
+    local px, py, pz = owner:getX(), owner:getY(), math.floor(owner:getZ())
+    local gap = v.gap or BridgeAnim.GAP
+    local dx, dy = BridgeTask.hugFaceX, BridgeTask.hugFaceY
+    if v.mode == "behind" then
+        dx, dy = -(dx or 0), -(dy or 1)
+    elseif dx == nil or dy == nil then
+        dx, dy = unit(body:getX() - px, body:getY() - py)
+        if dx == nil then
+            local f = owner:getForwardDirection()
+            dx, dy = unit(f:getX(), f:getY())
         end
-    else
-        local dx, dy = bx - px, by - py
-        local d = math.sqrt(dx * dx + dy * dy)
-        if d < 0.01 then
-            dx, dy = 0, 1
-            pcall(function()
-                local f = owner:getForwardDirection()
-                if f ~= nil then dx, dy = f:getX(), f:getY() end
-            end)
-            d = math.sqrt(dx * dx + dy * dy)
-            if d > 0.001 then dx, dy = dx / d, dy / d end
-        else
-            dx, dy = dx / d, dy / d
-        end
-        local gap = v.gap or BridgeAnim.GAP
-        tx, ty = px + dx * gap, py + dy * gap
+        dx, dy = dx or 0, dy or 1
     end
+    local tx, ty = px + dx * gap, py + dy * gap
 
-    local sq = nil
-    pcall(function() sq = getCell():getGridSquare(math.floor(tx), math.floor(ty), pz) end)
-    if sq == nil then
-        BridgeAnim.log("place fail mode=%s target=(%.3f,%.3f,%d) reason=no square", tostring(mode), tx, ty, pz)
-        return false
-    end
+    local sq = getCell():getGridSquare(math.floor(tx), math.floor(ty), pz)
+    if sq == nil then return nil, "no square" end
+    if sq:isSolid() == true or sq:isSolidTrans() == true then return nil, "solid" end
+    local cur = owner:getCurrentSquare()
+    if cur ~= nil and cur ~= sq and cur:isBlockedTo(sq) == true then return nil, "blocked" end
+    return tx, ty
+end
 
-    local solid = false
-    pcall(function() solid = sq:isSolid() == true or sq:isSolidTrans() == true end)
-    if solid then
-        BridgeAnim.log("place fail mode=%s target=(%.3f,%.3f,%d) reason=solid", tostring(mode), tx, ty, pz)
-        return false
-    end
-
-    local blocked = false
-    pcall(function()
-        local cur = owner:getCurrentSquare()
-        blocked = cur ~= nil and cur ~= sq and cur:isBlockedTo(sq) == true
-    end)
-    if blocked then
-        BridgeAnim.log("place fail mode=%s target=(%.3f,%.3f,%d) reason=blocked", tostring(mode), tx, ty, pz)
-        return false
-    end
-
-    pcall(function()
-        body:setX(tx)
-        body:setY(ty)
-        body:setLastX(tx)
-        body:setLastY(ty)
-        body:setNextX(tx)
-        body:setNextY(ty)
-    end)
-
-    if mode == "behind" then
-        faceAt(body, px + fx, py + fy)
-        pcall(function() owner:setForwardDirection(fx, fy) end)
-    elseif mode == "frontSame" then
-        faceAt(body, px + fx * 2, py + fy * 2)
+local function faceBoth(body, owner, v)
+    local px, py = owner:getX(), owner:getY()
+    local fx, fy = BridgeTask.hugFaceX, BridgeTask.hugFaceY
+    if fx ~= nil and fy ~= nil then
+        faceAt(body, body:getX() + fx * 2, body:getY() + fy * 2)
         pcall(function() owner:setForwardDirection(fx, fy) end)
     else
         faceAt(body, px, py)
         faceAt(owner, body:getX(), body:getY())
     end
+end
+
+-- A way round him when he stands between her and the spot behind his back.
+local function wayRound(bx, by, tx, ty, px, py)
+    local ux, uy, d = unit(tx - bx, ty - by)
+    if ux == nil then return tx, ty end
+    local along = (px - bx) * ux + (py - by) * uy
+    if along <= 0 or along >= d then return tx, ty end
+    local side = (px - bx) * uy - (py - by) * ux
+    if math.abs(side) >= BridgeAnim.WALK_AROUND * 0.7 then return tx, ty end
+    local s = side >= 0 and -1 or 1
+    return px + uy * s * BridgeAnim.WALK_AROUND, py - ux * s * BridgeAnim.WALK_AROUND
+end
+
+-- She walks the last steps up to him. True while she is on the way.
+local function walkUp(body, owner, v)
+    if BridgeTask.hugWalked then return false end
+    if BridgeTask.hugWalkAt == nil then
+        BridgeTask.hugWalkAt = Bridge.time
+        BridgeTask.hugWalkBest = nil
+        setFacing(body, owner, v)
+    end
+    local going = false
+    pcall(function()
+        local tx, ty = spotFor(body, owner, v)
+        if tx == nil then return end
+        local bx, by, px, py = body:getX(), body:getY(), owner:getX(), owner:getY()
+        local _, _, left = unit(tx - bx, ty - by)
+        if left == nil or left <= BridgeAnim.WALK_NEAR then return end
+        local gx, gy = wayRound(bx, by, tx, ty, px, py)
+        local round = gx ~= tx or gy ~= ty
+        if round or BridgeTask.hugWalkBest == nil or left < BridgeTask.hugWalkBest - 0.01 then
+            BridgeTask.hugWalkBest = left
+            BridgeTask.hugWalkGain = Bridge.time
+        end
+        if Bridge.time - BridgeTask.hugWalkAt > BridgeAnim.WALK_MAX then return end
+        if Bridge.time - BridgeTask.hugWalkGain > BridgeAnim.WALK_STUCK then return end
+        if BridgeTask.hugFaceX ~= nil then
+            owner:setForwardDirection(BridgeTask.hugFaceX, BridgeTask.hugFaceY)
+        else
+            faceAt(owner, bx, by)
+        end
+        going = BridgeMove.goStraight(body, gx, gy, body:getZ(), false, nil, false, true) == true
+    end)
+    if not going then
+        BridgeTask.hugWalked = true
+        BridgeAnim.log("walk up took %s ticks", tostring(Bridge.time - BridgeTask.hugWalkAt))
+    end
+    return going
+end
+
+local function placeCompanion(body, owner, v)
+    if body == nil or owner == nil then return false end
+    local ok, tx, ty = pcall(spotFor, body, owner, v)
+    if not ok or tx == nil then
+        BridgeAnim.log("place fail mode=%s reason=%s", tostring(v.mode), tostring(ok and ty or tx))
+        return false
+    end
+    BridgeTask.hugSpotX, BridgeTask.hugSpotY = tx, ty
+    faceBoth(body, owner, v)
     return true
+end
+
+-- The last centimetres while they turn: she drifts onto the spot. Too far for that, she is put there.
+local function settleAt(body, x, y)
+    local bx, by = body:getX(), body:getY()
+    local ux, uy, d = unit(x - bx, y - by)
+    local step = BridgeAnim.SETTLE_STEP * BridgeAnim.sincePrep()
+    if BridgeTask.hugAt == nil and ux ~= nil and d > step and d <= BridgeAnim.SETTLE_MAX then
+        x, y = bx + ux * step, by + uy * step
+    end
+    body:setX(x)
+    body:setY(y)
+    body:setLastX(x)
+    body:setLastY(y)
+    body:setNextX(x)
+    body:setNextY(y)
 end
 
 local function holdPose(body, owner, v)
     if body == nil then return end
     if BridgeTask.hugSpotX ~= nil and BridgeTask.hugSpotY ~= nil then
-        pcall(function()
-            body:setX(BridgeTask.hugSpotX)
-            body:setY(BridgeTask.hugSpotY)
-            body:setLastX(BridgeTask.hugSpotX)
-            body:setLastY(BridgeTask.hugSpotY)
-            body:setNextX(BridgeTask.hugSpotX)
-            body:setNextY(BridgeTask.hugSpotY)
-        end)
+        pcall(settleAt, body, BridgeTask.hugSpotX, BridgeTask.hugSpotY)
     end
     if owner ~= nil and v ~= nil and v.pinPlayer and BridgeTask.hugPlayerX ~= nil and BridgeTask.hugPlayerY ~= nil then
         pcall(function()
@@ -411,7 +511,6 @@ local function holdPose(body, owner, v)
 end
 
 function BridgeAnim.reason()
-    if not BridgeAnim.enabled() then return "Requires PZ Relationship (PlayerGreetings)" end
     if Bridge == nil or not Bridge.alive() or Bridge.body == nil then return "Companion not present" end
     if Bridge.kind ~= "zombie" then return "Unsupported companion body" end
     if BridgeTask == nil or BridgeTask.kinds == nil or BridgeTask.kinds.anim == nil then return "Anim task not loaded" end
@@ -495,7 +594,7 @@ local function registerAnimTask()
     end
 
     function BridgeTask.kinds.anim.update(body)
-        if BridgeTask.hugVariant == nil then BridgeTask.hugVariant = BridgeAnim.current or "romantic" end
+        if BridgeTask.hugVariant == nil then BridgeTask.hugVariant = BridgeAnim.current or "hugYou" end
         local v = BridgeAnim.taskConfig()
         if BridgeTask.hugAt == nil then
             local owner = BridgeData.owner()
@@ -504,6 +603,20 @@ local function registerAnimTask()
             if not BridgeTask.hugArmed then
                 local why = playerReady(body)
                 if why ~= nil then return cancelHug("hug " .. why) end
+
+                if BridgeTask.hugPlayerSolid == nil then
+                    local playerSolid, bodySolid = true, true
+                    pcall(function() playerSolid = owner:isSolid() end)
+                    pcall(function() bodySolid = body:isSolid() end)
+                    BridgeTask.hugPlayerSolid = playerSolid
+                    BridgeTask.hugBodySolid = bodySolid
+                    pcall(function() owner:setSolid(false) end)
+                    pcall(function() body:setSolid(false) end)
+                    BridgeTask.hugBodyCollidable = nil
+                    pcall(function() BridgeTask.hugBodyCollidable = body:isCollidable() end)
+                    pcall(function() body:setCollidable(false) end)
+                end
+                if walkUp(body, owner, v) then return true end
 
                 if BridgeMove ~= nil and BridgeMove.stopPath ~= nil then
                     pcall(function() BridgeMove.stopPath(body) end)
@@ -523,41 +636,13 @@ local function registerAnimTask()
                 end
                 BridgeTask.hugWait = nil
 
-                local playerSolid, bodySolid = true, true
-                pcall(function() playerSolid = owner:isSolid() end)
-                pcall(function() bodySolid = body:isSolid() end)
-                BridgeTask.hugPlayerSolid = playerSolid
-                BridgeTask.hugBodySolid = bodySolid
-                pcall(function() owner:setSolid(false) end)
-                pcall(function() body:setSolid(false) end)
-                BridgeTask.hugBodyCollidable = nil
-                pcall(function() BridgeTask.hugBodyCollidable = body:isCollidable() end)
-                pcall(function() body:setCollidable(false) end)
-
                 if not placeCompanion(body, owner, v) then return cancelHug("hug no room") end
-                BridgeTask.hugSpotX = body:getX()
-                BridgeTask.hugSpotY = body:getY()
                 BridgeTask.hugPlayerX = nil
                 BridgeTask.hugPlayerY = nil
                 if v.pinPlayer then
                     BridgeTask.hugPlayerX = owner:getX()
                     BridgeTask.hugPlayerY = owner:getY()
                 end
-                BridgeTask.hugFaceX = nil
-                BridgeTask.hugFaceY = nil
-                if v.mode == "behind" or v.mode == "frontSame" then
-                    local fx, fy = 0, 1
-                    pcall(function()
-                        local f = owner:getForwardDirection()
-                        if f ~= nil then
-                            fx, fy = f:getX(), f:getY()
-                            local d = math.sqrt(fx * fx + fy * fy)
-                            if d > 0.001 then fx, fy = fx / d, fy / d end
-                        end
-                    end)
-                    BridgeTask.hugFaceX, BridgeTask.hugFaceY = fx, fy
-                end
-
                 BridgeTask.hugPlayerHandMain = nil
                 BridgeTask.hugPlayerHandSec = nil
                 pcall(function()
@@ -581,6 +666,9 @@ local function registerAnimTask()
 
                 BridgeAnim.dump("arm", body, v)
                 BridgeTask.hugArmed = true
+                BridgeTask.hugHisTurn = nil
+                BridgeTask.hugHerTurn = nil
+                BridgeTask.hugReadyAt = nil
                 BridgeTask.hugArmedAt = Bridge.time
                 BridgeTask.hugRetries = 0
                 BridgeTask.info = "hug: ready"
@@ -590,11 +678,16 @@ local function registerAnimTask()
             local why = playerReady(body, true)
             if why ~= nil then return cancelHug("hug " .. why) end
 
+            BridgeTask.hugPrepTicks = Bridge.time - (BridgeTask.hugPrepAt or Bridge.time)
+            BridgeTask.hugPrepAt = Bridge.time
             holdPose(body, owner, v)
 
-            local waited = Bridge.time - (BridgeTask.hugArmedAt or 0)
+            local armed = Bridge.time - (BridgeTask.hugArmedAt or 0)
+            if armed < BridgeAnim.TURN_MAX and not bothTurned(body, owner) then return true end
+            if BridgeTask.hugReadyAt == nil then BridgeTask.hugReadyAt = Bridge.time end
+            local waited = Bridge.time - BridgeTask.hugReadyAt
             if waited > BridgeAnim.PREP_MAX then return cancelHug("hug busy") end
-            if waited >= BridgeAnim.PREP_TICKS and not playerBusy(owner) then
+            if armed >= BridgeAnim.PREP_TICKS and not playerBusy(owner) then
                 BridgeAnim.dump("go", body, v)
                 pcall(function() body:setVariable("BumpAnimFinished", false) end)
                 pcall(function() body:setBumpType(v.bump) end)
@@ -767,6 +860,15 @@ local function registerAnimTask()
         BridgeTask.hugSpotY = nil
         BridgeTask.hugArmed = nil
         BridgeTask.hugArmedAt = nil
+        BridgeTask.hugHisTurn = nil
+        BridgeTask.hugHerTurn = nil
+        BridgeTask.hugReadyAt = nil
+        BridgeTask.hugPrepTicks = nil
+        BridgeTask.hugPrepAt = nil
+        BridgeTask.hugWalkAt = nil
+        BridgeTask.hugWalked = nil
+        BridgeTask.hugWalkBest = nil
+        BridgeTask.hugWalkGain = nil
         BridgeTask.hugRetries = nil
         BridgeTask.hugRetryAt = nil
         BridgeTask.hugVariant = nil

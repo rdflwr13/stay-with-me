@@ -2839,9 +2839,10 @@ for _, n in ipairs({ "BandageHead", "BandageLeftArm", "BandageLeftLeg", "Bandage
     "WeaponAttachBeltRight", "WeaponDetachBack", "WeaponDetachBeltLeft", "WeaponDetachBeltRight", "WipeBrow",
     "WipeHead", "WindowOpen", "IdleExt01_1H", "IdleExt02_1H", "IdleExt03_1H", "IdleExt01_2H", "IdleExt02_2H",
     "IdleExt03_2H", "IdleExt01_Handgun", "IdleExt02_Handgun", "IdleExt03_Handgun", "IdleExt01_Rifle",
-    "IdleExt02_Rifle", "IdleExt03_Rifle", "NAPghugHigh2", "NAPghugLow2", "NAPghugHigh1", "NAPghugHigh3",
-    "NAPGDance2Lead", "NAPGDance2Follow", "NAPGMassageL", "NAPGMassageF", "NAPGKissL", "NAPGDanceLead",
-    "NAPGbump1", "NAPGbump2", "NAPGbump3", "NAPGshake1", "NAPGshake2", "NAPGshake3", "NAPGKissF" }) do CFG.LOOK.ONCE[n] = true end
+    "IdleExt02_Rifle", "IdleExt03_Rifle", "NASWMShake1A", "NASWMShake1B", "NASWMShake2A", "NASWMShake2B", "NASWMShouldersA", "NASWMShouldersB",
+    "NASWMShoulderA", "NASWMShoulderB", "NASWMMassageA", "NASWMMassageB", "NASWMDanceA", "NASWMDanceB",
+    "NASWMBackHugA", "NASWMBackHugB", "NASWMHugA", "NASWMHugB", "NASWMHug2A", "NASWMHug2B",
+    "NASWMKissA", "NASWMKissB", "NASWMBumpA", "NASWMBumpB" }) do CFG.LOOK.ONCE[n] = true end
 function Bridge.isLookOnce(name) return type(name) == "string" and CFG.LOOK.ONCE[name] == true end
 
 

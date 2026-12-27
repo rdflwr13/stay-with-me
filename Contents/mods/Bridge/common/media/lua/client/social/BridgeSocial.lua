@@ -1925,7 +1925,7 @@ BridgeSocial.ACTIONS = {
     { id = "Thanks", gate = function(r) return true end,
       chance = function(r) return 0.9 end, good = { 1, 0 }, bad = { 0, 0 }, anim = { "Yes", "Shrug" } },
     { id = "Comfort", gate = function(r) return r.f >= 20 end, tiered = true,
-      chance = function(r) return 0.5 + r.f / 200 end, good = { 3, 0 }, bad = { 0, 0 }, anim = { "Yes", "No" } },
+      chance = function(r) return 0.5 + r.f / 200 end, good = { 3, 0 }, bad = { 0, 0 }, anim = { "Yes", "No" }, touch = "Comfort" },
     { id = "Flirt", gate = reqGate{ romanceOpen = true }, req = { romanceOpen = true }, romantic = true, tiered = true,
       chance = function(r) return 0.2 + (r.f - 30) / 150 + r.r / 150 end, good = { 1, 3 }, bad = { -1, -2 }, anim = { "WaveHi", "No" } },
     { id = "Handshake", gate = reqGate{ physical = true, f = 10 }, req = { physical = true, f = 10 }, physical = true, noRoll = true,
@@ -1977,9 +1977,7 @@ end
 
 
 local HINT_FALLBACK = {
-    TalkRequirePG = "Physical affection needs the PZ Relationship (PlayerGreetings) mod.",
     TalkRomanceOff = "Romance is off. Turn it on in the companion settings.",
-    TalkAffectionLocked = "Affection unavailable",
     TalkRomanceLocked = "Romance is off",
     TalkNeedNotYet = "Not yet.",
     TalkAnimTooFar = "Move closer.",
@@ -1997,13 +1995,22 @@ local NEED_FALLBACK = {
 }
 
 local ANIM_TIP_KEYS = {
-    ["Requires PZ Relationship (PlayerGreetings)"] = "TalkRequirePG",
     ["Player is too far away"] = "TalkAnimTooFar",
     ["Player is moving"] = "TalkAnimMoving",
     ["Companion is busy"] = "TalkAnimBusy",
     ["Companion is in a vehicle"] = "TalkAnimVehicle",
     ["Companion is seated or lying down"] = "TalkAnimSeated",
     ["Player is on another floor"] = "TalkAnimFloor",
+    ["Player is in a vehicle"] = "TalkAnimVehicle",
+    ["Player is aiming"] = "TalkAnimMoving",
+    ["Player is busy"] = "TalkAnimMoving",
+    ["Player is already emoting"] = "TalkAnimMoving",
+    ["Player is sitting"] = "TalkAnimMoving",
+    ["Player is on the ground"] = "TalkAnimMoving",
+    ["Player is asleep"] = "TalkAnimMoving",
+    ["Companion not present"] = "TalkAnimTooFar",
+    ["Companion not drivable"] = "TalkAnimBusy",
+    ["Companion tasks are disabled"] = "TalkAnimBusy",
 }
 
 local function hintText(key)
@@ -2018,7 +2025,7 @@ end
 
 local function needText(row)
     if row == nil then return "" end
-    if row.key == "TalkRequirePG" or row.key == "TalkRomanceOff" then return hintText(row.key) end
+    if row.key == "TalkRomanceOff" then return hintText(row.key) end
     local have = math.floor(tonumber(row.have) or 0)
     local need = math.floor(tonumber(row.need) or 0)
     local text = nil
@@ -2037,9 +2044,6 @@ end
 function BridgeSocial.unmet(a, r)
     if a == nil or a.req == nil or r == nil then return {} end
     local req = a.req
-    if req.physical and not physOn() then
-        return { { key = "TalkRequirePG" } }
-    end
     if req.romance and not BridgeSocial.romanceOn() then
         return { { key = "TalkRomanceOff" } }
     end
@@ -2106,7 +2110,6 @@ function BridgeSocial.optionTip(entry, tr)
 end
 
 function BridgeSocial.affectionHint()
-    if not physOn() then return hintText("TalkRequirePG") end
     if not BridgeSocial.romanceOn() then return hintText("TalkRomanceOff") end
     return nil
 end
@@ -2245,7 +2248,11 @@ local function talkImpl(id)
         if lineCount(tiered) > 0 then pool = tiered end
     end
     say(pool, nil, id)
-    gesture(ok and a.anim[1] or a.anim[2])
+    local touched = false
+    if ok and a.touch ~= nil and BridgeAnim ~= nil then
+        pcall(function() touched = BridgeAnim.play(a.touch) == true end)
+    end
+    if not touched then gesture(ok and a.anim[1] or a.anim[2]) end
 
     if ok and BridgeMood ~= nil then
         local okMood, mood = pcall(BridgeMood.talked, id)
@@ -2545,6 +2552,8 @@ local function animReason()
     pcall(function()
         if BridgeAnim ~= nil and type(BridgeAnim.reason) == "function" then why = BridgeAnim.reason() end
     end)
+    -- the right click that opens this menu counts as aiming until the button is up; play() asks again
+    if why == "Player is aiming" then why = nil end
     return why
 end
 
@@ -2592,9 +2601,6 @@ end
 
 
 function BridgeSocial.affectionOptions(r, calm, busy, animWhy)
-    if not physOn() then
-        return { { label = "TalkAffectionLocked", hint = "TalkRequirePG", help = true } }
-    end
     local list = optionList(function(a) return a.physical == true and a.group ~= "greetings" end, r, calm, busy, animWhy, true)
     if not BridgeSocial.romanceOn() then
         local out = {}

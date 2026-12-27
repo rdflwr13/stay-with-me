@@ -325,7 +325,7 @@ Job kinds for `job`: `animalCare`, `bath`, `brushTeeth`, `chopTree`, `cleanUp`, 
 | `home` | Home status and options: `status`, `set`, `clear`, `away <hours>` and more. |
 | `places` | Places she has noticed and talked about. |
 | `bond <friendship> [romance]` | What a talk with you was worth to her, with daily limits. See above. |
-| `affection [list\|<id>]` | Hugs, kisses and greetings: what is open now, or start one. Needs the PZ Relationship mod. |
+| `affection [list\|<id>]` | Hugs, kisses and greetings: what is open now, or start one. |
 | `rel` / `gift` | Relationship and gifts. Without arguments they show the current state and the options. |
 
 Any command with wrong arguments replies with its usage.

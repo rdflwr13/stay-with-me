@@ -175,7 +175,7 @@ end
 function BridgeOrders.affection(parts)
     if body() == nil then return "affection: no body" end
     local list = closeness()
-    if #list == 0 then return "affection: not available, it needs the PZ Relationship mod" end
+    if #list == 0 then return "affection: not available right now" end
     local id = parts[3]
     if id == nil or id == "list" then
         local out = {}

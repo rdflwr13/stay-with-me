@@ -74,29 +74,31 @@ Backstep nodes live under `media/AnimSets/zombie/bumped/`; all require `NotAlone
 
 ### Social Animation System (BridgeAnim)
 
-`BridgeZAnim.lua` is 793 lines; the exported table is `BridgeAnim`. It is the only owner of paired emotes.
+`BridgeZAnim.lua` is 895 lines; the exported table is `BridgeAnim`. It is the only owner of paired emotes.
 
 | Axis | Owner |
 |---|---|
 | Entry point | `BridgeAnim.play(action)` — resolves the action to a variant, sets `BridgeTask.hugVariant`, calls `BridgeTask.start("anim", {})` |
 | Gating | `BridgeAnim.reason()` — returns a refusal string or nil; `available` in the task table is exactly `reason() == nil` |
-| Variants | `BridgeAnim.VARIANTS` — 17 entries; each has `label`, `bump`, `emote`, `ms`, `gap`, `mode`, and optional `pinPlayer`/`loopUntilStop` |
-| Pools | `BridgeAnim.POOLS` (`kiss`, `bump`, `shake`), `HUG_POOL`, `ORDER` |
-| External action names | `BridgeAnim.SHIP` — maps `Handshake`/`FistBump`/`Hug`/`Kiss`/`SlowDance`/`SlowDance2`/`ShoulderMassage` to a variant |
-| Selection | `BridgeAnim.pick`, `resolve`, `randomHug`, `taskConfig` |
+| Variants | `BridgeAnim.VARIANTS` — 15 entries built by `pair()`; each has `label`, `bump`, `emote`, `ms`, `gap`, `mode`, and optional `loopUntilStop`. `ms` and `gap` belong to the clip, do not tune them by eye |
+| Pools | `BridgeAnim.POOLS` (`hug`, `kiss`, `shake`, `comfort`) |
+| External action names | `BridgeAnim.SHIP` — maps `Handshake`/`FistBump`/`Hug`/`Kiss`/`SlowDance`/`SlowDance2`/`ShoulderMassage`/`Comfort` to a variant or a pool |
+| Selection | `BridgeAnim.pick`, `resolve`, `taskConfig` |
 | Task kind | `BridgeTask.kinds.anim` — `{ noTargets = true, restoreMode = true, dangerRadius = 3.0 }`, with `available`, `missing`, `update` |
 | Debug | `BridgeAnim.log`, `dump`, `test` |
 
 Verified behaviour:
 
-- **The task requires the `PlayerGreetings` mod.** `BridgeAnim.enabled()` is `getActivatedMods():contains("PlayerGreetings")`; without it `play` returns false with `Requires PZ Relationship (PlayerGreetings)`.
+- **The movements are the mod's own.** Clips are `media/anims_X/Bob/Bob_SWM<Name>{A,B}.X`, A leads. The player's nodes are `AnimSets/player/emote/swm*.xml`, hers are `AnimSets/zombie/bumped/na_swm*.xml`. No other mod is needed, `BridgeAnim.enabled()` is always true.
+- **She walks up first.** `walkUp` uses `BridgeMove.goStraight` to `spotFor`, going round the player when the spot is behind him. `settleAt` closes the last bit. If she can't walk there she is placed as before.
+- **Nothing starts until both stand exactly.** The player's emote is an event and is lost while he is turning. `turned` waits for the engine's turn and finishes the last degrees with `setTargetAndCurrentDirection`; without it the clip was cancelled after 4 seconds or the hands missed.
 - **`reason()` refuses when any of these hold:** companion not present, body kind not `zombie`, `BridgeTask.kinds.anim` not loaded, `BridgeTask.ENABLED ~= 1`, not drivable, `BridgeTask.active`, seated or lying, in a vehicle, `BridgeHeal.active`, `BridgeWash.state ~= "idle"`, or `BridgeFight.target`/`state` busy.
 - **`playerReady` refuses when:** no owner, different floor (`dz >= 0.5`), beyond `BridgeAnim.RANGE` (1.6), player in a vehicle, player aiming, player asleep.
 - **The play sequence is: body bump, then player emote.** `body:setBumpType(v.bump)`, `owner:playEmote(v.emote)`, and `body:setVariable("BumpAnimFinished", false)`. Before it, `body:setVariable("bPathfind", false)` and `setVariable("bMoving", false)` stop locomotion.
-- **`hugVariant` is the handoff.** `play` writes `BridgeTask.hugVariant`; `taskConfig()` reads it. A variant not in `VARIANTS` falls back to `romantic`.
+- **`hugVariant` is the handoff.** `play` writes `BridgeTask.hugVariant`; `taskConfig()` reads it. A variant not in `VARIANTS` falls back to `hugYou`.
 - **Duration is variant-driven.** `hugEndAt = Bridge.time + floor(ms/1000 * 60) + END_BUFFER`, with `END_BUFFER = 6`. Only `sm` is used for timing; do not compute a second clock.
 - **`EmotePlaying` is cleared conditionally.** On the end path, `owner:setVariable("EmotePlaying", false)` runs only if `owner:getVariableString("emote") == v.emote`; a dead player skips it.
-- **`loopUntilStop` variants (back hug, shoulder, dance) do not self-terminate.** They end on `finishHug`/`cancelHug`, which set `BridgeTask.hugEndReason` and call `BridgeTask.finish`/`cancel`.
+- **`loopUntilStop` variants (back hug, dance) do not self-terminate.** They end on `finishHug`/`cancelHug`, which set `BridgeTask.hugEndReason` and call `BridgeTask.finish`/`cancel`.
 - **`pinPlayer` variants pin the player.** Do not add a second pin or unpin path.
 
 ### Rules
