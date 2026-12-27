@@ -1,0 +1,44 @@
+-- The debug scenario every harness mode of this dev mod starts.
+debugScenarios = debugScenarios or {}
+local mode = PZHarness ~= nil and PZHarness.run ~= nil and PZHarness.run.mode or ""
+local startLoc = { x = 10835, y = 10144, z = 0 } -- middle of Muldraugh
+if mode == "trialindoor" then
+    startLoc = { x = 5721, y = 5722, z = 0 }
+elseif mode == "trialindoorcornered" then
+    startLoc = { x = 6511, y = 5260, z = 0 }
+elseif mode == "trialindoorcornered2" then
+    startLoc = { x = 6515, y = 5264, z = 0 }
+elseif mode == "trialindoorcornered3" then
+    startLoc = { x = 6511, y = 5262, z = 0 }
+elseif mode == "trialwall" then
+    startLoc = { x = 11731, y = 6929, z = 0 }
+elseif mode == "trialfence" then
+    startLoc = { x = 6391, y = 5508, z = 0 }
+elseif mode == "trialcornered" then
+    startLoc = { x = 6071, y = 5258, z = 0 }
+elseif mode == "trialcorneredonewall" then
+    startLoc = { x = 6427, y = 5414, z = 0 }
+elseif mode == "trialcornered2" then
+    startLoc = { x = 6398, y = 5501, z = 0 }
+elseif mode == "trialboxedin" then
+    startLoc = { x = 6466, y = 5205, z = 0 }
+elseif mode == "trialobstacles" then
+    startLoc = { x = 6480, y = 5204, z = 0 }
+elseif mode == "trialobstacles2" then
+    startLoc = { x = 11731, y = 6929, z = 0 }
+end
+debugScenarios.StayWithMeScenario = {
+    name = "Stay With Me Harness",
+    startLoc = startLoc,
+    onStart = function()
+        local chr = getPlayer()
+        if chr ~= nil then
+            chr:setFemale(false)
+            chr:getDescriptor():setFemale(false)
+            chr:resetModel()
+            if PZHarness ~= nil and PZHarness.Fixtures ~= nil and PZHarness.Fixtures.TWO_SIDED ~= nil then
+                PZHarness.Fixtures.TWO_SIDED.setSandbox(chr, { table = "ZombieLore", key = "Speed", value = 2 })
+            end
+        end
+    end,
+}

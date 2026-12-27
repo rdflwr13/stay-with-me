@@ -1,0 +1,4 @@
+2026-12-19T18:38:27-0500 mode=test test=probe_give_axe_and_count status=pass seconds=0.08
+2026-12-19T18:38:27-0500 mode=test test=probe_player_spawned status=pass seconds=0.05
+2026-12-19T18:38:27-0500 mode=test test=probe_world_has_no_zombies status=pass seconds=0.02
+2026-12-19T19:03:26-0500 mode=test test=bridge_combat_1v3_bat_aggressive status=fail seconds=16.93

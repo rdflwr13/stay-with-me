@@ -1,0 +1,6 @@
+name=Harness Probe Dev
+id=HarnessProbeDev
+description=Test-only dev mod for the PZ_DevHarness probe. Development only.
+pzversion=42
+versionMin=42.23
+require=HarnessProbe,cf_test_harness

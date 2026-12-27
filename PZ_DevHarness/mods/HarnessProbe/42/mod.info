@@ -1,0 +1,5 @@
+name=Harness Probe
+id=HarnessProbe
+description=Minimal published mod for the PZ_DevHarness probe. Development only.
+pzversion=42
+versionMin=42.23

@@ -1,0 +1,6 @@
+name=Stay With Me Dev Harness
+id=StayWithMeDevHarness
+description=Test-only dev mod for Stay With Me. Development only.
+pzversion=42
+versionMin=42.23
+require=Bridge,cf_test_harness,ZombieBuddy,BridgeZombieTarget

@@ -1,0 +1,35 @@
+require "PZHarness/Runner"
+require "StayWithMe/BridgeScenario"
+
+-- Keep Stay With Me's startup popups out of harness runs: the changelog/news window and the
+-- "zombies are disabled" warning (the harness test world has no zombie spawns).
+if BridgeNews ~= nil then
+    BridgeNews.DELAY_TICKS = 0
+    BridgeNews.timer = 0
+    if Events ~= nil and Events.OnGameStart ~= nil then
+        Events.OnGameStart.Add(function()
+            BridgeNews.timer = 0
+        end)
+    end
+end
+
+PZHarness.register({
+    scenario = "StayWithMeScenario",
+    prefix = "bridge_",
+    modes = {
+        trial = { run = function(selection, done) BridgeTrial.run(done) end },
+        trial5 = { run = function(selection, done) BridgeTrial.run(done, 5) end },
+        trialwall = { run = function(selection, done) BridgeTrial.run(done, 6, true) end },
+        trialindoor = { run = function(selection, done) BridgeTrial.run(done, 3, false, true) end },
+        trialindoorcornered = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, true) end },
+        trialindoorcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, true) end },
+        trialindoorcornered3 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, true) end },
+        trialfence = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, true) end },
+        trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },
+        trialcorneredonewall = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, true) end },
+        trialcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, true) end },
+        trialboxedin = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, true) end },
+        trialobstacles = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, true) end },
+        trialobstacles2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, true) end },
+    },
+})
