@@ -371,10 +371,10 @@ function BridgeMenu.onReport()
     elseif wrote == false then
         msg = "Could not write " .. tostring(path)
     elseif copied then
-        msg = tr("ReportDone", "Zomboid\\Lua\\" .. tostring(path))
+        msg = tr("ReportDone", "Zomboid\\mod_storage\\bridge\\" .. tostring(path))
         good = true
     else
-        msg = "Zomboid\\Lua\\" .. tostring(path) .. " (clipboard unavailable)"
+        msg = "Zomboid\\mod_storage\\bridge\\" .. tostring(path) .. " (clipboard unavailable)"
     end
     if player ~= nil then
         if good then

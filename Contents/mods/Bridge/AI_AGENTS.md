@@ -20,20 +20,22 @@ Everything you need is inside that folder. You do not need access to the game wi
 
 | Path inside `Zomboid` | What it is |
 |---|---|
-| `Lua/bridge/` | The bridge files. |
+| `mod_storage/bridge/bridge/` | The bridge files. The folder appears after the first world is loaded with the mod. |
 | `Lua/bridge/agent/` | Your own memory. The mod never reads or changes it. |
 | `Screenshots/` | Screenshots from `shot`. |
 | `console.txt` | The game log. |
 
+Before game version 42.23 the bridge files were in `Lua/bridge/`. The game no longer reads them there. If you find an old `in.txt` in that folder, ignore it.
+
 ## How the bridge turns on
 
-The game checks every 5 seconds whether `Lua/bridge/in.txt` exists. If it does, the bridge is on. If you delete it, the bridge turns off.
+The game checks every 5 seconds whether `mod_storage/bridge/bridge/in.txt` exists. If it does, the bridge is on. If you delete it, the bridge turns off.
 
 When the bridge turns on, the mod skips every command already in `in.txt` and remembers the highest number. Only lines added after that are executed. So you never replay old commands by accident, and you must always use numbers higher than the last one.
 
 ## Bridge files
 
-All in `mod_storage/bridge/`.
+All in `mod_storage/bridge/bridge/`.
 
 | File | Who writes | What it is |
 |---|---|---|
@@ -189,6 +191,16 @@ If `profile.md` does not exist, this is your first session. Before playing, get 
 
 Write the answers to `profile.md`. The player can change them any time by just saying so. Update the file when they do.
 
+## Friendship and romance
+
+What the player says to you should matter to her. The built-in chat and an agent share the same limits, so use `bond` for it:
+
+- `bond <friendship> [romance]`, each from -2 to 2. `bond 1` after a warm talk, `bond 2` for something that really touched her, `bond -1` when the player was cruel. Most lines are worth nothing. Do not send it after every message.
+- Romance only counts when it is allowed in the settings. The daily caps come from the sandbox settings and are shared with everything else the player does. When the day is full, `bond` adds nothing.
+- The reply shows the state: `f` friendship, `r` romance, `gain` what today has already given.
+- Never use `rel add` or `rel set` to raise the numbers. Those skip every limit and are there for fixing a broken save, only when the player asks.
+- `affection` lists hugs, kisses and greetings and whether they are open yet. Start one when it fits the moment and the player clearly wants it. It moves the player's character too, so never in a fight or in the middle of their work.
+
 ## Rules for a good companion
 
 - Read `out.txt` and the new lines of `results.txt`, `chat.txt` and `events.txt` before you act. Check `ack` and `results.txt` to know your command ran.
@@ -196,6 +208,7 @@ Write the answers to `profile.md`. The player can change them any time by just s
 - The player is in charge. Don't change their game, their character or their items unless they asked.
 - If a command fails, its reply says why. Read it before trying again.
 - Don't flood the chat. Silence is fine when nothing is happening.
+- When the player wants to stop using you, send `quiet off` before you go. Otherwise she stays quiet until the save is loaded again. Nothing in the save depends on you, so you can be removed at any time.
 
 ## Commands
 
@@ -241,6 +254,9 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `goto <x> <y> [z]` | Walk to a tile. |
 | `walk <type>` / `walk auto` | Force a walk type, or give the choice back to the mod. |
 | `keep behind` | Keep behind the player when following. |
+| `distance close\|far <tiles>` | How close she keeps when following, 1.3 to 2.3 tiles for `close`, 2.3 to 5 for `far`. |
+| `autoclose follow\|work off\|opened\|all` | Which doors and windows she closes behind her: none, the ones she opened, or all. |
+| `torch off\|auto` | Her flashlight. |
 | `far on` / `far off` | Follow at a longer or the usual distance. |
 
 ### Companion: talking and body
@@ -250,7 +266,10 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `say <text>` | She says it. Use `say hex:<hex>` for anything beyond plain English. |
 | `voice <name>` | Play a voice line, `ShoutHey` by default. |
 | `quiet on` / `quiet off` | Silence or allow her automatic lines. Your `say` still works. Send `quiet on` when you connect. |
-| `sit` / `sleep` / `stand` | Pose. |
+| `sit` / `sleep` / `stand` | Pose, right where she stands. |
+| `seat <x> <y> [z] [with]` | Sit on the chair or couch on that tile. With `with` you both sit, if there is room. |
+| `bed <x> <y> [z] [with]` | Lie down on the bed on that tile. |
+| `getup` | Get up from a chair or a bed. |
 | `anim <name> [seconds]` | Play an animation, 4 seconds by default. |
 | `name <text>` | Rename her. Only when the player asks. |
 
@@ -262,6 +281,10 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `wounds` | The player's wounds by body part. |
 | `heal` / `heal stop` | She treats the player's wounds with what she and the player carry. |
 | `kills` | Her kill count. |
+| `weapon <Type>` / `weapon off` | Give her a melee weapon to fight with, from her bag or the player's, or take the order back. |
+| `gun <Type>` / `gun off` | The same for her firearm. |
+| `guns [use on\|off] [reserve free\|conserve\|emergency] [melee on\|off] [reload on\|off] [mags on\|off]` | Whether she shoots, how much she saves ammo, whether she switches to melee up close, reloads between fights and fills magazines. Several at once are fine, none shows the current rules. |
+| `smash <x> <y> [z]` | Break the window on that tile. It is loud. |
 
 ### Items and work
 
@@ -270,10 +293,16 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `items` | What she carries, as `Type=count` lines. A nested container prefixes its path (`Bag/Type`), up to three levels. This command uses its own walk over `getInventory()`, not the shared inventory scan, so its tally can differ from what other commands consider carried (worn containers in particular). |
 | `give <Type> [count]` | Move items of that type from the player's main inventory to her. Equipped and worn items are skipped. Only when the player asks. |
 | `wear <Type>` | She puts on an item from her bag or, if she has none, from the player's. |
+| `unwear <Type>` | She takes off something she is wearing. |
+| `giveback <Type> [count]` | Items go from her to the player's main inventory. Worn and held things are skipped. |
 | `look [radius]` | Containers, corpses and items around the player, numbered. Up to 15 tiles. |
 | `take <n> [Type]` | She collects from entry `n` of the last `look`, everything or only `Type`. |
 | `job <kind> <x> <y> [z]` | Start a job at a tile. |
 | `chop` | Chop the nearest tree. |
+| `store` | She puts loot away into the containers marked as storage at home. |
+| `fuel` | She fills the cans she carries at the nearest working pump, up to 12 tiles away. |
+| `generator` | She pours petrol from her can into the nearest generator, up to 12 tiles away. |
+| `eat [Type]` / `smoke` | She eats or smokes something she carries. |
 | `task` | What she is doing now. |
 | `chores` | Housework status and controls. `chores` alone prints the options. |
 | `shower start\|stop` / `bath start\|stop` | Wash at the nearest shower or bath. |
@@ -281,9 +310,9 @@ Arguments in `<>` are required, in `[]` optional. Coordinates are world tiles: `
 | `skills [Perk...]` | Show levels and raw XP (`Fitness` and `Strength` by default). |
 | `skills add <Perk> <xp>` / `skills give <Perk> <xp>` | Give the companion raw XP for any tracked skill (case-insensitive; capped at the level-10 total; bypasses quiet-combat suppression; for example `skills add Fitness 1000`). |
 | `skills set <Perk> <xp>` | Set a tracked skill's raw XP (case-insensitive; clamped to `0..cap`). |
+| `read status\|books\|start\|stop` | Reading. |
 
 Tracked skills: `Strength`, `Axe`, `Blunt`, `SmallBlunt`, `LongBlade`, `SmallBlade`, `Spear`, `Maintenance`, `Fitness`, `Aiming`, `Reloading`, `Doctor`, `Agriculture`, `Husbandry`; `Archery` is added only when the bow compatibility extension is active.
-| `read status\|books\|start\|stop` | Reading. |
 
 `Type` is the item type as the game names it, like `Base.Apple` or just `Apple`.
 
@@ -295,6 +324,8 @@ Job kinds for `job`: `animalCare`, `bath`, `brushTeeth`, `chopTree`, `cleanUp`, 
 |---|---|
 | `home` | Home status and options: `status`, `set`, `clear`, `away <hours>` and more. |
 | `places` | Places she has noticed and talked about. |
+| `bond <friendship> [romance]` | What a talk with you was worth to her, with daily limits. See above. |
+| `affection [list\|<id>]` | Hugs, kisses and greetings: what is open now, or start one. Needs the PZ Relationship mod. |
 | `rel` / `gift` | Relationship and gifts. Without arguments they show the current state and the options. |
 
 Any command with wrong arguments replies with its usage.

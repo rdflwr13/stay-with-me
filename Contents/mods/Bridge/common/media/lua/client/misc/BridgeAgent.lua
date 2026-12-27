@@ -73,7 +73,11 @@ BridgeAgent.USAGE = {
 local HANDLED = { help = true, waitfor = true, shot = true, profile = true, give = true, wear = true }
 
 function BridgeAgent.handles(cmd)
-    return HANDLED[cmd] == true
+    return HANDLED[cmd] == true or (BridgeOrders ~= nil and BridgeOrders.handles(cmd))
+end
+
+local function usageOf(cmd)
+    return BridgeAgent.USAGE[cmd] or (BridgeOrders ~= nil and BridgeOrders.USAGE[cmd]) or nil
 end
 
 local function owner()
@@ -109,13 +113,13 @@ end
 function BridgeAgent.help(what)
     if what ~= nil and what ~= "" then
         if not allowed(what) then return "help: " .. what .. " is not available in this build" end
-        return "usage: " .. (BridgeAgent.USAGE[what] or what)
+        return "usage: " .. (usageOf(what) or what)
     end
     local list = {}
     local cfg = Bridge ~= nil and Bridge.CFG or nil
     if cfg ~= nil and cfg.SAFE_COMMANDS ~= nil then
         for k in pairs(cfg.SAFE_COMMANDS) do
-            if allowed(k) and BridgeAgent.USAGE[k] ~= nil then list[#list + 1] = k end
+            if allowed(k) and usageOf(k) ~= nil then list[#list + 1] = k end
         end
     end
     table.sort(list)
@@ -289,6 +293,7 @@ function BridgeAgent.run(cmd, parts, line)
     if cmd == "profile" then return BridgeAgent.profile() end
     if cmd == "give" then return BridgeAgent.give(parts[3], parts[4]) end
     if cmd == "wear" then return BridgeAgent.wear(parts[3]) end
+    if BridgeOrders ~= nil and BridgeOrders.handles(cmd) then return BridgeOrders.run(cmd, parts) end
     return cmd .. ": unknown"
 end
 

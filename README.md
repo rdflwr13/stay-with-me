@@ -17,7 +17,7 @@ The blank lines in the Lua files are intentional: comments are stripped at build
 
 ## AI agents
 
-The mod can be driven by an AI agent through a few text files in `Zomboid/Lua/bridge/`. How it works and every command are in [`Contents/mods/Bridge/AI_AGENTS.md`](Contents/mods/Bridge/AI_AGENTS.md).
+The mod can be driven by an AI agent through a few text files in `Zomboid/mod_storage/bridge/bridge/`. How it works and every command are in [`Contents/mods/Bridge/AI_AGENTS.md`](Contents/mods/Bridge/AI_AGENTS.md).
 
 ## Bugs and fixes
 

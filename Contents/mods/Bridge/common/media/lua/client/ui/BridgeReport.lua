@@ -609,9 +609,9 @@ function BridgeReportTab:onGenerate()
     if wrote == false then
         self.status = "Could not write " .. tostring(path)
     elseif copied then
-        self.status = tr("ReportDone", "Zomboid\\Lua\\" .. tostring(path))
+        self.status = tr("ReportDone", "Zomboid\\mod_storage\\bridge\\" .. tostring(path))
     else
-        self.status = "Zomboid\\Lua\\" .. tostring(path) .. " (clipboard unavailable)"
+        self.status = "Zomboid\\mod_storage\\bridge\\" .. tostring(path) .. " (clipboard unavailable)"
     end
 end
 
