@@ -792,6 +792,26 @@ function BridgeAppearance.makePreviewDesc(starterOutfit, clothing)
     return BridgeWindow.makeDesc(tmp, c.fur, cloth)
 end
 
+function BridgeAppearance.applyHeadroom(owner, baseZoom, baseY)
+    if owner == nil or owner.preview == nil then return end
+    if owner.zoom ~= nil and owner.zoom ~= 0 then return end
+    if baseZoom == nil then baseZoom = 0 end
+    if baseY == nil then baseY = -0.5 end
+    local extra = 0
+    if owner.preview.vsmDetails ~= nil then
+        local compat = sizeCompat()
+        if compat ~= nil and type(compat.headPercent) == "function" then
+            local head = compat.headPercent(owner.preview.vsmDetails)
+            extra = math.max(0, (tonumber(head) or 100) - 125) / 75
+        end
+    end
+    if extra > 0 or owner.vsmHeadroom then
+        pcall(function() owner.preview:setZoom(baseZoom - 4 * extra) end)
+        pcall(function() owner.preview:setYOffset(baseY - 0.065 * extra) end)
+        owner.vsmHeadroom = extra > 0 or nil
+    end
+end
+
 function BridgeAppearance.updateSizePreview()
     local w = BridgeAppearance.instance
     if w == nil or w.preview == nil then return end
@@ -804,7 +824,7 @@ function BridgeAppearance.updateSizePreview()
         if type(profile) ~= "table" then profile = compat.neutralProfile() end
         local gender = (type(w.draft) == "table" and w.draft.gender) or "female"
         pcall(compat.applyProfilePreview, w.preview, profile, gender)
-        w:applyHeadroom()
+        BridgeAppearance.applyHeadroom(w, -3, -0.5)
         return
     end
     local form = w.form
@@ -3634,20 +3654,7 @@ function BridgeAppearance.Window:prerender()
 end
 
 function BridgeAppearance.Window:applyHeadroom()
-    if self.preview == nil or self.zoom ~= 0 then return end
-    local extra = 0
-    if self.preview.vsmDetails ~= nil then
-        local compat = sizeCompat()
-        if compat ~= nil and type(compat.headPercent) == "function" then
-            local head = compat.headPercent(self.preview.vsmDetails)
-            extra = math.max(0, (tonumber(head) or 100) - 125) / 75
-        end
-    end
-    if extra > 0 or self.vsmHeadroom then
-        pcall(function() self.preview:setZoom(-4 * extra) end)
-        pcall(function() self.preview:setYOffset(-0.5 - 0.065 * extra) end)
-        self.vsmHeadroom = extra > 0 or nil
-    end
+    BridgeAppearance.applyHeadroom(self, 0, -0.5)
 end
 
 function BridgeAppearance.Window:setZoom(zoom)
