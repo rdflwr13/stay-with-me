@@ -2020,7 +2020,7 @@
     "IGUI_NotAlone_CombatGuardTip": "While waiting or resting, she only hits zombies that reach her.",
     "IGUI_NotAlone_GunMenu": "Guns",
     "IGUI_NotAlone_GunUse": "Gun use",
-    "IGUI_NotAlone_GunUseTip": "Whether Rin is allowed to use her firearm.",
+    "IGUI_NotAlone_GunUseTip": "Whether she is allowed to use her firearm.",
     "IGUI_NotAlone_GunUseAlways": "On",
     "IGUI_NotAlone_GunUseAlwaysTip": "Uses her gun whenever she has a target and ammunition.",
     "IGUI_NotAlone_GunUseOff": "Off",
