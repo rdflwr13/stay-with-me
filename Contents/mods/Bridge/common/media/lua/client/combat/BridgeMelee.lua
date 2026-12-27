@@ -1771,14 +1771,40 @@ local function pinProbeRaw(body, t, gz, bK0)
     end
     local confined = t ~= nil and blocked ~= nil and (blocked.E or blocked.W) and (blocked.S or blocked.N)
     local pinBlocked = nil
-    if blocked ~= nil and t ~= nil then
+    if t ~= nil then
         local pax, pay = body:getX() - t:getX(), body:getY() - t:getY()
         local anyPin = false
         local pb = {}
-        if pax > 0.05 and blocked.E then pb.E = true; anyPin = true end
-        if pax < -0.05 and blocked.W then pb.W = true; anyPin = true end
-        if pay > 0.05 and blocked.S then pb.S = true; anyPin = true end
-        if pay < -0.05 and blocked.N then pb.N = true; anyPin = true end
+        if blocked ~= nil then
+            if pax > 0.05 and blocked.E then pb.E = true; anyPin = true end
+            if pax < -0.05 and blocked.W then pb.W = true; anyPin = true end
+            if pay > 0.05 and blocked.S then pb.S = true; anyPin = true end
+            if pay < -0.05 and blocked.N then pb.N = true; anyPin = true end
+        end
+        if bK0 == -1 and BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
+            local xDom = math.abs(pax) >= math.abs(pay)
+            local far = false
+            local wpx, wpy = nil, nil
+            if xDom then
+                if pax > 0.05 then wpx, wpy = body:getX() + 2.8, body:getY()
+                elseif pax < -0.05 then wpx, wpy = body:getX() - 2.8, body:getY() end
+            else
+                if pay > 0.05 then wpx, wpy = body:getX(), body:getY() + 2.8
+                elseif pay < -0.05 then wpx, wpy = body:getX(), body:getY() - 2.8 end
+            end
+            if wpx ~= nil then
+                pcall(function() far = BridgeMove.lineClear(body, wpx, wpy, gz) ~= true end)
+            end
+            if far then
+                if blocked == nil then blocked = { E = false, W = false, S = false, N = false } end
+                if xDom then
+                    if pax > 0.05 then pb.E = true; blocked.E = true else pb.W = true; blocked.W = true end
+                else
+                    if pay > 0.05 then pb.S = true; blocked.S = true else pb.N = true; blocked.N = true end
+                end
+                anyPin = true
+            end
+        end
         if anyPin then pinBlocked = pb end
     end
     local blkKey = blocked ~= nil and ((blocked.E and "E" or "") .. (blocked.W and "W" or "")
@@ -2376,7 +2402,11 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             if RS ~= nil then RS.detour = nil end
             detActive = false
             if BridgeFight.stepWhy == "route_forward" then
-                M.pinEscapeAllow = ((M.pinEscapeFollow or 0) < 1)
+                local allowFollow = (M.pinEscapeFollow or 0) < 1
+                if allowFollow and bK0 == -1 and not confined then
+                    allowFollow = S ~= nil and (S.crowded == true or (d ~= nil and d <= 1.6))
+                end
+                M.pinEscapeAllow = allowFollow
             end
         elseif midOk then
             gx, gy, how = gxR, gyR, "route"
@@ -2510,13 +2540,19 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         return false
     end
     if how == "route" and forwardRoute then
-        clearOwnedPose(body, false)
+        clearOwnedPose(body, bK0 == -1)
         pcall(function() BridgeMove.endFollowBump(body, "") end)
         pcall(function() BridgeMove.setCollide(body, true) end)
         local ran = false
         local runWhy = nil
         local runPu = nil
         local runClear = false
+        if bK0 == -1 and type(BridgeMove.facingOff) == "function" and type(BridgeMove.pivotToward) == "function" then
+            local off = BridgeMove.facingOff(body, gx, gy)
+            if off == nil or off > 30 then
+                pcall(function() BridgeMove.pivotToward(body, gx, gy, 360) end)
+            end
+        end
         BridgeMove.walkType = "Run"
         local okRun = pcall(function()
             ran = BridgeMove.goStraight(body, gx, gy, gz, true,

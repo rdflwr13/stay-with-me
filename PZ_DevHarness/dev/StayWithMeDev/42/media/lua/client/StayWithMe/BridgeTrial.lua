@@ -882,7 +882,7 @@ end
 local PINNED = {
     trial = { bridge = { 10821, 10148 }, player = { 10817, 10148 } },
     indoor = { bridge = { 5720, 5725 }, player = { 5721, 5722 }, zombies = { 5720, 5730 } },
-    wall = { bridge = { 11736, 6929 }, player = { 11731, 6929 }, zombies = { 11740, 6932 } },
+    wall = { bridge = { 6512, 5249 }, player = { 6508, 5247 }, zombies = { 6512, 5253 } },
     fence = { bridge = { 6393, 5504 }, player = { 6391, 5508 }, zombies = { 6388, 5502 } },
     cornered = { bridge = { 6077, 5261 }, player = { 6071, 5258 }, zombies = { 6074, 5256 } },
     corneredonewall = { bridge = { 6434, 5412 }, player = { 6427, 5414 }, zombies = { 6435, 5417 } },
@@ -890,6 +890,7 @@ local PINNED = {
     indoorcornered = { bridge = { 6511, 5262 }, player = { 6511, 5260 }, zombies = { 6514, 5265 } },
     indoorcornered2 = { bridge = { 6520, 5270 }, player = { 6515, 5264 }, zombies = { 6517, 5268 } },
     indoorcornered3 = { bridge = { 6511, 5259 }, player = { 6511, 5262 }, zombies = { 6516, 5260 } },
+    indoorcornered45 = { bridge = { 6519, 5259 }, player = { 6511, 5260 }, zombies = { 6516, 5262 } },
     boxedin = { bridge = { 6466, 5209 }, player = { 6466, 5205 }, zombies = { 6472, 5209 } },
     obstacles = { bridge = { 6481, 5210 }, player = { 6480, 5204 }, zombies = { 6485, 5210 } },
     obstacles2 = { bridge = { 11736, 6931 }, player = { 11731, 6929 }, zombies = { 11740, 6932 } },
@@ -981,12 +982,12 @@ local function buildDevChecks(state)
     }
 end
 
-function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstacles2, corneredOneWall, boxedIn, cornered2, indoorCornered, indoorCornered2, indoorCornered3)
+function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstacles2, corneredOneWall, boxedIn, cornered2, indoorCornered, indoorCornered2, indoorCornered3, indoorCornered45)
     count = count or 3
     local obstacleMode = obstacles == true or obstacles2 == true
-    local tag = indoorCornered3 and "BRIDGE_1V3_INDOOR_CORNERED3" or indoorCornered2 and "BRIDGE_1V3_INDOOR_CORNERED2" or indoorCornered and "BRIDGE_1V3_INDOOR_CORNERED" or cornered2 and "BRIDGE_1V3_CORNERED2" or boxedIn and "BRIDGE_1V3_BOXEDIN" or corneredOneWall and "BRIDGE_1V3_CORNERED_ONEWALL" or fence and "BRIDGE_1V3_FENCE" or (indoor and "BRIDGE_1V3_INDOOR" or (wall and "BRIDGE_1V3_WALL" or (cornered and "BRIDGE_1V3_CORNERED" or (obstacles2 and "BRIDGE_1V3_OBSTACLES2" or (obstacles and "BRIDGE_1V3_OBSTACLES" or (count == 5 and "BRIDGE_1V5" or "BRIDGE_1V3"))))))
+    local tag = indoorCornered45 and "BRIDGE_1V3_INDOOR_CORNERED45" or indoorCornered3 and "BRIDGE_1V3_INDOOR_CORNERED3" or indoorCornered2 and "BRIDGE_1V3_INDOOR_CORNERED2" or indoorCornered and "BRIDGE_1V3_INDOOR_CORNERED" or cornered2 and "BRIDGE_1V3_CORNERED2" or boxedIn and "BRIDGE_1V3_BOXEDIN" or corneredOneWall and "BRIDGE_1V3_CORNERED_ONEWALL" or fence and "BRIDGE_1V3_FENCE" or (indoor and "BRIDGE_1V3_INDOOR" or (wall and "BRIDGE_1V3_WALL" or (cornered and "BRIDGE_1V3_CORNERED" or (obstacles2 and "BRIDGE_1V3_OBSTACLES2" or (obstacles and "BRIDGE_1V3_OBSTACLES" or (count == 5 and "BRIDGE_1V5" or "BRIDGE_1V3"))))))
     local finished = false
-    local state = { zombies = {}, targetingMax = 0, samples = 0, count = count, tag = tag, wall = wall == true, indoor = indoor == true, fence = fence == true, cornered = cornered == true, corneredOneWall = corneredOneWall == true, boxedIn = boxedIn == true, cornered2 = cornered2 == true, indoorCornered = indoorCornered == true, indoorCornered2 = indoorCornered2 == true, indoorCornered3 = indoorCornered3 == true, obstacles = obstacleMode, obstacles2 = obstacles2 == true,
+    local state = { zombies = {}, targetingMax = 0, samples = 0, count = count, tag = tag, wall = wall == true, indoor = indoor == true, fence = fence == true, cornered = cornered == true, corneredOneWall = corneredOneWall == true, boxedIn = boxedIn == true, cornered2 = cornered2 == true, indoorCornered = indoorCornered == true, indoorCornered2 = indoorCornered2 == true, indoorCornered3 = indoorCornered3 == true, indoorCornered45 = indoorCornered45 == true, obstacles = obstacleMode, obstacles2 = obstacles2 == true,
         counters = { eventsThisTick = 0, maxEventsPerTick = 0, shoveStarts = 0, shoveHits = 0, shoveTargetsMax = 0,
             shoveRequests = 0, swingStarts = 0, attackRequests = 0, hits = 0, retreats = 0, retreatDecisions = 0,
             targetSwitches = 0, flips = 0, retreatStreak = 0, maxRetreatStreak = 0,
@@ -1484,7 +1485,7 @@ function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstac
     local p = getSpecificPlayer(0)
     protectPlayer(p)
     local pz = math.floor(p:getZ())
-    local pinned = indoorCornered3 and PINNED.indoorcornered3 or indoorCornered2 and PINNED.indoorcornered2 or indoorCornered and PINNED.indoorcornered or cornered2 and PINNED.cornered2 or boxedIn and PINNED.boxedin or corneredOneWall and PINNED.corneredonewall or fence and PINNED.fence or (indoor and PINNED.indoor or (wall and PINNED.wall or (cornered and PINNED.cornered or (obstacles2 and PINNED.obstacles2 or (obstacles and PINNED.obstacles or PINNED.trial)))))
+    local pinned = indoorCornered45 and PINNED.indoorcornered45 or indoorCornered3 and PINNED.indoorcornered3 or indoorCornered2 and PINNED.indoorcornered2 or indoorCornered and PINNED.indoorcornered or cornered2 and PINNED.cornered2 or boxedIn and PINNED.boxedin or corneredOneWall and PINNED.corneredonewall or fence and PINNED.fence or (indoor and PINNED.indoor or (wall and PINNED.wall or (cornered and PINNED.cornered or (obstacles2 and PINNED.obstacles2 or (obstacles and PINNED.obstacles or PINNED.trial)))))
     if pinned ~= nil then
         state.ax, state.ay = pinned.bridge[1], pinned.bridge[2]
         state.px, state.py = pinned.player[1], pinned.player[2]

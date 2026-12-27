@@ -24,6 +24,7 @@ PZHarness.register({
         trialindoorcornered = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, true) end },
         trialindoorcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, true) end },
         trialindoorcornered3 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, true) end },
+        trialindoorcornered45 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
         trialfence = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, true) end },
         trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },
         trialcorneredonewall = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, true) end },

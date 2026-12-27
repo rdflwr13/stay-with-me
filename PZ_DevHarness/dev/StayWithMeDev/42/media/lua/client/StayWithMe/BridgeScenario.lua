@@ -10,8 +10,10 @@ elseif mode == "trialindoorcornered2" then
     startLoc = { x = 6515, y = 5264, z = 0 }
 elseif mode == "trialindoorcornered3" then
     startLoc = { x = 6511, y = 5262, z = 0 }
+elseif mode == "trialindoorcornered45" then
+    startLoc = { x = 6511, y = 5260, z = 0 }
 elseif mode == "trialwall" then
-    startLoc = { x = 11731, y = 6929, z = 0 }
+    startLoc = { x = 6508, y = 5247, z = 0 }
 elseif mode == "trialfence" then
     startLoc = { x = 6391, y = 5508, z = 0 }
 elseif mode == "trialcornered" then
