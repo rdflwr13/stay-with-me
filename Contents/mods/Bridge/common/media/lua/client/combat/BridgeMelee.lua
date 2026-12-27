@@ -31,6 +31,12 @@ local ROUTE_FRONT_RANGE = 3.8
 local ROUTE_FRONT_DOT = 0.5
 local FENCE_CROWD_RANGE = 6.0
 local FENCE_CROWD_MIN = 3
+local STAIR_SCAN_R = 4
+local STAIR_ENTRY_MAX = 1.8
+local STAIR_ENEMY_CLEAR = 1.6
+local STAIR_TOP_HOLD = 300
+local STAIR_COOLDOWN = 900
+local STAIR_FIGHT_TICKS = 30
 local approachInfoD, approachInfoHp, approachInfoSt, approachInfoLast = nil, nil, nil, nil
 
 local function goTowardTarget(body, t)
@@ -101,6 +107,13 @@ local M = {
     fleePathAt = nil,
     fleePathX = nil,
     fleePathY = nil,
+    stairTop = nil,
+    stairTrack = nil,
+    stairStep = nil,
+    stairFightUntil = 0,
+    stairFightN = 0,
+    stairEntryLoggedKey = nil,
+    stairCooldownUntil = 0,
     pub = {
         state = "idle",
         target = nil,
@@ -356,7 +369,7 @@ function indoorDiag.findKitchen(building, z, tx, ty)
         z = z, roomLabel = label, roomName = rname, centerX = cx + 0.5, centerY = cy + 0.5 }
 end
 
-function indoorDiag.goalFor(body, red, t, S, bK, gz, cornered)
+function indoorDiag.goalFor(body, red, t, S, bK, gz, cornered, avoidKey)
     if body == nil or bK == nil or bK == -1 then return nil end
     if BridgeDoors == nil or type(BridgeDoors.exteriorOpenings) ~= "function" then return nil end
     local bsq = nil
@@ -377,7 +390,8 @@ function indoorDiag.goalFor(body, red, t, S, bK, gz, cornered)
     local bestDoor, bestScore = nil, nil
     for i = 1, #list do
         local d = list[i]
-        if d ~= nil and d.kind == "door" and d.obj ~= nil and d.inside ~= nil and d.outside ~= nil then
+        if d ~= nil and d.kind == "door" and d.obj ~= nil and d.inside ~= nil and d.outside ~= nil
+                and (avoidKey == nil or d.key ~= avoidKey) then
             local roomIn = indoorDiag.roomName(d.inside)
             local isKitchenDoor = roomIn ~= nil and string.find(string.lower(tostring(roomIn)), "kitchen", 1, true) ~= nil
             if not isKitchenDoor then
@@ -480,6 +494,221 @@ function indoorDiag.fallbackKitchen(body, t, S, bK, gz)
     k.reason = "kitchen_fallback_back_door_blocked"
     k.threatDist = tx ~= nil and math.sqrt((k.x - tx) ^ 2 + (k.y - ty) ^ 2) or 0
     return k
+end
+
+function indoorDiag.stairNear(body, bK, maxDist)
+    if body == nil or bK == nil or bK == -1 then return false end
+    local cell = getCell()
+    if cell == nil then return false end
+    local bx, by = body:getX(), body:getY()
+    local z0 = math.floor(body:getZ() + 0.001)
+    local lim = maxDist or 1.6
+    local r = math.ceil(lim + 0.5)
+    local cx0, cy0 = math.floor(bx), math.floor(by)
+    for sy = cy0 - r, cy0 + r do
+        for sx = cx0 - r, cx0 + r do
+            local sq = cell:getGridSquare(sx, sy, z0)
+            if sq ~= nil and sq.HasStairs ~= nil and sq:HasStairs() then
+                local nx = math.max(sx, math.min(bx, sx + 1))
+                local ny = math.max(sy, math.min(by, sy + 1))
+                local dx, dy = bx - nx, by - ny
+                if dx * dx + dy * dy <= lim * lim then return true end
+            end
+        end
+    end
+    return false
+end
+
+function indoorDiag.stairStepFor(body, red, t, S, bK, gz, now)
+    if body == nil or bK == nil or bK == -1 then return nil end
+    local cell = getCell()
+    if cell == nil then return nil end
+    local bx, by = body:getX(), body:getY()
+    local z0 = math.floor(body:getZ() + 0.001)
+    local z1 = z0 + 1
+    local bsq = nil
+    pcall(function() bsq = body:getCurrentSquare() end)
+    if bsq == nil then return nil end
+    local bld = nil
+    if BridgeDoors ~= nil and type(BridgeDoors.buildingOf) == "function" then
+        pcall(function() bld = BridgeDoors.buildingOf(bsq) end)
+    end
+    local tx, ty = indoorDiag.pushCenter(S, t)
+    local oldThreatD = 0
+    local awayX, awayY = nil, nil
+    if tx ~= nil and ty ~= nil then
+        oldThreatD = math.sqrt((bx - tx) ^ 2 + (by - ty) ^ 2)
+        if oldThreatD > 0.001 then
+            awayX, awayY = (bx - tx) / oldThreatD, (by - ty) / oldThreatD
+        end
+    end
+    if awayX == nil and S ~= nil then
+        local px, py = tonumber(S.pushX) or 0, tonumber(S.pushY) or 0
+        local pl = math.sqrt(px * px + py * py)
+        if pl > 0.001 then awayX, awayY = px / pl, py / pl end
+    end
+    local foes = {}
+    if S ~= nil and S.enemies ~= nil then
+        for i = 1, #S.enemies do
+            local e = S.enemies[i]
+            if e ~= nil and e.z ~= nil and e.danger == true and e.downed ~= true then
+                local ex, ey = e.x, e.y
+                if ex == nil or ey == nil then
+                    pcall(function() ex, ey = e.z:getX(), e.z:getY() end)
+                end
+                if type(ex) == "number" and type(ey) == "number" then
+                    foes[#foes + 1] = { x = ex, y = ey }
+                end
+            end
+        end
+    end
+    if #foes == 0 and t ~= nil then
+        local ex, ey = nil, nil
+        pcall(function() ex, ey = t:getX(), t:getY() end)
+        if type(ex) == "number" and type(ey) == "number" then foes[1] = { x = ex, y = ey } end
+    end
+    local function candidate(gx, gy, gz2, topX, topY, ddx, ddy, landX, landY, stage)
+        local sx, sy, sz = math.floor(gx), math.floor(gy), math.floor(gz2)
+        local dsq = cell:getGridSquare(sx, sy, sz)
+        if dsq == nil then return nil end
+        local destFree, destStairs = false, false
+        pcall(function()
+            destFree = dsq:isFree(false) == true
+            destStairs = dsq.HasStairs ~= nil and dsq:HasStairs() == true
+        end)
+        if not destFree then return nil end
+        if stage ~= "top" then
+            if not destStairs then return nil end
+        else
+            if destStairs then return nil end
+            local lb = nil
+            if bld ~= nil and BridgeDoors ~= nil and type(BridgeDoors.buildingOf) == "function" then
+                pcall(function() lb = BridgeDoors.buildingOf(dsq) end)
+            end
+            if lb ~= nil and lb ~= bld then return nil end
+        end
+        local ddx2, ddy2 = gx - bx, gy - by
+        local sl = math.sqrt(ddx2 * ddx2 + ddy2 * ddy2)
+        if sl < 0.05 or sl > 2.2 then return nil end
+        local awayDot = 1
+        if awayX ~= nil then awayDot = (ddx2 * awayX + ddy2 * awayY) / sl end
+        if awayX ~= nil and awayDot < 0.05 then return nil end
+        local newThreatD = 0
+        if tx ~= nil and ty ~= nil then
+            newThreatD = math.sqrt((gx - tx) ^ 2 + (gy - ty) ^ 2)
+            if newThreatD < oldThreatD + 0.1 then return nil end
+        end
+        local minFoe = 99
+        for fi = 1, #foes do
+            local f = foes[fi]
+            local de = math.sqrt((gx - f.x) ^ 2 + (gy - f.y) ^ 2)
+            if de < minFoe then minFoe = de end
+        end
+        if #foes > 0 and minFoe < 0.55 then return nil end
+        return { kind = "stair", key = "stair:" .. topX .. "," .. topY,
+            x = gx, y = gy, z = gz2, stage = stage,
+            topStairX = topX, topStairY = topY, dirX = ddx, dirY = ddy,
+            landX = landX, landY = landY, landZ = z1, z0 = z0, z1 = z1,
+            entryDist = sl, minFoe = minFoe, threatD = oldThreatD,
+            newThreatD = newThreatD, awayDot = awayDot,
+            reason = "stair_" .. stage }
+    end
+    local onStair = false
+    pcall(function() onStair = bsq.HasStairs ~= nil and bsq:HasStairs() == true end)
+    if onStair then
+        local sx, sy = bsq:getX(), bsq:getY()
+        local west, north = false, false
+        pcall(function() west = bsq:HasStairsWest() == true end)
+        pcall(function() north = bsq:HasStairsNorth() == true end)
+        local ddx, ddy = nil, nil
+        if west and not north then ddx, ddy = -1, 0
+        elseif north and not west then ddx, ddy = 0, -1 end
+        if ddx == nil then return nil end
+        local topX, topY = nil, nil
+        for k = -2, 2 do
+            local cx, cy = sx + ddx * k, sy + ddy * k
+            local csq = cell:getGridSquare(cx, cy, z0)
+            if csq ~= nil and csq.HasStairs ~= nil and csq:HasStairs() then
+                local isTop, same = false, false
+                pcall(function() isTop = csq:HasStairTop() == true end)
+                if isTop then
+                    pcall(function() same = bsq:isSameStaircase(cx, cy, z0) == true end)
+                end
+                if isTop and same then topX, topY = cx, cy break end
+            end
+        end
+        if topX == nil then return nil end
+        local isTop = false
+        pcall(function() isTop = bsq:HasStairTop() == true end)
+        local lx, ly = topX + ddx, topY + ddy
+        if isTop then
+            local lsq = cell:getGridSquare(lx, ly, z1)
+            if lsq ~= nil then
+                local c = candidate(lx + 0.5, ly + 0.5, z1, topX, topY, ddx, ddy, lx, ly, "top")
+                if c ~= nil then return c end
+            end
+        else
+            local nx, ny = sx + ddx, sy + ddy
+            local nsq = cell:getGridSquare(nx, ny, z0)
+            if nsq ~= nil then
+                local c = candidate(nx + 0.5, ny + 0.5, z0, topX, topY, ddx, ddy, lx, ly, "stair")
+                if c ~= nil then return c end
+            end
+        end
+        return nil
+    end
+    local best, bestScore = nil, nil
+    local seen = {}
+    local scanR = 3
+    for sy0 = math.floor(by) - scanR, math.floor(by) + scanR do
+        for sx0 = math.floor(bx) - scanR, math.floor(bx) + scanR do
+            local sq = cell:getGridSquare(sx0, sy0, z0)
+            if sq ~= nil and sq.HasStairs ~= nil and sq:HasStairs() then
+                local west, north = false, false
+                pcall(function() west = sq:HasStairsWest() == true end)
+                pcall(function() north = sq:HasStairsNorth() == true end)
+                local ddx, ddy = nil, nil
+                if west and not north then ddx, ddy = -1, 0
+                elseif north and not west then ddx, ddy = 0, -1 end
+                if ddx ~= nil then
+                    local topX, topY = nil, nil
+                    for k = -2, 2 do
+                        local cx, cy = sx0 + ddx * k, sy0 + ddy * k
+                        local csq = cell:getGridSquare(cx, cy, z0)
+                        if csq ~= nil and csq.HasStairs ~= nil and csq:HasStairs() then
+                            local isTop, same = false, false
+                            pcall(function() isTop = csq:HasStairTop() == true end)
+                            if isTop then
+                                pcall(function() same = sq:isSameStaircase(cx, cy, z0) == true end)
+                            end
+                            if isTop and same then topX, topY = cx, cy break end
+                        end
+                    end
+                    if topX ~= nil then
+                        local key = topX .. "," .. topY
+                        if not seen[key] then
+                            seen[key] = true
+                            local botX, botY = topX - ddx * 2, topY - ddy * 2
+                            local lx, ly = topX + ddx, topY + ddy
+                            local manh = math.abs(math.floor(bx) - botX) + math.abs(math.floor(by) - botY)
+                            local edgeDist = math.sqrt((bx - (botX + 0.5)) ^ 2 + (by - (botY + 0.5)) ^ 2)
+                            if edgeDist <= 0.9 or manh == 0 then
+                                local c = candidate(botX + 0.5, botY + 0.5, z0, topX, topY, ddx, ddy, lx, ly, "floor")
+                                if c ~= nil then
+                                    local score = c.minFoe * 2.0 + c.awayDot - edgeDist * 0.8
+                                    if bestScore == nil or score > bestScore then
+                                        best, bestScore = c, score
+                                        c.score = score
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
 end
 
 local function faceOff(body, x, y)
@@ -1088,7 +1317,10 @@ end
 
 function BridgeMelee.ownsMove()
     if M.phase == "swing" then return true end
-    return meleeStepActive()
+    if meleeStepActive() then return true end
+    if M.stairTop ~= nil or M.stairStep ~= nil then return true end
+    local now = Bridge ~= nil and Bridge.time or 0
+    return (M.stairFightUntil or 0) > now
 end
 
 local function bodyNow()
@@ -1129,11 +1361,21 @@ function BridgeMelee.suspend(reason)
     M.escapeAsn = nil
     M.fenceEarlyAt = nil
     M.extOpenCache = nil
+    M.stairTop = nil
+    M.stairTrack = nil
+    M.stairStep = nil
+    M.stairFightUntil = 0
+    M.stairFightN = 0
+    M.stairEntryLoggedKey = nil
+    M.stairStepSig = nil
+    M.stairCooldownUntil = 0
     if reason ~= "drawing" then
         M.exitGoal = nil
         M.exitGoalAt = nil
         M.exitEvalSig = nil
         M.exitCommitSig = nil
+        M.exitAvoidKey = nil
+        M.exitAvoidUntil = 0
     end
 end
 
@@ -1179,6 +1421,16 @@ function BridgeMelee.resetCombat(body, reason, info)
         M.exitGoalAt = nil
         M.exitEvalSig = nil
         M.exitCommitSig = nil
+        M.exitAvoidKey = nil
+        M.exitAvoidUntil = 0
+        M.stairTop = nil
+        M.stairTrack = nil
+        M.stairStep = nil
+        M.stairFightUntil = 0
+        M.stairFightN = 0
+        M.stairEntryLoggedKey = nil
+        M.stairStepSig = nil
+        M.stairCooldownUntil = 0
     end
     BridgeMelee.publishFacade({
         state = "idle",
@@ -1559,7 +1811,9 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
         local cy0 = S ~= nil and S.cy or nil
         local oldRedD = math.sqrt((bx - rx) ^ 2 + (by - ry) ^ 2)
         local oldCrowdD = cx0 ~= nil and math.sqrt((bx - cx0) ^ 2 + (by - cy0) ^ 2) or 0
-        local minNeed = pinBlocked ~= nil and STAND_ATTACK_REACH or 1.5
+        local tightCorner = math.floor(bz) >= 1 or confined
+        local minNeed = ((pinBlocked ~= nil) or tightCorner) and STAND_ATTACK_REACH or 1.5
+        local indoorMinE = tightCorner and STAND_ATTACK_REACH or 2.0
         local bestX, bestY, bestScore, bestMin, bestOpen, bestRad, bestFront = nil, nil, nil, 0, 0, 0, 0
         local wantRows = SWMDevTrace ~= nil
         local diag = { point = 0, leash = 0, cand = 0, fit = 0, away = 0, path = 0, min = 0, open = 0,
@@ -1684,7 +1938,7 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                             end
                             rowOpen = openN
                             rowStage = openN >= 3 and "cand" or "open"
-                            local indoorUnsafe = opts.indoor == true and (frontN > 0 or minE < 2.0)
+                            local indoorUnsafe = opts.indoor == true and (frontN > 0 or minE < indoorMinE)
                             if openN >= 3 and not indoorUnsafe then
                                 diag.open = diag.open + 1
                                 local newRedD = math.sqrt((cx - rx) ^ 2 + (cy - ry) ^ 2)
@@ -2057,6 +2311,118 @@ local function tryFenceEscape(body, t, S, now, pinned)
     return true
 end
 
+local function stairSquareText(body)
+    local sq = nil
+    local x, y, z = nil, nil, nil
+    pcall(function()
+        sq = body:getCurrentSquare()
+        if sq ~= nil then x, y, z = sq:getX(), sq:getY(), sq:getZ() end
+    end)
+    if sq == nil then return "nil" end
+    return string.format("%d,%d,%d", x or -1, y or -1, z or -1)
+end
+
+local function stairRetreatClear(body, x, y, z)
+    if body == nil or x == nil or y == nil then return false end
+    local cell = getCell()
+    if cell == nil then return false end
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
+    local dx, dy = x - bx, y - by
+    if dx * dx + dy * dy < 0.0001 then return false end
+    local gx, gy, gz = math.floor(x), math.floor(y), math.floor(z or bz)
+    local dest = cell:getGridSquare(gx, gy, gz)
+    if dest == nil or dest:isFree(false) ~= true then return false end
+    if dest:isVehicleIntersecting() then return false end
+    local stairs = false
+    pcall(function() stairs = dest.HasStairs ~= nil and dest:HasStairs() == true end)
+    if stairs then
+        if math.floor(bz) ~= gz then return false end
+    elseif math.abs(bz - (z or bz)) >= 0.5 then
+        return false
+    end
+    local movers = nil
+    pcall(function() movers = dest:getMovingObjects() end)
+    if movers ~= nil then
+        local n = movers:size()
+        for i = 0, n - 1 do
+            local m = movers:get(i)
+            if m ~= nil and m ~= body then
+                local mx, my = m:getX(), m:getY()
+                local ddx, ddy = mx - x, my - y
+                if ddx * ddx + ddy * ddy < 0.45 * 0.45 then return false end
+            end
+        end
+    end
+    return true
+end
+
+local function stairTopUpdate(body, now)
+    if body == nil then return end
+    local st = M.stairTop
+    if st ~= nil then
+        if now > (st.holdUntil or 0) then
+            local held = now - (st.at or now)
+            log(string.format("stair top hold done body=%.2f,%.2f,%.2f held=%d",
+                body:getX(), body:getY(), body:getZ(), held))
+            if SWMDevTrace ~= nil then
+                devTrace("melee.stair", {
+                    kind = "top_hold_done", body = traceUnitId(body),
+                    bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(),
+                    held = held, holdUntil = st.holdUntil,
+                })
+            end
+            M.stairCooldownUntil = now + STAIR_COOLDOWN
+            M.pinEscapeHeld = false
+            M.pinEscapeFollow = 0
+            M.pinEscapeAllow = false
+            M.stairTop = nil
+        end
+        return
+    end
+    local tr = M.stairTrack
+    if tr == nil then return end
+    local sq = nil
+    pcall(function() sq = body:getCurrentSquare() end)
+    if sq == nil then return end
+    local sqz = nil
+    pcall(function() sqz = sq:getZ() end)
+    local onStair = false
+    pcall(function() onStair = sq.HasStairs ~= nil and sq:HasStairs() == true end)
+    if onStair and M.stairEntryLoggedKey ~= tr.key then
+        M.stairEntryLoggedKey = tr.key
+        local sqText = stairSquareText(body)
+        log(string.format("stair entry body=%.2f,%.2f,z=%.2f sq=%s z1=%d",
+            body:getX(), body:getY(), body:getZ(), sqText, tr.z1))
+        if SWMDevTrace ~= nil then
+            devTrace("melee.stair", {
+                kind = "entry", body = traceUnitId(body),
+                bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(), square = sqText,
+                z0 = tr.z0, z1 = tr.z1, topStairX = tr.topStairX, topStairY = tr.topStairY,
+                landingX = tr.landX, landingY = tr.landY, landingZ = tr.landZ,
+            })
+        end
+    end
+    if sqz == nil or sqz < (tr.z1 or 1) then return end
+    local dx, dy = body:getX() - tr.landX, body:getY() - tr.landY
+    if dx * dx + dy * dy > 2.2 * 2.2 then return end
+    local sqText = stairSquareText(body)
+    M.stairTop = { at = now, holdUntil = now + STAIR_TOP_HOLD, x = body:getX(), y = body:getY(),
+        z = body:getZ(), z1 = tr.z1, topStairX = tr.topStairX, topStairY = tr.topStairY }
+    M.stairTrack = nil
+    log(string.format("stair top arrived body=%.2f,%.2f,%.2f sq=%s topStair=%.2f,%.2f landing=%.2f,%.2f,%.2f holdUntil=%.1f",
+        body:getX(), body:getY(), body:getZ(), sqText, tr.topStairX + 0.5, tr.topStairY + 0.5,
+        tr.landX, tr.landY, tr.landZ, M.stairTop.holdUntil))
+    if SWMDevTrace ~= nil then
+        devTrace("melee.stair", {
+            kind = "top", body = traceUnitId(body),
+            bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(), square = sqText,
+            landingX = tr.landX, landingY = tr.landY, landingZ = tr.landZ, z0 = tr.z0, z1 = tr.z1,
+            topStairX = tr.topStairX, topStairY = tr.topStairY,
+            elapsed = tr.at ~= nil and (now - tr.at) or nil, holdUntil = M.stairTop.holdUntil,
+        })
+    end
+end
+
 function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
     ctx = ctx or BridgeMelee.reachContext(range)
     local deficit = ctx.standoff - d
@@ -2141,7 +2507,145 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         M.pinEscapeAllow = false
     end
     M.pinConfinedPrev = confined == true
-    if S ~= nil and (M.exitGoal ~= nil
+    if M.stairStep ~= nil then
+        local stS = M.stairStep
+        local cand = stS.cand
+        local csq = nil
+        pcall(function() csq = body:getCurrentSquare() end)
+        local sxq, syq, szq = nil, nil, nil
+        if csq ~= nil then
+            pcall(function() sxq, syq, szq = csq:getX(), csq:getY(), csq:getZ() end)
+        end
+        local cdx, cdy = cand.x - body:getX(), cand.y - body:getY()
+        local cd = math.sqrt(cdx * cdx + cdy * cdy)
+        local arrived = cd <= 0.35
+        if not arrived and cand.stage == "top" and szq ~= nil and szq >= (cand.z1 or 1)
+                and cd <= 1.1 then
+            arrived = true
+        end
+        if not arrived and cand.stage ~= "top" and sxq == math.floor(cand.x)
+                and syq == math.floor(cand.y) and cd <= 0.85 then
+            arrived = true
+        end
+        local timeout = now >= (stS.stopAt or 0)
+        if arrived or timeout then
+            local moved = math.sqrt((body:getX() - (stS.x0 or body:getX())) ^ 2
+                + (body:getY() - (stS.y0 or body:getY())) ^ 2)
+            pcall(function() BridgeMove.stopPath(body) end)
+            clearOwnedPose(body, false)
+            if type(BridgeFight.clearStepRecord) == "function" then BridgeFight.clearStepRecord() end
+            BridgeMelee.publishFacade({ state = "idle", info = "stair step done" })
+            setPhase("hold", "stair step")
+            local wantFight = cand.stage == "stair" and math.floor(cand.x) == cand.topStairX
+                and t ~= nil and d ~= nil and d >= 1.15
+                and (M.stairFightN or 0) < 2 and now >= (M.stairFightUntil or 0)
+            if wantFight then
+                M.stairFightN = (M.stairFightN or 0) + 1
+                M.stairFightUntil = now + STAIR_FIGHT_TICKS
+            else
+                M.stairFightUntil = now
+            end
+            log(string.format("stair step done body=%.2f,%.2f,z=%.2f sq=%s stage=%s arrived=%s moved=%.2f d=%s fight=%s fightUntil=%.1f",
+                body:getX(), body:getY(), body:getZ(), stairSquareText(body), cand.stage,
+                tostring(arrived), moved, d ~= nil and string.format("%.2f", d) or "-",
+                tostring(wantFight), M.stairFightUntil))
+            if SWMDevTrace ~= nil then
+                devTrace("melee.stair", {
+                    kind = "step_done", body = traceUnitId(body), target = traceUnitId(t),
+                    bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(),
+                    bodySquare = stairSquareText(body), stage = cand.stage, key = cand.key,
+                    arrived = arrived == true, moved = moved, timeout = timeout == true,
+                    goalX = cand.x, goalY = cand.y, goalZ = cand.z, d = d,
+                    wantFight = wantFight == true, fightUntil = M.stairFightUntil,
+                })
+            end
+            M.stairStep = nil
+            if cand.stage == "top" then stairTopUpdate(body, now) end
+            if wantFight then return false end
+            return true
+        end
+        BridgeMove.walkType = "Walk"
+        local okS = BridgeMove.goStraight(body, cand.x, cand.y, cand.z, false,
+            function(b, x, y, zzz) return stairRetreatClear(b, x, y, zzz) end, false, true)
+        if not okS then
+            pcall(function() BridgeMove.goToward(body, cand.x, cand.y, cand.z, true) end)
+        end
+        BridgeFight.stepOwner = "melee"
+        BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = cand.x, cand.y, cand.z
+        BridgeFight.stepTarget = t
+        BridgeFight.stepWhy = "stair"
+        BridgeFight.stepThreatX, BridgeFight.stepThreatY = t:getX(), t:getY()
+        BridgeMelee.publishFacade({ state = "step", info = string.format("step stair %.1f", cd) })
+        local dsig = tostring(cand.key) .. "|" .. tostring(cand.stage) .. "|" .. tostring(traceUnitId(t))
+        if stS.decSig ~= dsig then
+            stS.decSig = dsig
+            if SWMDevTrace ~= nil then
+                devTrace("melee.decision", {
+                    action = "retreat", reason = "stair", target = traceUnitId(t), body = traceUnitId(body),
+                    d = d, gx = cand.x, gy = cand.y, gz = cand.z, how = "stair", maxGap = maxGap,
+                    time = now, targetState = tostring(t:getActionStateName()), stage = cand.stage,
+                    bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(),
+                    targetX = t:getX(), targetY = t:getY(),
+                })
+            end
+        end
+        setPhase("retreat_move", "stair step")
+        return true
+    end
+    if now < (M.stairFightUntil or 0) then return false end
+    if bK0 ~= -1 and S ~= nil and (S.pressN or 0) >= 1 and t ~= nil
+            and M.exitGoal == nil and M.stairTop == nil
+            and d ~= nil and d <= (range or 1.0) + 0.6
+            and now >= (M.stairCooldownUntil or 0) then
+        local candS = indoorDiag.stairStepFor(body, red, t, S, bK0, gz, now)
+        if candS ~= nil then
+            M.stairStep = { cand = candS, started = now, stopAt = now + 120,
+                x0 = body:getX(), y0 = body:getY(), decSig = nil }
+            M.stairTrack = candS
+            local sigS = string.format("%s|%.1f|%.1f|%.1f|%s",
+                tostring(candS.key), candS.x, candS.y, candS.z, candS.stage)
+            if M.stairStepSig ~= sigS then
+                M.stairStepSig = sigS
+                log(string.format("stair step start body=%.2f,%.2f,z=%.2f sq=%s stage=%s goal=%.2f,%.2f,%.2f key=%s minFoe=%.2f away=%.2f threatD=%.2f->%.2f dir=%.0f,%.0f",
+                    body:getX(), body:getY(), body:getZ(), stairSquareText(body), candS.stage,
+                    candS.x, candS.y, candS.z, tostring(candS.key), candS.minFoe, candS.awayDot,
+                    candS.threatD, candS.newThreatD, candS.dirX, candS.dirY))
+                if SWMDevTrace ~= nil then
+                    devTrace("melee.stair", {
+                        kind = "step_start", body = traceUnitId(body), target = traceUnitId(t),
+                        bodyX = body:getX(), bodyY = body:getY(), bodyZ = body:getZ(),
+                        bodySquare = stairSquareText(body), key = candS.key, stage = candS.stage,
+                        goalX = candS.x, goalY = candS.y, goalZ = candS.z,
+                        topStairX = candS.topStairX, topStairY = candS.topStairY,
+                        landingX = candS.landX, landingY = candS.landY, landingZ = candS.landZ,
+                        z0 = candS.z0, z1 = candS.z1, dirX = candS.dirX, dirY = candS.dirY,
+                        entryDist = candS.entryDist, minFoe = candS.minFoe,
+                        bodyThreatD = candS.threatD, stepThreatD = candS.newThreatD, awayDot = candS.awayDot,
+                        clearance = "dest_free|stairs_or_landing|enemy_clear", reason = candS.reason,
+                        n = S.n or 0, pressN = S.pressN or 0, blocked = blkKey,
+                        confined = confined == true, pin = pinKey, bK = bK0, phase = M.phase, d = d,
+                    })
+                end
+            end
+            BridgeMove.walkType = "Walk"
+            local okD = BridgeMove.goStraight(body, candS.x, candS.y, candS.z, false,
+                function(b, x, y, zzz) return stairRetreatClear(b, x, y, zzz) end, false, true)
+            if not okD then
+                pcall(function() BridgeMove.goToward(body, candS.x, candS.y, candS.z, true) end)
+            end
+            BridgeFight.stepOwner = "melee"
+            BridgeFight.stepGoalX, BridgeFight.stepGoalY, BridgeFight.stepGoalZ = candS.x, candS.y, candS.z
+            BridgeFight.stepTarget = t
+            BridgeFight.stepWhy = "stair"
+            BridgeFight.stepThreatX, BridgeFight.stepThreatY = t:getX(), t:getY()
+            BridgeMelee.publishFacade({ state = "step", info = "stair step" })
+            setPhase("retreat_move", "stair step")
+            return true
+        end
+    end
+    local stairNear = bK0 ~= -1 and now >= (M.stairCooldownUntil or 0)
+        and indoorDiag.stairNear(body, bK0, 1.6)
+    if not stairNear and S ~= nil and (M.exitGoal ~= nil
             or ((S.n or 0) >= 2 and (confined or pinBlocked ~= nil)
                 and ((S.pressN or 0) >= 1 or (S.nearN or 0) >= 1 or S.crowded == true)
                 and (M.threat ~= nil or (M.pub ~= nil and M.pub.target ~= nil))))
@@ -2161,8 +2665,10 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
                 goalE = nil
             end
             if goalE == nil then
+                local avoidK = (M.exitAvoidUntil ~= nil and now < M.exitAvoidUntil)
+                    and M.exitAvoidKey or nil
                 goalE = indoorDiag.goalFor(body, red, t, S, bK, gz,
-                    confined == true or pinBlocked ~= nil)
+                    confined == true or pinBlocked ~= nil, avoidK)
                 M.exitGoal = goalE
                 M.exitGoalAt = Bridge.time
                 exitWhy = goalE ~= nil and (goalE.kind .. ":" .. tostring(goalE.reason)) or "no_goal"
@@ -2231,6 +2737,27 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             if ex ~= nil and goalE ~= nil then
                 gx, gy, gz, how = ex, ey, ez or gz, (goalE.kind == "kitchen" and "kitchen" or "exit")
                 exitGoalKey, exitGoalKind = curKey, curKind
+                goalE.noWayN = nil
+            elseif goalE ~= nil and goalE.reached ~= true and bK ~= -1 then
+                goalE.noWayN = (goalE.noWayN or 0) + 1
+                if goalE.noWayN >= 2 then
+                    local deadKey = goalE.key
+                    M.exitAvoidKey = deadKey
+                    M.exitAvoidUntil = now + 120
+                    M.exitGoal = nil
+                    M.exitGoalAt = now
+                    BridgeMove.openingWay = nil
+                    exitWhy = (exitWhy or "") .. "+dropped_no_way"
+                    log(string.format("exit goal drop kind=%s key=%s reason=no_way body=%.2f,%.2f bK=%s",
+                        tostring(goalE.kind), tostring(deadKey), body:getX(), body:getY(), tostring(bK)))
+                    if SWMDevTrace ~= nil then
+                        devTrace("melee.exit_drop", {
+                            goal = deadKey, goalKind = goalE.kind, reason = "no_way",
+                            bodyX = body:getX(), bodyY = body:getY(), bK = bK,
+                            d = d, phase = M.phase, stepWhy = BridgeFight.stepWhy,
+                        })
+                    end
+                end
             end
             if SWMDevTrace ~= nil then
                 local bldD = nil
@@ -2400,7 +2927,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         })
         if gx ~= nil then BridgeFight.stepUntil = now + 72 end
     end
-    if gx ~= nil and how ~= "exit" and not retreatClear(body, gx, gy, gz) then
+    if gx ~= nil and how ~= "exit" and how ~= "stair" and not retreatClear(body, gx, gy, gz) then
         gx, gy = clearRetreatPoint(body, red, t, mode, S)
         how = gx ~= nil and "around" or nil
     end
@@ -2498,7 +3025,8 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         M.pinEscapeFollow = 0
         M.pinEscapeAllow = false
     end
-    if M.exitGoal == nil and (not exitMode or (bK0 ~= -1 and (confined or pinBlocked ~= nil)))
+    if not stairNear and M.exitGoal == nil
+            and (not exitMode or (bK0 ~= -1 and (confined or pinBlocked ~= nil)))
             and not routeOn and not detActive
             and ((not M.pinEscapeHeld) or (M.pinEscapeAllow == true and (M.pinEscapeFollow or 0) < 1))
             and (confined or pinBlocked ~= nil) then
@@ -2695,8 +3223,11 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         BridgeMove.walkType = "Run"
     else
         local ok = BridgeMove.goStraight(body, gx, gy, gz, false,
-            function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end, true, true)
-        if not ok then
+            how == "stair"
+                and function(b, x, y, zzz) return stairRetreatClear(b, x, y, zzz) end
+                or function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end,
+            true, true)
+        if not ok and how ~= "stair" then
             pcall(function() BridgeMove.goToward(body, gx, gy, gz, true) end)
         end
         BridgeFight.setCombatPose(body, "melee_step", bump, true)
@@ -3193,6 +3724,7 @@ function BridgeMelee.tick(body, red, mode, S)
     local modeName = BridgeFight.guardOnly and "bodyguard"
         or (BridgeData ~= nil and BridgeData.combatOf ~= nil and BridgeData.combatOf(Bridge.store) or "?")
     if M.phase == "swing" then return swingTick(body, red, mode, S, now) end
+    stairTopUpdate(body, now)
 
     if SWMDevTrace ~= nil and BridgeFight.stepWhy == "escape" then
         local asnE = ""
@@ -3311,6 +3843,7 @@ function BridgeMelee.tick(body, red, mode, S)
     end
     if T == nil then
         M.threat = nil
+        if M.stairTop ~= nil then pcall(function() BridgeMove.stopPath(body) end) end
         if S ~= nil and ((S.n or 0) >= 2 or M.exitGoal ~= nil) then
             local bsqN = nil
             local bKN = -1
@@ -3754,7 +4287,6 @@ function BridgeMelee.tick(body, red, mode, S)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
     end
-
 
     if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
     clearOwnedPose(body, false)
