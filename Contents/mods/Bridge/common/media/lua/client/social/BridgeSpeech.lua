@@ -146,12 +146,25 @@ function Bridge.speechFontIndex()
     return speechOpts().fontIndex
 end
 
+-- The game's Dialogue font has no letters for these languages, Medium has.
+local DIALOGUE_GAPS = { CS = true, HU = true, RO = true, TH = true, TR = true, UA = true }
+local dialogueFace = nil
+
+local function dialogueFont()
+    if dialogueFace == nil then
+        local lang = nil
+        pcall(function() lang = Translator.getLanguage():name() end)
+        dialogueFace = DIALOGUE_GAPS[tostring(lang)] and UIFont.Medium or UIFont.Dialogue
+    end
+    return dialogueFace
+end
+
 function Bridge.speechFont()
     local face = Bridge.speechFontType()
     if face ~= nil then return face end
     local index = Bridge.speechFontIndex()
-    local fonts = { UIFont.Dialogue, UIFont.Large, UIFont.Massive }
-    return fonts[index] or UIFont.Dialogue
+    local fonts = { dialogueFont(), UIFont.Large, UIFont.Massive }
+    return fonts[index] or dialogueFont()
 end
 
 Bridge.SPEECH_FACES = {

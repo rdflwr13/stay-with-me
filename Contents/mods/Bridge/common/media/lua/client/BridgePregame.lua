@@ -175,6 +175,15 @@ local function fitText(font, text, maxW)
     return value .. "..."
 end
 
+-- Widest of the given labels plus a gap, kept between minW and maxW.
+local function columnW(texts, minW, maxW, pad)
+    local out = minW
+    for _, text in ipairs(texts) do
+        out = math.max(out, math.ceil(textW(UIFont.Small, text)) + (pad or 6))
+    end
+    return math.floor(math.max(minW, math.min(out, maxW)))
+end
+
 local function tr(key, fallback, a)
     local text = fallback
     local full = "IGUI_NotAlone_" .. tostring(key)
@@ -1987,7 +1996,13 @@ end
 
 function BridgePregameScreen:layoutLeft()
     local x, y = self.leftX, self.contentTop
-    local labelW = 74
+    local labelW = columnW({
+        self.nameText, self.genderText, vanillaText("UI_SkinColor", "Skin Color"),
+        tr("PregameMuscle", "Muscle"), tr("AppearanceFur", "Species"),
+        vanillaText("UI_characreation_voicetype", "Voice Type"),
+        tr("PregameStyle", "Style"), tr("PregameColor", "Color"),
+        tr("AppearanceFace", "Face"), tr("PregameDetail", "Detail"),
+    }, 74, self.leftW * 0.45)
     local controlW = self.leftW - labelW
     if controlW < 80 then controlW = 80 end
     self.leftRender = {}
@@ -2056,12 +2071,15 @@ function BridgePregameScreen:layoutLeft()
         end
         if self.sizeOpen then
             local sizeMod = BridgeSizeMatterCompat
-            local labelW = 74
+            local labelW = columnW({
+                tr("SizeHeight", "Height"), tr("SizeModel", "Body model"),
+                tr("SizeShape", "Shape"), tr("SizeMuscle", "Muscle size"),
+            }, 74, self.leftW * 0.45)
             local ctrlX = x + labelW
             local ctrlW = self.leftW - labelW - 6
             if ctrlW < 80 then ctrlW = 80 end
             local entryW = 34
-            local resetW = 38
+            local resetW = columnW({ tr("SizeRowReset", "Reset") }, 38, 90, 8)
             local gap = 3
             local sliderW = ctrlW - entryW - resetW - gap * 2
             if sliderW < 40 then sliderW = 40 end
@@ -2129,12 +2147,24 @@ function BridgePregameScreen:layoutLeft()
             local groupGap = 3
             local groupCount = #sizeMod.GROUPS
             local usableW = self.leftW - 6
-            local groupW = math.floor((usableW - groupGap * (groupCount - 1)) / groupCount)
-            if groupW < 34 then groupW = 34 end
+            local evenW = math.floor((usableW - groupGap * (groupCount - 1)) / groupCount)
+            if evenW < 34 then evenW = 34 end
+            local groupWidths = {}
+            local evenFits = true
+            for i, group in ipairs(sizeMod.GROUPS) do
+                local need = math.ceil(textW(UIFont.Small, tr("SizeGroup_" .. group.id, group.id))) + 8
+                if need > evenW then evenFits = false end
+                groupWidths[i] = math.max(34, need)
+            end
             local gx = x
             for i, group in ipairs(sizeMod.GROUPS) do
                 local button = self.sizeGroupButtons[i]
                 if button ~= nil then
+                    local groupW = evenFits and evenW or groupWidths[i]
+                    if gx > x and gx + groupW > x + usableW then
+                        gx = x
+                        y = y + BTN_H + groupGap
+                    end
                     laid(button)
                     button:setX(gx)
                     button:setY(y)
@@ -2154,7 +2184,14 @@ function BridgePregameScreen:layoutLeft()
 
             local active = sizeMod.GROUPS[self.sizeActiveGroup] or sizeMod.GROUPS[1]
             if active ~= nil then
-                local detailLabelW = 82
+                local detailTexts = {}
+                for _, index in ipairs(active.indexes) do
+                    local detail = sizeMod.DETAILS[index]
+                    if detail ~= nil then
+                        detailTexts[#detailTexts + 1] = tr("SizeDetail_" .. detail.id, detail.label)
+                    end
+                end
+                local detailLabelW = columnW(detailTexts, 82, self.leftW * 0.45)
                 local detailX = x + detailLabelW
                 local detailW = self.leftW - detailLabelW - 6
                 local detailSliderW = detailW - entryW - resetW - gap * 2
@@ -2162,7 +2199,7 @@ function BridgePregameScreen:layoutLeft()
                 for _, index in ipairs(active.indexes) do
                     local detail = sizeMod.DETAILS[index]
                     if detail ~= nil then
-                        local text = fitText(UIFont.Small, tr("SizeDetail_" .. detail.id, detail.label), detailLabelW)
+                        local text = fitText(UIFont.Small, tr("SizeDetail_" .. detail.id, detail.label), detailLabelW - 4)
                         sizeLabel(text, x, y)
                         local slider = self.sizeDetailSliders[index]
                         local box = self.sizeEntries.details[index]
@@ -2374,9 +2411,10 @@ function BridgePregameScreen:layoutRight()
     local showWhere = meetMode ~= 1
     local showDistance = showWhere and meetTown == "near"
     local showHint = meetMode ~= 1
-    local meetLabelW = textW(UIFont.Small, self.meetWhenText or "When") + 8
-    if meetLabelW < 64 then meetLabelW = 64 end
-    if meetLabelW > math.floor(w * 0.45) then meetLabelW = math.floor(w * 0.45) end
+    local meetLabelW = columnW({
+        self.meetWhenText or "When", self.meetDaysText or "Days", self.meetHoursText or "Hours",
+        self.meetWhereText or "Where", self.meetDistanceText or "Distance", self.meetHintText or "Hint",
+    }, 64, w * 0.45, 8)
     local meetW = w - meetLabelW
     if meetW < 70 then meetW = 70 end
     local meetRows = 1 + (showDays and 1 or 0) + (showHours and 1 or 0) + (showWhere and 1 or 0)
@@ -2500,9 +2538,10 @@ function BridgePregameScreen:layoutRight()
     local showWhere = meetMode ~= 1
     local showDistance = showWhere and meetTown == "near"
     local showHint = meetMode ~= 1
-    local meetLabelW = textW(UIFont.Small, self.meetWhenText or "When") + 8
-    if meetLabelW < 64 then meetLabelW = 64 end
-    if meetLabelW > math.floor(w * 0.45) then meetLabelW = math.floor(w * 0.45) end
+    local meetLabelW = columnW({
+        self.meetWhenText or "When", self.meetDaysText or "Days", self.meetHoursText or "Hours",
+        self.meetWhereText or "Where", self.meetDistanceText or "Distance", self.meetHintText or "Hint",
+    }, 64, w * 0.45, 8)
     local meetW = w - meetLabelW
     if meetW < 70 then meetW = 70 end
     local rows = 1 + (showDays and 1 or 0) + (showHours and 1 or 0) + (showWhere and 1 or 0)

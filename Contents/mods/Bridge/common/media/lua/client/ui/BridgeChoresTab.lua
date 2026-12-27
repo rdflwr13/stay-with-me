@@ -19,6 +19,10 @@ local HOURS_H = 3
 
 BridgeChoresTab.RUN_W = RUN_W
 
+function BridgeChoresTab.runWidth(labelW)
+    return math.max(RUN_W, math.ceil(tonumber(labelW) or 0) + 12)
+end
+
 local HOUR_ROWS = {
     { id = "lightsOn", label = "ChoreLightsOnHours" },
     { id = "lightsOff", label = "ChoreLightsOffHours" },
@@ -120,11 +124,12 @@ function BridgeChoresList:new(x, y, width, height, font)
     o.runLabel = tr("ChoreDebugRun")
     o.runLabelW = 0
     pcall(function() o.runLabelW = getTextManager():MeasureStringX(o.font, o.runLabel) end)
+    o.runW = BridgeChoresTab.runWidth(o.runLabelW)
     return o
 end
 
 function BridgeChoresList:runZone()
-    return self:getWidth() - RUN_W - RUN_MARGIN
+    return self:getWidth() - (self.runW or RUN_W) - RUN_MARGIN
 end
 
 function BridgeChoresList:doDrawItem(y, item, alt)
@@ -145,10 +150,11 @@ function BridgeChoresList:doDrawItem(y, item, alt)
         self:drawText(status, statusX, y + (item.height - self.fontHgt) / 2, 0.82, 0.82, 0.72, 1, self.font)
     end
     if item.runEnabled then
-        self:drawRectBorder(runX, by - 1, RUN_W, box + 2, 1, 0.55, 0.55, 0.55)
+        local runW = self.runW or RUN_W
+        self:drawRectBorder(runX, by - 1, runW, box + 2, 1, 0.55, 0.55, 0.55)
         local run = self.runLabel or "Run"
         local rw = self.runLabelW or 0
-        self:drawText(run, runX + (RUN_W - rw) / 2, y + (item.height - self.fontHgt) / 2, 0.85, 0.9, 0.75, 1, self.font)
+        self:drawText(run, runX + (runW - rw) / 2, y + (item.height - self.fontHgt) / 2, 0.85, 0.9, 0.75, 1, self.font)
     end
     return y + item.height
 end

@@ -2889,6 +2889,9 @@ function BridgeWindow.neededSize()
     if BridgeChoresTab ~= nil then
         local readyText = tr("ChoreReady", 99)
         local runW = BridgeChoresTab.RUN_W or 38
+        if type(BridgeChoresTab.runWidth) == "function" then
+            runW = BridgeChoresTab.runWidth(textW(FONT_BODY, tr("ChoreDebugRun")))
+        end
         for _, id in ipairs(BridgeData.CHORE_IDS or {}) do
             local label = id
             if type(BridgeChoresTab.labelFor) == "function" then label = BridgeChoresTab.labelFor(id) end

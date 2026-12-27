@@ -1851,7 +1851,25 @@ function BridgeAppearanceForm:addLabel(key, text)
     l:initialise()
     self:addChild(l)
     self.labels[key] = l
+    self.labelTexts = self.labelTexts or {}
+    if text ~= nil and text ~= "" then self.labelTexts[key] = text end
     return l
+end
+
+-- The label column follows the longest label; what still does not fit is cut.
+function BridgeAppearanceForm:fitLabels(roomW)
+    local widest = LABEL_W
+    for _, text in pairs(self.labelTexts or {}) do
+        widest = math.max(widest, math.ceil(textW(UIFont.Small, text)) + 6)
+    end
+    local column = math.floor(math.max(LABEL_W, math.min(widest, roomW * 0.42)))
+    for key, text in pairs(self.labelTexts or {}) do
+        local l = self.labels[key]
+        if l ~= nil then
+            pcall(function() l:setName(fitText(UIFont.Small, text, column - 4)) end)
+        end
+    end
+    return column
 end
 
 function BridgeAppearanceForm:addControl(control)
@@ -2768,6 +2786,7 @@ function BridgeAppearanceForm:layout()
     else
         scrollW = 0
     end
+    local LABEL_W = self:fitLabels(w - PAD * 2 - scrollW)
     local controlW = w - PAD * 2 - LABEL_W - scrollW
     if controlW < 60 then controlW = 60 end
     local comboList = {
@@ -3506,14 +3525,29 @@ function BridgeAppearance.Window:layout()
     local vy = th + PAD + previewH + PAD
     local row = { self.viewFrontBtn, self.viewSideBtn, self.viewBackBtn, self.zoomInBtn, self.zoomOutBtn }
     local vw = math.floor((PREVIEW_W - VIEW_GAP * 4) / 5)
+    local views = {}
+    local widest, total = 0, 0
+    for i, key in ipairs({ "ViewFront", "ViewSide", "ViewBack" }) do
+        views[i] = math.ceil(textW(UIFont.Small, tr(key)))
+        widest = math.max(widest, views[i])
+        total = total + views[i]
+    end
+    local widths = { vw, vw, vw, vw, vw }
+    if widest + 6 > vw then
+        local zoomW = 24
+        local pad = math.max(4, math.floor((PREVIEW_W - VIEW_GAP * 4 - zoomW * 2 - total) / 3))
+        widths = { views[1] + pad, views[2] + pad, views[3] + pad, zoomW, zoomW }
+    end
+    local vx = PAD
     for i = 1, 5 do
         local button = row[i]
         if button ~= nil then
-            button:setX(PAD + (i - 1) * (vw + VIEW_GAP))
+            button:setX(vx)
             button:setY(vy)
-            button:setWidth(vw)
+            button:setWidth(widths[i])
             button:setHeight(BTN_H)
         end
+        vx = vx + widths[i] + VIEW_GAP
     end
 
     local by = self.height - rh - footerH + PAD

@@ -8,8 +8,7 @@ local ROW_H = 26
 local BW = 36
 local GAP = 4
 local LABEL_W = 108
-local VALUE_X = PAD + LABEL_W + (BW + GAP) * 2
-local WIDTH = PAD + LABEL_W + (BW + GAP) * 4 + 40 + PAD
+local FOOT_W = 90
 local HEIGHT = 196
 
 local function tr(key)
@@ -17,6 +16,29 @@ local function tr(key)
     local text = key
     pcall(function() text = getText("IGUI_NotAlone_" .. key) end)
     return text
+end
+
+local function textW(text)
+    local w = 0
+    pcall(function() w = getTextManager():MeasureStringX(UIFont.Small, text) end)
+    return tonumber(w) or 0
+end
+
+-- Labels are longer in some languages, so the columns follow the text.
+local function layout()
+    local label = LABEL_W
+    for _, key in ipairs({ "SeatPuppetUp", "SeatPuppetRight", "SeatPuppetForward" }) do
+        label = math.max(label, math.ceil(textW(tr(key))) + PAD)
+    end
+    local foot = FOOT_W
+    for _, key in ipairs({ "SeatPuppetReset", "SeatPuppetClose" }) do
+        foot = math.max(foot, math.ceil(textW(tr(key))) + PAD)
+    end
+    local width = PAD + label + (BW + GAP) * 4 + 40 + PAD
+    for _, key in ipairs({ "SeatPuppetHint", "SeatPuppetNotInCar" }) do
+        width = math.max(width, math.ceil(textW(tr(key))) + PAD * 2)
+    end
+    return label, foot, math.max(width, PAD * 3 + foot * 2)
 end
 
 function BridgeSeatPuppetWindow:addStep(x, y, text, axis, delta)
@@ -41,9 +63,11 @@ function BridgeSeatPuppetWindow:createChildren()
     self.buttons = {}
     local fine = BridgeSeatPuppet ~= nil and BridgeSeatPuppet.FINE or 0.02
     local coarse = BridgeSeatPuppet ~= nil and BridgeSeatPuppet.COARSE or 0.10
+    local labelW, footW = layout()
+    self.valueX = PAD + labelW + (BW + GAP) * 2
     for i, row in ipairs(self.rows) do
         local y = self.rowsTop + (i - 1) * ROW_H
-        local x = PAD + LABEL_W
+        local x = PAD + labelW
         self:addStep(x, y, "<<", row.axis, -coarse)
         x = x + BW + GAP
         self:addStep(x, y, "<", row.axis, -fine)
@@ -53,11 +77,11 @@ function BridgeSeatPuppetWindow:createChildren()
         self:addStep(x, y, ">>", row.axis, coarse)
     end
     local by = self.rowsTop + ROW_H * 3 + 8
-    self.resetBtn = ISButton:new(PAD, by, 90, BTN_H, tr("SeatPuppetReset"), self, BridgeSeatPuppetWindow.onReset)
+    self.resetBtn = ISButton:new(PAD, by, footW, BTN_H, tr("SeatPuppetReset"), self, BridgeSeatPuppetWindow.onReset)
     self.resetBtn:initialise()
     self.resetBtn:instantiate()
     self:addChild(self.resetBtn)
-    self.closeBtn = ISButton:new(PAD + 100, by, 90, BTN_H, tr("SeatPuppetClose"), self, BridgeSeatPuppetWindow.onCloseClick)
+    self.closeBtn = ISButton:new(PAD * 2 + footW, by, footW, BTN_H, tr("SeatPuppetClose"), self, BridgeSeatPuppetWindow.onCloseClick)
     self.closeBtn:initialise()
     self.closeBtn:instantiate()
     self:addChild(self.closeBtn)
@@ -109,7 +133,7 @@ function BridgeSeatPuppetWindow:render()
         self:drawText(tr(row.key), PAD, ry + 3, 1, 1, 1, 1, UIFont.Small)
         local v = 0
         if live then v = S.offset(self.car, self.seat)[row.axis] end
-        self:drawText(string.format("%.2f", v), VALUE_X, ry + 3, 1, 1, 1, 1, UIFont.Small)
+        self:drawText(string.format("%.2f", v), self.valueX, ry + 3, 1, 1, 1, 1, UIFont.Small)
     end
     for _, b in ipairs(self.buttons or {}) do
         if b.enable ~= live then b:setEnable(live) end
@@ -144,7 +168,8 @@ function BridgeSeatPuppetWindow.show()
     local S = BridgeSeatPuppet
     if S == nil or S.p == nil or S.car == nil or S.seat == nil then return nil end
     if BridgeSeatPuppetWindow.instance ~= nil then BridgeSeatPuppetWindow.instance:close() end
-    local w = BridgeSeatPuppetWindow:new(120, 120, WIDTH, HEIGHT)
+    local _, _, width = layout()
+    local w = BridgeSeatPuppetWindow:new(120, 120, width, HEIGHT)
     w.car = S.car
     w.seat = S.seat
     w:initialise()
