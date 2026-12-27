@@ -1157,7 +1157,7 @@ end
 
 
 local WINDOW_KEY_NAME = "Companion Menu"
-local WINDOW_KEY_SECTION = "[Companion Menu]"
+local WINDOW_KEY_SECTION = "[Stay With Me]"
 
 
 
@@ -1320,34 +1320,6 @@ function BridgeMenu.installWindowKeybind()
     table.insert(keyBinding, { value = WINDOW_KEY_NAME, key = key })
     BridgeMenu.windowKeybindDone = true
     log("window keybind registered")
-end
-
-
-function BridgeMenu.applySandboxWindowKey()
-    if type(keyBinding) ~= "table" then return false end
-    if BridgeRadial == nil or type(BridgeRadial.sandboxKeyCode) ~= "function" then return false end
-    local t = nil
-    pcall(function() t = (SandboxVars ~= nil) and SandboxVars.StayWithMe or nil end)
-    if t == nil then return false end
-    local code = BridgeRadial.sandboxKeyCode(t.CompanionMenuKey)
-    if code == nil then return false end
-    local found = false
-    for _, bind in ipairs(keyBinding) do
-        if type(bind) == "table" and bind.value == WINDOW_KEY_NAME then
-            bind.key = code
-            found = true
-            pcall(function() getCore():addKeyBinding(WINDOW_KEY_NAME, code, 0, false, false, false) end)
-            break
-        end
-    end
-    if not found then return false end
-    if MainOptions ~= nil and type(MainOptions.keys) == "table" then
-        for _, bind in ipairs(MainOptions.keys) do
-            if type(bind) == "table" and bind.value == WINDOW_KEY_NAME then bind.key = code end
-        end
-    end
-    BridgeMenu.windowKeyApplied = true
-    return true
 end
 
 
@@ -1556,9 +1528,6 @@ if ISEquippedItem ~= nil and not ISEquippedItem.notAloneWrapped then
             BridgeMenu.sidebarStep(self, btn, screenH)
             if btn:isVisible() then pcall(BridgeMenu.sidebarAvoid, self, btn) end
 
-            if not BridgeMenu.windowKeyApplied and Bridge.every(60) then
-                pcall(BridgeMenu.applySandboxWindowKey)
-            end
             if self.notAlonePlace ~= nil and self.notAlonePlace.shown == true
                     and Bridge.every(60) then
                 local other = BridgeMenu.sidebarOverlap(self)
@@ -1598,7 +1567,6 @@ if Events ~= nil then
     if Events.OnGameStart ~= nil then
         Events.OnGameStart.Add(function()
             pcall(BridgeMenu.installWindowKeybind)
-            BridgeMenu.windowKeyApplied = BridgeMenu.applySandboxWindowKey() == true
         end)
     end
 end

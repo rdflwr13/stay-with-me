@@ -37,17 +37,21 @@ M.DETAILS = {
     { id = "Breast_Projection", label = "Breast Projection" },
     { id = "Buttock_Width", label = "Buttock Width" },
     { id = "Buttock_Projection", label = "Buttock Projection" },
+    { id = "Head_Size", key = "head", label = "Head size (%)", min = 50, max = 200, default = 100 },
+    { id = "Shoulders", key = "shoulders", label = "Shoulders" },
+    { id = "Width", key = "width", label = "Body width" },
 }
 
 M.GROUPS = {
-    { id = "Torso", indexes = { 5, 6, 8, 9, 10 } },
+    { id = "Torso", indexes = { 23, 5, 6, 8, 9, 10 } },
     { id = "Breast", indexes = { 7, 17, 18 } },
-    { id = "Arms", indexes = { 1, 2, 3, 4 } },
+    { id = "Arms", indexes = { 22, 1, 2, 3, 4 } },
     { id = "Pelvis", indexes = { 11, 12, 19, 20 } },
     { id = "Legs", indexes = { 13, 14, 15 } },
-    { id = "Neck", indexes = { 16 } },
+    { id = "Neck", indexes = { 16, 21 } },
 }
 
+M.vsmPoseRows = true
 M.wrapped = M.wrapped or {}
 M.resolved = M.resolved or {}
 M.ticks = 0
@@ -230,28 +234,63 @@ function M.heightBounds()
     return 145, 220
 end
 
-function M.shapeBounds()
-    local morph = moduleOf("VSMMorphPolicy")
-    if morph ~= nil and type(morph.range) == "function" then
-        local ok, lo, hi = pcall(morph.range, "Character", "BodyShape")
-        if ok and type(lo) == "number" and type(hi) == "number" and lo == lo and hi == hi then
-            if lo > hi then lo, hi = hi, lo end
-            return lo, hi
-        end
+local function extendedDetails(details)
+    local mod = moduleOf("VSMDetails")
+    if mod == nil or type(mod.change) ~= "function" then return details end
+    local base = details
+    if type(base) ~= "string" then base = mod.ZERO end
+    if type(mod.extended) == "function" then
+        local ok, on = pcall(mod.extended, base)
+        if ok and on == true then return base end
     end
-    return -100, 100
+    local ok, out = pcall(mod.change, base, "extended", true)
+    if ok and type(out) == "string" then return out end
+    return details
 end
 
-function M.muscleBounds()
+function M.shapeBounds(details)
     local morph = moduleOf("VSMMorphPolicy")
     if morph ~= nil and type(morph.range) == "function" then
-        local ok, lo, hi = pcall(morph.range, "Character", "Muscular")
+        local ok, lo, hi = pcall(morph.range, "Character", "BodyShape", extendedDetails(details))
         if ok and type(lo) == "number" and type(hi) == "number" and lo == lo and hi == hi then
             if lo > hi then lo, hi = hi, lo end
             return lo, hi
         end
     end
-    return 0, 100
+    return -200, 200
+end
+
+function M.muscleBounds(details)
+    local morph = moduleOf("VSMMorphPolicy")
+    if morph ~= nil and type(morph.range) == "function" then
+        local ok, lo, hi = pcall(morph.range, "Character", "Muscular", extendedDetails(details))
+        if ok and type(lo) == "number" and type(hi) == "number" and lo == lo and hi == hi then
+            if lo > hi then lo, hi = hi, lo end
+            return lo, hi
+        end
+    end
+    return 0, 200
+end
+
+function M.detailDefault(index)
+    local entry = M.DETAILS[math.floor(tonumber(index) or 0)]
+    if entry ~= nil and entry.default ~= nil then return entry.default end
+    return 0
+end
+
+function M.detailBounds(index)
+    local entry = M.DETAILS[math.floor(tonumber(index) or 0)]
+    if entry ~= nil and entry.min ~= nil and entry.max ~= nil then return entry.min, entry.max end
+    return -200, 200
+end
+
+function M.headPercent(details)
+    local mod = moduleOf("VSMDetails")
+    if mod ~= nil and type(mod.decode) == "function" then
+        local ok, values = pcall(mod.decode, details)
+        if ok and type(values) == "table" then return tonumber(values.head) or 100 end
+    end
+    return 100
 end
 
 function M.detailValues(text)
@@ -261,23 +300,32 @@ function M.detailValues(text)
         if ok and type(values) == "table" then return values end
     end
     local out = {}
-    for i = 1, #M.DETAILS do out[i] = 0 end
+    for i = 1, #M.DETAILS do out[i] = M.detailDefault(i) end
     return out
 end
 
 function M.detailAt(text, index)
-    local values = M.detailValues(text)
-    return values[tonumber(index) or 0] or 0
+    local i = math.floor(tonumber(index) or 0)
+    local entry = M.DETAILS[i]
+    local mod = moduleOf("VSMDetails")
+    if mod ~= nil and type(mod.decode) == "function" then
+        local ok, values = pcall(mod.decode, text)
+        if ok and type(values) == "table" then
+            local value = values[entry ~= nil and entry.key or i]
+            if value ~= nil then return value end
+        end
+    end
+    return M.detailDefault(i)
 end
 
 function M.detailSet(text, index, value)
-    local details = moduleOf("VSMDetails")
-    if details == nil then return text end
-    local values = M.detailValues(text)
+    local mod = moduleOf("VSMDetails")
+    if mod == nil or type(mod.change) ~= "function" then return text end
     local i = math.floor(tonumber(index) or 0)
-    if i < 1 or i > #values then return text end
-    values[i] = math.max(-100, math.min(100, math.floor((tonumber(value) or 0) + 0.5)))
-    return details.encode(values)
+    local entry = M.DETAILS[i]
+    if entry == nil then return text end
+    local n = math.floor((tonumber(value) or 0) + 0.5)
+    return mod.change(extendedDetails(text), entry.key or i, n)
 end
 
 function M.cleanProfile(value)
@@ -285,8 +333,6 @@ function M.cleanProfile(value)
     local details = moduleOf("VSMDetails")
     if details == nil then return nil end
     local hlo, hhi = M.heightBounds()
-    local slo, shi = M.shapeBounds()
-    local mlo, mhi = M.muscleBounds()
     local text = value.details
     if text == nil then
         text = details.ZERO
@@ -296,7 +342,11 @@ function M.cleanProfile(value)
     if #text > 400 then return nil end
     local cleaned = details.normalize(text)
     if type(cleaned) ~= "string" then return nil end
-    local model = "original"
+    cleaned = extendedDetails(cleaned)
+    if type(cleaned) ~= "string" then return nil end
+    local slo, shi = M.shapeBounds(cleaned)
+    local mlo, mhi = M.muscleBounds(cleaned)
+    local model = M.bodyModelsAvailable() and "tomb" or "original"
     local body = moduleOf("VSMPlayerBody")
     if body ~= nil and type(body.normalize) == "function" then
         local ok, normalized = pcall(body.normalize, value.bodyModel)
@@ -315,14 +365,14 @@ function M.neutralProfile()
     local details = moduleOf("VSMDetails")
     if details == nil then return nil end
     local hlo, hhi = M.heightBounds()
-    local slo, shi = M.shapeBounds()
-    local mlo, mhi = M.muscleBounds()
+    local slo, shi = M.shapeBounds(details.ZERO)
+    local mlo, mhi = M.muscleBounds(details.ZERO)
     return {
         height = clampInt(175, hlo, hhi, 175),
         shape = clampInt(0, slo, shi, 0),
         muscle = clampInt(0, mlo, mhi, 0),
         details = details.ZERO,
-        bodyModel = "original",
+        bodyModel = M.bodyModelsAvailable() and "tomb" or "original",
     }
 end
 
@@ -439,6 +489,7 @@ function M.applyProfile(actor, rec)
     if type(data) ~= "table" then return false end
     local changed = false
     local sizeChanged = false
+    local modelChanged = data[MODEL] ~= profile.bodyModel
     local writes = {
         [HEIGHT] = profile.height,
         [SHAPE] = profile.shape,
@@ -477,6 +528,7 @@ function M.applyProfile(actor, rec)
         end
     end
     if changed then
+        if modelChanged then pcall(function() actor:releaseAnimationPlayer() end) end
         pcall(function() actor:resetModelNextFrame() end)
     end
     return changed
@@ -516,6 +568,7 @@ function M.neutralize(z, rec)
     pcall(function() data = z:getModData() end)
     if type(data) ~= "table" then return false end
     local changed = false
+    local modelCleared = false
     if data[HEIGHT] ~= nil then
         data[HEIGHT] = nil
         changed = true
@@ -531,6 +584,7 @@ function M.neutralize(z, rec)
     if data[MODEL] ~= nil then
         data[MODEL] = nil
         changed = true
+        modelCleared = true
     end
     if data[TOKEN] ~= nil then
         data[TOKEN] = nil
@@ -557,6 +611,7 @@ function M.neutralize(z, rec)
         changed = true
     end
     if changed then
+        if modelCleared then pcall(function() z:releaseAnimationPlayer() end) end
         pcall(function() z:resetModelNextFrame() end)
     end
     if not neutralised[z] then
@@ -677,17 +732,19 @@ function M.selftest()
         if not cond then fails[#fails + 1] = name end
     end
     local details = moduleOf("VSMDetails")
+    local extendedZero = details.change(details.ZERO, "extended", true)
     local hlo, hhi = M.heightBounds()
     local slo, shi = M.shapeBounds()
     local mlo, mhi = M.muscleBounds()
+    local fallbackModel = M.bodyModelsAvailable() and "tomb" or "original"
     check("cleanProfile nil", M.cleanProfile(nil) == nil)
     check("cleanProfile string", M.cleanProfile("x") == nil)
     local low = M.cleanProfile({ height = -50, shape = -500, muscle = 500, details = "junk", bodyModel = "junk" })
     check("height low", low ~= nil and low.height == hlo)
     check("shape low", low ~= nil and low.shape == slo)
     check("muscle high", low ~= nil and low.muscle == mhi)
-    check("details junk", low ~= nil and low.details == details.ZERO)
-    check("model junk", low ~= nil and low.bodyModel == "original")
+    check("details junk", low ~= nil and low.details == extendedZero)
+    check("model junk", low ~= nil and low.bodyModel == fallbackModel)
     local high = M.cleanProfile({ height = hhi + 999, details = details.ZERO })
     check("height high", high ~= nil and high.height == hhi)
     local token = M.profileToken(low)
@@ -695,26 +752,55 @@ function M.selftest()
     check("token junk", M.profileFromToken("a|b") == nil)
     local neutral = M.neutralProfile()
     check("neutral baseline", neutral ~= nil and neutral.height == math.max(hlo, math.min(hhi, 175))
-        and neutral.details == details.ZERO)
+        and neutral.details == details.ZERO and neutral.bodyModel == fallbackModel)
+    local fallbackProfile = M.cleanProfile({ height = 175 })
+    check("clean fallback model", fallbackProfile ~= nil and fallbackProfile.bodyModel == fallbackModel)
+    local explicitOriginal = M.cleanProfile({ height = 175, bodyModel = "original" })
+    check("explicit original", explicitOriginal ~= nil and explicitOriginal.bodyModel == "original")
+    local headLo, headHi = M.detailBounds(21)
+    check("head bounds", headLo == 50 and headHi == 200)
+    local detailLo, detailHi = M.detailBounds(22)
+    check("detail bounds", detailLo == -200 and detailHi == 200)
+    check("head default", M.detailAt(neutral.details, 21) == 100 and M.detailDefault(21) == 100)
+    local withHead = M.withDetail(neutral, 21, 150)
+    check("head roundtrip", withHead ~= nil and M.detailAt(withHead.details, 21) == 150)
+    check("head extended flag", withHead ~= nil and details.extended(withHead.details) == true)
+    local lowHead = M.withDetail(neutral, 21, 10)
+    check("head clamp", lowHead ~= nil and M.detailAt(lowHead.details, 21) == 50)
+    local shoulders = M.withDetail(neutral, 22, 150)
+    check("shoulders roundtrip", shoulders ~= nil and M.detailAt(shoulders.details, 22) == 150)
+    local wide = M.withDetail(neutral, 23, -150)
+    check("width roundtrip", wide ~= nil and M.detailAt(wide.details, 23) == -150)
+    local shapeWide = M.withField(M.withField(neutral, "shape", -150), "muscle", 150)
+    local shapeLo, shapeHi = M.shapeBounds(shapeWide ~= nil and shapeWide.details or nil)
+    local muscleLo, muscleHi = M.muscleBounds(shapeWide ~= nil and shapeWide.details or nil)
+    check("shape muscle accepted", shapeWide ~= nil
+        and shapeWide.shape == clampInt(-150, shapeLo, shapeHi, 0)
+        and shapeWide.muscle == clampInt(150, muscleLo, muscleHi, 0))
     check("same copy", M.sameProfile(neutral, M.copyProfile(neutral)))
     local other = M.copyProfile(neutral)
     other.details = M.detailSet(neutral.details, 1, 5)
     check("same differs", not M.sameProfile(neutral, other))
-    local data, resets = {}, 0
+    local data, resets, releases = {}, 0, 0
     local actor = {
         getModData = function() return data end,
         resetModelNextFrame = function() resets = resets + 1 end,
+        releaseAnimationPlayer = function() releases = releases + 1 end,
     }
     local rec = { vsmBody = M.copyProfile(neutral) }
     check("profileOf", M.profileOf(rec) ~= nil and M.profileOf(nil) == nil)
     check("apply", M.applyProfile(actor, rec) == true and data[HEIGHT] == neutral.height
-        and data[MANAGED] == true and resets == 1)
-    check("apply stable", M.applyProfile(actor, rec) == false and resets == 1)
+        and data[MANAGED] == true and resets == 1 and releases == 1)
+    check("apply stable", M.applyProfile(actor, rec) == false and resets == 1 and releases == 1)
     data[TOKEN] = "stale"
-    check("keep token", M.applyProfile(actor, rec) == false and data[TOKEN] == "stale" and resets == 1)
+    check("keep token", M.applyProfile(actor, rec) == false and data[TOKEN] == "stale" and resets == 1
+        and releases == 1)
     local changedRec = { vsmBody = M.copyProfile(neutral) }
     changedRec.vsmBody.details = M.detailSet(neutral.details, 1, 5)
-    check("clear token", M.applyProfile(actor, changedRec) == true and data[TOKEN] == nil and resets == 2)
+    check("clear token", M.applyProfile(actor, changedRec) == true and data[TOKEN] == nil and resets == 2
+        and releases == 1)
+    data[MODEL] = neutral.bodyModel == "tomb" and "original" or "tomb"
+    check("model change release", M.applyProfile(actor, rec) == true and resets == 3 and releases == 2)
     local emptyData = {}
     local emptyActor = { getModData = function() return emptyData end }
     check("capture empty", M.captureProfile(emptyActor) == nil)

@@ -804,6 +804,7 @@ function BridgeAppearance.updateSizePreview()
         if type(profile) ~= "table" then profile = compat.neutralProfile() end
         local gender = (type(w.draft) == "table" and w.draft.gender) or "female"
         pcall(compat.applyProfilePreview, w.preview, profile, gender)
+        w:applyHeadroom()
         return
     end
     local form = w.form
@@ -825,6 +826,7 @@ function BridgeAppearance.updateSizePreview()
     preview.vsmDetails = profile.details
     preview.vsmBodyModel = profile.bodyModel
     preview.vsmMorphFemale = BridgeData.genderOf(BridgeAppearance.uiStore()) ~= "male"
+    w:applyHeadroom()
 end
 
 function BridgeAppearance.applyPreviewAnimSet(preview, c)
@@ -1834,6 +1836,7 @@ local function paintColorButton(button, color)
 end
 
 BridgeAppearanceForm = ISPanel:derive("BridgeAppearanceForm")
+BridgeAppearanceForm.vsmPoseRows = true
 
 function BridgeAppearanceForm:addHeading(key, text)
     local h = ISLabel:new(PAD, 0, FONT_S, text, 1, 1, 1, 1, UIFont.Small, true)
@@ -2134,7 +2137,9 @@ function BridgeAppearanceForm:createChildren()
                         function(form, value) form:onSizeDetail(detailIndex, value) end)
                     slider:initialise()
                     slider:instantiate()
-                    slider:setValues(-100, 100, 1, 10, true)
+                    local dlo, dhi = sizeMod.detailBounds(index)
+                    if dhi <= dlo then dhi = dlo + 1 end
+                    slider:setValues(dlo, dhi, 1, 10, true)
                     self:addControl(slider)
                     self.sizeDetailSliders[index] = slider
                     local box = makeSizeEntry()
@@ -2574,11 +2579,30 @@ function BridgeAppearanceForm:refreshSize()
     if self.heightEntry ~= nil then
         self:setSizeEntryText(self.heightEntry, profile.height)
     end
-    if self.sizeSliders.shape ~= nil then self.sizeSliders.shape:setCurrentValue(profile.shape, true) end
-    if self.sizeSliders.muscle ~= nil then self.sizeSliders.muscle:setCurrentValue(profile.muscle, true) end
+    if self.sizeSliders.shape ~= nil then
+        local slo, shi = compat.shapeBounds(profile.details)
+        if shi <= slo then shi = slo + 1 end
+        if self.sizeSliders.shape.minValue ~= slo or self.sizeSliders.shape.maxValue ~= shi then
+            self.sizeSliders.shape:setValues(slo, shi, 1, 10, true)
+        end
+        self.sizeSliders.shape:setCurrentValue(profile.shape, true)
+    end
+    if self.sizeSliders.muscle ~= nil then
+        local mlo, mhi = compat.muscleBounds(profile.details)
+        if mhi <= mlo then mhi = mlo + 1 end
+        if self.sizeSliders.muscle.minValue ~= mlo or self.sizeSliders.muscle.maxValue ~= mhi then
+            self.sizeSliders.muscle:setValues(mlo, mhi, 1, 10, true)
+        end
+        self.sizeSliders.muscle:setCurrentValue(profile.muscle, true)
+    end
     self:setSizeEntryText(self.sizeEntries.shape, profile.shape)
     self:setSizeEntryText(self.sizeEntries.muscle, profile.muscle)
     for i, slider in ipairs(self.sizeDetailSliders) do
+        local lo, hi = compat.detailBounds(i)
+        if hi <= lo then hi = lo + 1 end
+        if slider.minValue ~= lo or slider.maxValue ~= hi then
+            slider:setValues(lo, hi, 1, 10, true)
+        end
         local value = compat.detailAt(profile.details, i)
         slider:setCurrentValue(value, true)
         self:setSizeEntryText(self.sizeEntries.details[i], value)
@@ -3609,6 +3633,23 @@ function BridgeAppearance.Window:prerender()
     end
 end
 
+function BridgeAppearance.Window:applyHeadroom()
+    if self.preview == nil or self.zoom ~= 0 then return end
+    local extra = 0
+    if self.preview.vsmDetails ~= nil then
+        local compat = sizeCompat()
+        if compat ~= nil and type(compat.headPercent) == "function" then
+            local head = compat.headPercent(self.preview.vsmDetails)
+            extra = math.max(0, (tonumber(head) or 100) - 125) / 75
+        end
+    end
+    if extra > 0 or self.vsmHeadroom then
+        pcall(function() self.preview:setZoom(-4 * extra) end)
+        pcall(function() self.preview:setYOffset(-0.5 - 0.065 * extra) end)
+        self.vsmHeadroom = extra > 0 or nil
+    end
+end
+
 function BridgeAppearance.Window:setZoom(zoom)
     if zoom == nil then zoom = 0 end
     if zoom < BridgeAppearance.ZOOM_MIN then zoom = BridgeAppearance.ZOOM_MIN end
@@ -3621,6 +3662,7 @@ function BridgeAppearance.Window:setZoom(zoom)
     end
     if self.zoomInBtn ~= nil then self.zoomInBtn:setEnable(zoom < BridgeAppearance.ZOOM_MAX) end
     if self.zoomOutBtn ~= nil then self.zoomOutBtn:setEnable(zoom > BridgeAppearance.ZOOM_MIN) end
+    self:applyHeadroom()
 end
 
 function BridgeAppearance.Window:setViewDirection(direction)

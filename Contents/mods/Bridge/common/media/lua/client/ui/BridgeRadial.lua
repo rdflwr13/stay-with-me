@@ -4,7 +4,7 @@ require "ISUI/ISUI3DModel"
 BridgeRadial = BridgeRadial or {}
 
 local KEY_NAME = "Companion Wheel"
-local KEY_SECTION = "[Companion]"
+local KEY_SECTION = "[Stay With Me]"
 local HOLD_MS = 400
 local AVATAR_SIZE = 170
 local AVATAR_ENABLED = false
@@ -259,16 +259,13 @@ local function socialEntries(builder, icons)
     pcall(function() opts = BridgeSocial[builder]() end)
     if opts == nil then return out end
     for _, option in ipairs(opts) do
-        local iconKey = nil
-        if option.id ~= nil then iconKey = icons[option.id] end
-        local tip = nil
-        pcall(function() tip = BridgeSocial.optionTip(option, tr) end)
-        local run = nil
-        if option.help ~= true and option.id ~= nil then
+        if option.help ~= true and option.locked ~= true and option.blocked == nil and option.id ~= nil then
             local id = option.id
-            run = function() BridgeSocial.talk(id) end
+            local iconKey = icons[id]
+            out[#out + 1] = make(tr(option.label), ICONS[iconKey or "hug"], function()
+                BridgeSocial.talk(id)
+            end)
         end
-        out[#out + 1] = make(tr(option.label), ICONS[iconKey or "hug"], run, tip)
     end
     return out
 end
@@ -1454,24 +1451,6 @@ local SANDBOX_KEY_CODES = {
     (Keyboard and Keyboard.KEY_SLEEP) or 0,
 }
 
-function BridgeRadial.sandboxKeyCode(index)
-    local i = tonumber(index)
-    local code = nil
-    if i ~= nil then code = SANDBOX_KEY_CODES[i] end
-    if type(code) ~= "number" then code = SANDBOX_KEY_CODES[1] or 0 end
-    return code
-end
-
-local function sandboxWheelKeyCode()
-    local t = sandboxWheel()
-    if t == nil then return nil end
-    local index = tonumber(t.CompanionWheelKey)
-    if index == nil then return nil end
-    local code = SANDBOX_KEY_CODES[index]
-    if type(code) ~= "number" then code = SANDBOX_KEY_CODES[1] or 0 end
-    return code
-end
-
 local function isWheelKey(key)
     local ok = false
     pcall(function() ok = getCore():isKey(KEY_NAME, key) == true end)
@@ -1620,9 +1599,6 @@ local function wheelTick()
     local now = getTimestampMs()
     if state.lastWheelTick ~= nil and now - state.lastWheelTick < TICK_MS then return end
     state.lastWheelTick = now
-    if not state.sandboxApplied then
-        state.sandboxApplied = BridgeRadial.applySandboxKey() == true
-    end
     if BridgeRadial.activeMenu ~= nil then
         local menu = BridgeRadial.activeMenu
         if menu == nil or not menu:isReallyVisible() then removeOverlays() end
@@ -1699,29 +1675,14 @@ function BridgeRadial.installKeybind()
     if Mouse ~= nil and Mouse.BTN_3 ~= nil then key = Mouse.BTN_3 end
     if key == nil and Keyboard ~= nil then key = Keyboard.KEY_F8 end
     if key == nil then return end
-    table.insert(keyBinding, { value = KEY_SECTION })
+    local hasSection = false
+    for _, bind in ipairs(keyBinding) do
+        if type(bind) == "table" and bind.value == KEY_SECTION then hasSection = true break end
+    end
+    if not hasSection then table.insert(keyBinding, { value = KEY_SECTION }) end
     table.insert(keyBinding, { value = KEY_NAME, key = key })
     BridgeRadial.keybindDone = true
     log("keybind registered")
-end
-
-function BridgeRadial.applySandboxKey()
-    if type(keyBinding) ~= "table" then return false end
-    local code = sandboxWheelKeyCode()
-    if code == nil then return false end
-    for _, bind in ipairs(keyBinding) do
-        if type(bind) == "table" and bind.value == KEY_NAME then
-            bind.key = code
-            pcall(function() getCore():addKeyBinding(KEY_NAME, code, 0, false, false, false) end)
-            break
-        end
-    end
-    if MainOptions ~= nil and type(MainOptions.keys) == "table" then
-        for _, bind in ipairs(MainOptions.keys) do
-            if type(bind) == "table" and bind.value == KEY_NAME then bind.key = code end
-        end
-    end
-    return true
 end
 
 local function hookEvents()
@@ -1732,7 +1693,6 @@ local function hookEvents()
     if Events.OnGameStart ~= nil then
         Events.OnGameStart.Add(function()
             BridgeRadial.installKeybind()
-            state.sandboxApplied = BridgeRadial.applySandboxKey() == true
             BridgeRadial.joypad = false
             BridgeRadial.off = false
             BridgeRadial.controllerHintShown = false

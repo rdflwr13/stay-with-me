@@ -115,6 +115,18 @@ Keep the `.png` name aligned with the `page file=` entry in the `.fnt`.
 
 All user-facing text goes through `tr(key)` / `BridgeData.text`. A missing glyph is **invisible, not a box** — `AngelCodeFont` skips null entries, so a silent gap means glyph coverage, not position. `Small`/`Medium`/`Large` use the game's language font sets and cover the supported languages; `zomboidNormalXX` do not. Test long translations (German, Russian, Chinese) for clipping.
 
+## Translation file routing
+
+`zombie.core.Translator.getTextInternal` routes a lookup by key prefix to a separate map, and each map is loaded from the same-named JSON file under `media/lua/shared/Translate/<lang>/` (`Translator.BY_NAME`):
+
+- `UI_*` → `UI.json`
+- `IGUI_*` → `IG_UI.json`
+- `Sandbox_*` → `Sandbox.json`
+
+A key put in the wrong file is never found: `getText` returns the raw key string. This is why Key Bindings labels (`UI_optionscreen_binding_*`) belong in `UI.json`, not `IG_UI.json`. A missing key in the correct file also returns the raw key; there is no cross-file or automatic English fallback beyond the game's language fallback chain.
+
+Key Binding screen labels: `MainOptions.lua` calls `getText("UI_optionscreen_binding_" .. value)` for every non-section entry in the global `keyBinding` table; section entries `[Name]` strip the brackets and use `UI_optionscreen_binding_Name`. SMW's labels live in `Translate/<lang>/UI.json` in all 28 locales: `UI_optionscreen_binding_Stay With Me`, `..._Companion Wheel`, `..._Companion Menu`, and `..._Companion Seat Puppet`.
+
 ## Reference: the tab bar
 
 `BridgeWindowMain:buildPages` sets the tab metrics:

@@ -125,14 +125,6 @@ option StayWithMe.BreathingVolume
     valueTranslation = StayWithMe_BreathingVolume_Values,
 }
 
-option StayWithMe.SeatPuppetKey
-{
-    type = enum, numValues = 139, default = 17,
-    page = StayWithMe,
-    translation = StayWithMe_SeatPuppetKey,
-    valueTranslation = StayWithMe_CompanionWheelKey_Values,
-}
-
 option StayWithMe.SpeechLanguage
 {
     type = enum, numValues = 9, default = 1,
@@ -199,22 +191,6 @@ option StayWithMe.CompanionSpeech
     page = StayWithMe,
     translation = StayWithMe_CompanionSpeech,
     valueTranslation = StayWithMe_CompanionSpeech_Values,
-}
-
-option StayWithMe.CompanionWheelKey
-{
-    type = enum, numValues = 139, default = 1,
-    page = StayWithMe,
-    translation = StayWithMe_CompanionWheelKey,
-    valueTranslation = StayWithMe_CompanionWheelKey_Values,
-}
-
-option StayWithMe.CompanionMenuKey
-{
-    type = enum, numValues = 139, default = 18,
-    page = StayWithMe,
-    translation = StayWithMe_CompanionMenuKey,
-    valueTranslation = StayWithMe_CompanionWheelKey_Values,
 }
 
 option StayWithMe.CompanionWheelController

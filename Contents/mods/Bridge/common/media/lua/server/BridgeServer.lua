@@ -803,6 +803,7 @@ BridgeServer.Commands.spawn = function(player, args)
         if body == nil then failed = why return end
         pcall(function() body:setTarget(player) end)
         companionFlags(body)
+        if BridgeSizeMatterCompat ~= nil then pcall(BridgeSizeMatterCompat.applyProfile, body, rec) end
         applyCarry(body, rec)
         rec.parked = nil
         rec.bodyId = body:getPersistentOutfitID()

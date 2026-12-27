@@ -12,7 +12,7 @@ S.IS_CACHE_TICKS = 60
 S.SWEEP_CACHE_TICKS = 240
 S.ENABLED_CACHE_TICKS = 30
 S.KEY_NAME = "Companion Seat Puppet"
-S.KEY_SECTION = "[Companion]"
+S.KEY_SECTION = "[Stay With Me]"
 S.DEFAULT_KEY = (Keyboard and Keyboard.KEY_F7) or 0
 
 S.p = nil
@@ -892,32 +892,6 @@ function S.installKeybind()
     log("keybind registered")
 end
 
-function S.applyKeybind()
-    if type(keyBinding) ~= "table" then return false end
-    local index = nil
-    if SandboxVars ~= nil and SandboxVars.StayWithMe ~= nil then
-        index = tonumber(SandboxVars.StayWithMe.SeatPuppetKey)
-    end
-    local code = nil
-    if index ~= nil and BridgeRadial ~= nil and type(BridgeRadial.sandboxKeyCode) == "function" then
-        code = BridgeRadial.sandboxKeyCode(index)
-    end
-    if type(code) ~= "number" then code = (Keyboard and Keyboard.KEY_F7) or S.DEFAULT_KEY end
-    for _, bind in ipairs(keyBinding) do
-        if type(bind) == "table" and bind.value == S.KEY_NAME then
-            bind.key = code
-            break
-        end
-    end
-    if MainOptions ~= nil and type(MainOptions.keys) == "table" then
-        for _, bind in ipairs(MainOptions.keys) do
-            if type(bind) == "table" and bind.value == S.KEY_NAME then bind.key = code end
-        end
-    end
-    pcall(function() getCore():addKeyBinding(S.KEY_NAME, code, 0, false, false, false) end)
-    return true
-end
-
 function S.onKeyPressed(key)
     if Bridge ~= nil and Bridge.mp then return end
     if getSpecificPlayer(0) == nil then return end
@@ -981,7 +955,6 @@ Events.OnGameStart.Add(function()
     end
     installMutants()
     S.installKeybind()
-    S.applyKeybind()
 end)
 
 Events.OnSave.Add(function() S.hide("save") end)

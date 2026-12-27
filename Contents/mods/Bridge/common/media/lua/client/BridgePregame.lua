@@ -813,6 +813,7 @@ function BridgePregame.consumeInto(store, force)
 end
 
 BridgePregameScreen = ISPanelJoypad:derive("BridgePregameScreen")
+BridgePregameScreen.vsmPoseRows = true
 
 local CLOTH_FIXED = { "Belt", "Hat", "Eyes", "TankTop", "Shirt", "Tshirt", "Jacket", "Pants", "Skirt", "Dress", "Socks", "Shoes", "Necklace" }
 
@@ -1455,7 +1456,9 @@ function BridgePregameScreen:createChildren()
                         function(form, value) form:onSizeDetail(detailIndex, value) end)
                     slider:initialise()
                     slider:instantiate()
-                    slider:setValues(-100, 100, 1, 10, true)
+                    local dlo, dhi = sizeMod.detailBounds(index)
+                    if dhi <= dlo then dhi = dlo + 1 end
+                    slider:setValues(dlo, dhi, 1, 10, true)
                     self:addChild(slider)
                     self.sizeControls[#self.sizeControls + 1] = slider
                     self.sizeDetailSliders[index] = slider
@@ -3306,11 +3309,30 @@ function BridgePregameScreen:refreshSize()
     local was = self.filling
     self.filling = true
     self:setSizeEntryText(self.sizeHeightEntry, profile.height)
-    if self.sizeShapeSlider ~= nil then self.sizeShapeSlider:setCurrentValue(profile.shape, true) end
-    if self.sizeMuscleSlider ~= nil then self.sizeMuscleSlider:setCurrentValue(profile.muscle, true) end
+    if self.sizeShapeSlider ~= nil then
+        local slo, shi = compat.shapeBounds(profile.details)
+        if shi <= slo then shi = slo + 1 end
+        if self.sizeShapeSlider.minValue ~= slo or self.sizeShapeSlider.maxValue ~= shi then
+            self.sizeShapeSlider:setValues(slo, shi, 1, 10, true)
+        end
+        self.sizeShapeSlider:setCurrentValue(profile.shape, true)
+    end
+    if self.sizeMuscleSlider ~= nil then
+        local mlo, mhi = compat.muscleBounds(profile.details)
+        if mhi <= mlo then mhi = mlo + 1 end
+        if self.sizeMuscleSlider.minValue ~= mlo or self.sizeMuscleSlider.maxValue ~= mhi then
+            self.sizeMuscleSlider:setValues(mlo, mhi, 1, 10, true)
+        end
+        self.sizeMuscleSlider:setCurrentValue(profile.muscle, true)
+    end
     self:setSizeEntryText(self.sizeShapeEntry, profile.shape)
     self:setSizeEntryText(self.sizeMuscleEntry, profile.muscle)
     for i, slider in ipairs(self.sizeDetailSliders) do
+        local lo, hi = compat.detailBounds(i)
+        if hi <= lo then hi = lo + 1 end
+        if slider.minValue ~= lo or slider.maxValue ~= hi then
+            slider:setValues(lo, hi, 1, 10, true)
+        end
         local value = compat.detailAt(profile.details, i)
         slider:setCurrentValue(value, true)
         self:setSizeEntryText(self.sizeEntries.details[i], value)

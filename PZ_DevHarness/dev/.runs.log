@@ -689,3 +689,5 @@
 2026-12-27T15:30:00-0500 mode=trialindoorpinned selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=2.1 boot=14.3 world=17.0 run=9.9 quit=2.6 total=46.4
 2026-12-27T15:34:41-0500 mode=trialindoorpinned2 selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=2.3 boot=15.3 world=17.8 run=11.0 quit=2.0 total=49.0
 2026-12-27T15:36:26-0500 mode=trialindoorpinned2 selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=2.2 boot=16.2 world=18.4 run=2.4 quit=2.0 total=41.9
+2026-12-27T15:53:24-0500 mode=trialindoorstairsbottom selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=2.9 boot=17.4 world=18.3 run=8.5 quit=1.9 total=49.6
+2026-12-27T15:54:19-0500 mode=trialindoorstairsbottom selection=all passed=- failed=- skipped=- exit=1 wait=0.0 setup=1.8 boot=13.3 world=16.0 quit=13.6 total=45.0
