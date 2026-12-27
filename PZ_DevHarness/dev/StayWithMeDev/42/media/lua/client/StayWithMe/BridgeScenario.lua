@@ -12,10 +12,16 @@ elseif mode == "trialindoorcornered3" then
     startLoc = { x = 6511, y = 5262, z = 0 }
 elseif mode == "trialindoorcornered45" then
     startLoc = { x = 6511, y = 5260, z = 0 }
+elseif mode == "trialindoorpinned" then
+    startLoc = { x = 6511, y = 5260, z = 0 }
+elseif mode == "trialindoorpinned2" then
+    startLoc = { x = 6517, y = 5260, z = 0 }
 elseif mode == "trialwall" then
     startLoc = { x = 6508, y = 5247, z = 0 }
 elseif mode == "trialfence" then
     startLoc = { x = 6391, y = 5508, z = 0 }
+elseif mode == "trialfence2" then
+    startLoc = { x = 6418, y = 5506, z = 0 }
 elseif mode == "trialcornered" then
     startLoc = { x = 6071, y = 5258, z = 0 }
 elseif mode == "trialcorneredonewall" then

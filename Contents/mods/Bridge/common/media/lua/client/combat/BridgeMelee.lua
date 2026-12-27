@@ -26,6 +26,7 @@ local RETREAT_PROBES = { 0.9, 0.7, 0.5 }
 local RETREAT_ANGLES = { 0, 45, -45, 90, -90 }
 local CARDINAL_DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local ROUTE_EXIT_RADII = { 1.4, 2.1, 3.0, 4.0 }
+local ROUTE_EXIT_INDOOR_EXTRA = 5.0
 local ROUTE_FRONT_RANGE = 3.8
 local ROUTE_FRONT_DOT = 0.5
 local FENCE_CROWD_RANGE = 6.0
@@ -1121,6 +1122,7 @@ function BridgeMelee.suspend(reason)
     M.pinEscapeHeld = false
     M.pinEscapeFollow = 0
     M.pinEscapeAllow = false
+    M.pinConfinedPrev = false
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
     M.fenceDiagSig = nil
@@ -1165,6 +1167,7 @@ function BridgeMelee.resetCombat(body, reason, info)
     M.pinEscapeHeld = false
     M.pinEscapeFollow = 0
     M.pinEscapeAllow = false
+    M.pinConfinedPrev = false
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
     M.fenceDiagSig = nil
@@ -1586,11 +1589,13 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
             end
         end
         M.pinScan = diag
+        local nRouteRadii = #ROUTE_EXIT_RADII + (opts.indoor == true and 1 or 0)
+        local maxStdRad = ROUTE_EXIT_RADII[#ROUTE_EXIT_RADII]
         for ra = 0, 7 do
             local ang = ra * math.pi / 4
             local ux, uy = math.cos(ang), math.sin(ang)
-            for ri = 1, #ROUTE_EXIT_RADII do
-                local rad = ROUTE_EXIT_RADII[ri]
+            for ri = 1, nRouteRadii do
+                local rad = ROUTE_EXIT_RADII[ri] or ROUTE_EXIT_INDOOR_EXTRA
                 local cx, cy = BridgeFight.footPoint(body, ux, uy, rad)
                 if cx == nil then
                     if wantRows then
@@ -1688,7 +1693,8 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                                     + (newCrowdD - oldCrowdD) * 0.60 + (oldRedD - newRedD) * 0.35 + rad * 0.25
                                     - frontN * 4.0
                                 rowScore = sc
-                                if bestScore == nil or sc > bestScore then
+                                local allowPick = rad <= maxStdRad or bestX == nil or (bestRad or 0) > maxStdRad
+                                if allowPick and (bestScore == nil or sc > bestScore) then
                                     bestX, bestY, bestScore, bestMin, bestOpen, bestRad, bestFront = cx, cy, sc, minE, openN, rad, frontN
                                 end
                             end
@@ -1756,6 +1762,7 @@ end
 
 local function pinProbeRaw(body, t, gz, bK0)
     local blocked = nil
+    local nearBlocked = nil
     if BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
         local bE, bW, bS, bN = false, false, false, false
         local bxP, byP = body:getX(), body:getY()
@@ -1763,10 +1770,9 @@ local function pinProbeRaw(body, t, gz, bK0)
         pcall(function() bW = BridgeMove.lineClear(body, bxP - 1.4, byP, gz) ~= true end)
         pcall(function() bS = BridgeMove.lineClear(body, bxP, byP + 1.4, gz) ~= true end)
         pcall(function() bN = BridgeMove.lineClear(body, bxP, byP - 1.4, gz) ~= true end)
-        if bE or bW or bS or bN then blocked = { E = bE, W = bW, S = bS, N = bN } end
-        if bK0 ~= -1 and t ~= nil and blocked ~= nil
-                and not ((bE or bW) and (bS or bN)) then
-            blocked = nil
+        if bE or bW or bS or bN then
+            nearBlocked = { E = bE, W = bW, S = bS, N = bN }
+            blocked = { E = bE, W = bW, S = bS, N = bN }
         end
     end
     local confined = t ~= nil and blocked ~= nil and (blocked.E or blocked.W) and (blocked.S or blocked.N)
@@ -1781,31 +1787,68 @@ local function pinProbeRaw(body, t, gz, bK0)
             if pay > 0.05 and blocked.S then pb.S = true; anyPin = true end
             if pay < -0.05 and blocked.N then pb.N = true; anyPin = true end
         end
-        if bK0 == -1 and BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
-            local xDom = math.abs(pax) >= math.abs(pay)
+        local farOk = bK0 == -1
+        if not farOk and nearBlocked ~= nil and not confined then
+            local nearXAxis = nearBlocked.E or nearBlocked.W
+            local nearYAxis = nearBlocked.S or nearBlocked.N
+            farOk = (nearXAxis and not nearYAxis) or (nearYAxis and not nearXAxis)
+        end
+        if farOk and BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
+            local farLen = (bK0 == -1) and 2.8 or 3.4
             local far = false
             local wpx, wpy = nil, nil
-            if xDom then
-                if pax > 0.05 then wpx, wpy = body:getX() + 2.8, body:getY()
-                elseif pax < -0.05 then wpx, wpy = body:getX() - 2.8, body:getY() end
-            else
-                if pay > 0.05 then wpx, wpy = body:getX(), body:getY() + 2.8
-                elseif pay < -0.05 then wpx, wpy = body:getX(), body:getY() - 2.8 end
+            local farX = false
+            if bK0 == -1 then
+                farX = math.abs(pax) >= math.abs(pay)
+                if farX then
+                    if pax > 0.05 then wpx, wpy = body:getX() + farLen, body:getY()
+                    elseif pax < -0.05 then wpx, wpy = body:getX() - farLen, body:getY() end
+                else
+                    if pay > 0.05 then wpx, wpy = body:getX(), body:getY() + farLen
+                    elseif pay < -0.05 then wpx, wpy = body:getX(), body:getY() - farLen end
+                end
+            elseif nearBlocked ~= nil then
+                local nearXAxis = nearBlocked.E or nearBlocked.W
+                local nearYAxis = nearBlocked.S or nearBlocked.N
+                if nearYAxis and not nearXAxis then
+                    farX = true
+                    if pax > 0.05 then wpx, wpy = body:getX() + farLen, body:getY()
+                    elseif pax < -0.05 then wpx, wpy = body:getX() - farLen, body:getY() end
+                elseif nearXAxis and not nearYAxis then
+                    farX = false
+                    if pay > 0.05 then wpx, wpy = body:getX(), body:getY() + farLen
+                    elseif pay < -0.05 then wpx, wpy = body:getX(), body:getY() - farLen end
+                end
             end
             if wpx ~= nil then
                 pcall(function() far = BridgeMove.lineClear(body, wpx, wpy, gz) ~= true end)
             end
             if far then
-                if blocked == nil then blocked = { E = false, W = false, S = false, N = false } end
-                if xDom then
-                    if pax > 0.05 then pb.E = true; blocked.E = true else pb.W = true; blocked.W = true end
+                if blocked == nil then
+                    if nearBlocked ~= nil then
+                        blocked = { E = nearBlocked.E, W = nearBlocked.W, S = nearBlocked.S, N = nearBlocked.N }
+                    else
+                        blocked = { E = false, W = false, S = false, N = false }
+                    end
+                end
+                if farX then
+                    if pax > 0.05 then blocked.E = true else blocked.W = true end
                 else
-                    if pay > 0.05 then pb.S = true; blocked.S = true else pb.N = true; blocked.N = true end
+                    if pay > 0.05 then blocked.S = true else blocked.N = true end
                 end
                 anyPin = true
             end
         end
-        if anyPin then pinBlocked = pb end
+        if anyPin then
+            pb = {}
+            if blocked ~= nil then
+                if pax > 0.05 and blocked.E then pb.E = true end
+                if pax < -0.05 and blocked.W then pb.W = true end
+                if pay > 0.05 and blocked.S then pb.S = true end
+                if pay < -0.05 and blocked.N then pb.N = true end
+            end
+            pinBlocked = pb
+        end
     end
     local blkKey = blocked ~= nil and ((blocked.E and "E" or "") .. (blocked.W and "W" or "")
         .. (blocked.S and "S" or "") .. (blocked.N and "N" or "")) or ""
@@ -2092,6 +2135,12 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         end
     end
     if pinOnly and not confined and pinBlocked == nil then return false end
+    if confined and not M.pinConfinedPrev then
+        M.pinEscapeHeld = false
+        M.pinEscapeFollow = 0
+        M.pinEscapeAllow = false
+    end
+    M.pinConfinedPrev = confined == true
     if S ~= nil and (M.exitGoal ~= nil
             or ((S.n or 0) >= 2 and (confined or pinBlocked ~= nil)
                 and ((S.pressN or 0) >= 1 or (S.nearN or 0) >= 1 or S.crowded == true)
@@ -2299,7 +2348,9 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         end
     end
     if not exitMode and tryFenceEscape(body, t, S, now, pinBlocked ~= nil or confined) then return true end
-    if gx == nil and d ~= nil and d > maxGap and not escapeDetour then
+    local pinFar = bK0 ~= -1 and S ~= nil and (S.n or 0) >= 2
+        and (S.pressN or 0) >= 1 and (confined or pinBlocked ~= nil)
+    if gx == nil and d ~= nil and d > maxGap and not escapeDetour and not pinFar then
         if SWMDevTrace ~= nil and M.navBlockTick ~= (Bridge ~= nil and Bridge.tick or nil) then
             M.navBlockTick = Bridge ~= nil and Bridge.tick or nil
             devTrace("melee.nav_block", {
@@ -2406,6 +2457,9 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
                 if allowFollow and bK0 == -1 and not confined then
                     allowFollow = S ~= nil and (S.crowded == true or (d ~= nil and d <= 1.6))
                 end
+                if allowFollow and bK0 ~= -1 and not confined and pinBlocked ~= nil then
+                    allowFollow = false
+                end
                 M.pinEscapeAllow = allowFollow
             end
         elseif midOk then
@@ -2439,8 +2493,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         local wdx, wdy = gx - body:getX(), gy - body:getY()
         if wdx * wdx + wdy * wdy < 0.25 then weakStep = true end
     end
-    if M.pinEscapeHeld and pinBlocked == nil and not confined and not detActive
-            and (bK0 == -1 or S == nil or (S.n or 0) < 2 or (S.pressN or 0) < 1) then
+    if M.pinEscapeHeld and pinBlocked == nil and not confined and not detActive then
         M.pinEscapeHeld = false
         M.pinEscapeFollow = 0
         M.pinEscapeAllow = false
@@ -2642,7 +2695,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         BridgeMove.walkType = "Run"
     else
         local ok = BridgeMove.goStraight(body, gx, gy, gz, false,
-            function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end, true)
+            function(b, x, y, zzz) return BridgeFight.footClear(b, x, y, zzz) end, true, true)
         if not ok then
             pcall(function() BridgeMove.goToward(body, gx, gy, gz, true) end)
         end
@@ -3249,6 +3302,7 @@ function BridgeMelee.tick(body, red, mode, S)
         M.pinEscapeHeld = false
         M.pinEscapeFollow = 0
         M.pinEscapeAllow = false
+        M.pinConfinedPrev = false
     end
     local prevValid = prev ~= nil and BridgeMelee.validTarget(prev, body, red, mode)
     local T = selectThreat(body, red, mode, S)
