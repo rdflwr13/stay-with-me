@@ -2041,7 +2041,9 @@ function BridgePregameScreen:layoutLeft()
         control:setY(y)
         control:setWidth(width or controlW)
         control:setHeight(BTN_H)
-        self.leftRender[#self.leftRender + 1] = { kind = "label", text = label, x = x, y = y + 3 }
+        self.leftRender[#self.leftRender + 1] = {
+            kind = "label", text = fitText(UIFont.Small, label, labelW - 4), x = x, y = y + 3,
+        }
         y = y + BTN_H + 3
     end
 
@@ -2121,7 +2123,7 @@ function BridgePregameScreen:layoutLeft()
 
             local sliderH = self.sizeSliderH or math.max(18, FONT_S + 8)
             local function sizeSliderRow(label, slider, box, reset)
-                sizeLabel(label, x, y)
+                sizeLabel(fitText(UIFont.Small, label, labelW - 4), x, y)
                 laid(slider)
                 slider:setX(ctrlX)
                 slider:setY(y)
@@ -2226,13 +2228,21 @@ function BridgePregameScreen:layoutLeft()
 
             local allW = math.max(58, textW(UIFont.Small, tr("SizeReset", "Reset size")) + 12)
             local undoW = math.max(54, textW(UIFont.Small, tr("SizeUndo", "Undo last")) + 12)
+            local rowRight = x + self.leftW - 6
+            local resetX = ctrlX
+            if resetX + allW + 4 + undoW > rowRight then resetX = x end
             laid(self.sizeResetAll)
-            self.sizeResetAll:setX(ctrlX)
+            self.sizeResetAll:setX(resetX)
             self.sizeResetAll:setY(y)
             self.sizeResetAll:setWidth(allW)
             self.sizeResetAll:setHeight(BTN_H)
+            local undoX = resetX + allW + 4
+            if undoX + undoW > rowRight then
+                undoX = resetX
+                y = y + BTN_H + 3
+            end
             laid(self.sizeUndoBtn)
-            self.sizeUndoBtn:setX(ctrlX + allW + 4)
+            self.sizeUndoBtn:setX(undoX)
             self.sizeUndoBtn:setY(y)
             self.sizeUndoBtn:setWidth(undoW)
             self.sizeUndoBtn:setHeight(BTN_H)

@@ -1862,7 +1862,9 @@ function BridgeAppearanceForm:fitLabels(roomW)
     for _, text in pairs(self.labelTexts or {}) do
         widest = math.max(widest, math.ceil(textW(UIFont.Small, text)) + 6)
     end
-    local column = math.floor(math.max(LABEL_W, math.min(widest, roomW * 0.42)))
+    -- a size row also needs a slider (60), an entry (52) and its reset button
+    local resetW = math.max(48, textW(UIFont.Small, sizeLabel("SizeRowReset", "Reset")) + 16)
+    local column = math.floor(math.max(LABEL_W, math.min(widest, roomW * 0.42, roomW - resetW - 120)))
     for key, text in pairs(self.labelTexts or {}) do
         local l = self.labels[key]
         if l ~= nil then
