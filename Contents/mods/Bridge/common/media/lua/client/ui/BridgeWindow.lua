@@ -1015,7 +1015,7 @@ function BridgeWindowSettings:createChildren()
     local followInnerX = rightX + cardPad
     local followInnerW = colW - cardPad * 2
     local followEntryW = math.max(52, textW(FONT_BODY, "5.0") + PAD * 2)
-    local followUnitW = textW(FONT_BODY, "tiles") + PAD
+    local followUnitW = textW(FONT_BODY, tr("UnitTiles")) + PAD
     local followSliderW = followInnerW - followEntryW - followUnitW - PAD * 2
     if followSliderW < 60 then followSliderW = 60 end
     local followEntryX = followInnerX + followSliderW + PAD
@@ -1154,11 +1154,11 @@ function BridgeWindowSettings:render()
     end
     if self.followCloseSlider ~= nil then
         self:drawText(fitText(FONT_BODY, tr("OptFollowCloseDist"), self.followCardInnerW or 0), self.followCloseLabelX, self.followCloseLabelY, 1, 1, 1, 1, FONT_BODY)
-        self:drawText("tiles", self.followCloseUnitX, self.followCloseUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
+        self:drawText(tr("UnitTiles"), self.followCloseUnitX, self.followCloseUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
     end
     if self.followFarSlider ~= nil then
         self:drawText(fitText(FONT_BODY, tr("OptFollowFarDist"), self.followCardInnerW or 0), self.followFarLabelX, self.followFarLabelY, 1, 1, 1, 1, FONT_BODY)
-        self:drawText("tiles", self.followFarUnitX, self.followFarUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
+        self:drawText(tr("UnitTiles"), self.followFarUnitX, self.followFarUnitY, 0.8, 0.8, 0.8, 1, FONT_BODY)
     end
 end
 
@@ -2841,7 +2841,7 @@ function BridgeWindow.neededSize()
     w = math.max(w, PAD * 2 + textW(FONT_BODY, tr("OptUIScale")) + PAD * 2 + textW(FONT_BODY, "200%") + PAD * 4)
     local followLabelW = math.max(textW(FONT_BODY, tr("OptFollowCloseDist")), textW(FONT_BODY, tr("OptFollowFarDist")))
     local followEntryW = math.max(52, textW(FONT_BODY, "5.0") + PAD * 2)
-    local followUnitW = textW(FONT_BODY, "tiles") + PAD
+    local followUnitW = textW(FONT_BODY, tr("UnitTiles")) + PAD
     local followColW = math.max(followLabelW + BOX * 2, BOX * 2 + 60 + followEntryW + followUnitW + PAD * 2)
     w = math.max(w, PAD * 2 + followColW * 2 + PAD)
     local doorsDescW = textW(FONT_BODY, tr("SettingsDoorsDesc")) + BOX * 2

@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 çok fazla şey taşıyor. Kayıtlı envanter sınıra ulaştı (%2 / %3 karakter). Son envanter değişiklikleri kaydedilmeyebilir. Bazı eşyaları depola ya da çıkar.",
     "IGUI_NotAlone_CompatWarnOne": "%1 artık gerekli değil. Stay With Me bu A-Life korumasını artık içeriyor, onu kapatabilir ya da kaldırabilirsin.",
     "IGUI_NotAlone_CompatWarnMany": "%1 artık gerekli değil. Stay With Me bu A-Life korumasını artık içeriyor, bunları kapatabilir ya da kaldırabilirsin.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 artık gerekli değil. \"Yoldaşı araç koltuğunda göster (tek oyunculu)\" sandbox ayarı açıkken Stay With Me yoldaşı koltukta kendisi gösterebilir. İkisi birden açıksa iki benzeri ortaya çıkabilir. Ayarın açık olduğundan emin ol, sonra şunu kapat ya da kaldır: %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 artık gerekli değil. Stay With Me yoldaşı koltukta kendisi gösterebilir: araç koltuğu benzeri tuşu (varsayılan F7) bunu açar veya kapatır. İkisi birden açıksa iki benzeri ortaya çıkabilir, bu yüzden şunu kapat ya da kaldır: %1.",
     "IGUI_NotAlone_MenuFollow": "Bekle / Takip et",
     "IGUI_NotAlone_MenuWait": "Bekle",
     "IGUI_NotAlone_MenuComeMind": "Eve göz kulak ol / Benimle gel",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Takip mesafesi",
     "IGUI_NotAlone_OptFollowCloseDist": "Yakın mesafe",
     "IGUI_NotAlone_OptFollowFarDist": "Uzak mesafe",
+    "IGUI_NotAlone_UnitTiles": "kare",
     "IGUI_NotAlone_OptFollowCloseDistTip": "\"Daha yakın\" seçiliyken oyuncudan yana doğru uzaklık. Toplam mesafeye arkadaki 0.35 de dahildir.",
     "IGUI_NotAlone_OptFollowFarDistTip": "\"Daha uzak\" seçiliyken oyuncudan yana doğru uzaklık. Toplam mesafeye arkadaki 0.35 de dahildir.",
     "IGUI_NotAlone_OptDoorFollow": "Takip ederken",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Sakal",
     "IGUI_NotAlone_AppearanceSkin": "Ten rengi",
     "IGUI_NotAlone_AppearanceFur": "Tür",
+    "IGUI_NotAlone_AppearanceHuman": "İnsan",
     "IGUI_NotAlone_AppearanceAnimSet": "Animasyon seti",
     "IGUI_NotAlone_AppearanceFace": "Yüz",
     "IGUI_NotAlone_AppearanceHair": "Saç",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Ses listesi başarısız: istek kimliği yok",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Ses önbelleği süresi (gün, 0 = sonsuz)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Bu kadar günden eski ses kayıtlarını siler. 0 dosyaları 200 dosya sınırına kadar saklar.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ham)",
-    "IGUI_NotAlone_UnitTiles": "kare"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ham)"
 }

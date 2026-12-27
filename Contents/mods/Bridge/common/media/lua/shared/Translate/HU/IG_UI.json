@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 túl sokat cipel. A mentett felszerelés elérte a mentési korlátot (%2 / %3 karakter). Előfordulhat, hogy a legutóbbi változások nem mentődnek. Rakj el vagy vegyél ki néhány tárgyat.",
     "IGUI_NotAlone_CompatWarnOne": "%1 már nem szükséges. A Stay With Me most már tartalmazza ezt az A-Life-védelmet, így kikapcsolhatod vagy törölheted.",
     "IGUI_NotAlone_CompatWarnMany": "%1 már nem szükségesek. A Stay With Me most már tartalmazza ezt az A-Life-védelmet, így kikapcsolhatod vagy törölheted őket.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 már nem szükséges. A Stay With Me maga is meg tudja mutatni a társat az autóülésen, ha be van kapcsolva a „Társ mutatása az autóülésen (egyjátékos)” homokozó-beállítás. Ha mindkettő aktív, két hasonmás is megjelenhet. Győződj meg róla, hogy a beállítás be van kapcsolva, majd kapcsold ki vagy töröld: %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 már nem szükséges. A Stay With Me maga is meg tudja mutatni a társat az autóülésen: az autóülés-hasonmás kapcsolóbillentyűje (alapból F7) kapcsolja be vagy ki. Ha mindkettő aktív, két hasonmás is megjelenhet, ezért kapcsold ki vagy töröld: %1.",
     "IGUI_NotAlone_MenuFollow": "Várj / Kövess",
     "IGUI_NotAlone_MenuWait": "Várj",
     "IGUI_NotAlone_MenuComeMind": "Vigyázz a házra / Gyere velem",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Követési távolság",
     "IGUI_NotAlone_OptFollowCloseDist": "Közelebbi távolság",
     "IGUI_NotAlone_OptFollowFarDist": "Távolabbi távolság",
+    "IGUI_NotAlone_UnitTiles": "mező",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Oldalirányú eltolás a játékostól „Közelebb” állásnál. A teljes távolságban benne van 0.35 hátrafelé.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Oldalirányú eltolás a játékostól „Távolabb” állásnál. A teljes távolságban benne van 0.35 hátrafelé.",
     "IGUI_NotAlone_OptDoorFollow": "Követés közben",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Szakáll",
     "IGUI_NotAlone_AppearanceSkin": "Bőrszín",
     "IGUI_NotAlone_AppearanceFur": "Faj",
+    "IGUI_NotAlone_AppearanceHuman": "Ember",
     "IGUI_NotAlone_AppearanceAnimSet": "Animációkészlet",
     "IGUI_NotAlone_AppearanceFace": "Arc",
     "IGUI_NotAlone_AppearanceHair": "Haj",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "A hanglista lekérése nem sikerült: nincs kérésazonosító",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Mentett hang megőrzése (nap, 0 = örökre)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Törli az ennyi napnál régebbi mentett hangfájlokat. A 0 a 200 fájlos korlátig megőrzi őket.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (nyers)",
-    "IGUI_NotAlone_UnitTiles": "mező"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (nyers)"
 }

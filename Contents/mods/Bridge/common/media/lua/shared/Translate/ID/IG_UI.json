@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 membawa terlalu banyak. Inventaris tersimpan sudah mencapai batas (%2 / %3 karakter). Perubahan terakhir mungkin tidak tersimpan. Simpan atau buang beberapa barang.",
     "IGUI_NotAlone_CompatWarnOne": "%1 tidak diperlukan lagi. Stay With Me kini sudah berisi perlindungan A-Life ini, jadi kamu bisa menonaktifkan atau menghapusnya.",
     "IGUI_NotAlone_CompatWarnMany": "%1 tidak diperlukan lagi. Stay With Me kini sudah berisi perlindungan A-Life ini, jadi kamu bisa menonaktifkan atau menghapus semuanya.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 tidak diperlukan lagi. Stay With Me bisa menampilkan rekan di kursi mobil sendiri jika pengaturan sandbox \"Tampilkan rekan di kursi mobil (pemain tunggal)\" aktif. Jika keduanya aktif, bisa muncul dua kembaran. Pastikan pengaturan itu aktif, lalu nonaktifkan atau hapus %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 tidak diperlukan lagi. Stay With Me bisa menampilkan rekan di kursi mobil sendiri: tombol kembaran di kursi mobil (bawaan F7) menyalakan atau mematikannya. Jika keduanya aktif, bisa muncul dua kembaran, jadi nonaktifkan atau hapus %1.",
     "IGUI_NotAlone_MenuFollow": "Tunggu / Ikuti",
     "IGUI_NotAlone_MenuWait": "Tunggu",
     "IGUI_NotAlone_MenuComeMind": "Jaga rumah / Ikut aku",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Jarak mengikuti",
     "IGUI_NotAlone_OptFollowCloseDist": "Jarak dekat",
     "IGUI_NotAlone_OptFollowFarDist": "Jarak jauh",
+    "IGUI_NotAlone_UnitTiles": "petak",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Jarak ke samping dari pemain saat \"Lebih dekat\". Jarak total termasuk 0.35 ke belakang.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Jarak ke samping dari pemain saat \"Lebih jauh\". Jarak total termasuk 0.35 ke belakang.",
     "IGUI_NotAlone_OptDoorFollow": "Saat mengikuti",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Janggut",
     "IGUI_NotAlone_AppearanceSkin": "Warna kulit",
     "IGUI_NotAlone_AppearanceFur": "Spesies",
+    "IGUI_NotAlone_AppearanceHuman": "Manusia",
     "IGUI_NotAlone_AppearanceAnimSet": "Set animasi",
     "IGUI_NotAlone_AppearanceFace": "Wajah",
     "IGUI_NotAlone_AppearanceHair": "Rambut",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Daftar suara gagal: tidak ada ID permintaan",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Masa simpan rekaman suara (hari, 0 = selamanya)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Menghapus rekaman suara tersimpan yang lebih lama dari jumlah hari ini. 0 menyimpan berkas sampai batas 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (mentah)",
-    "IGUI_NotAlone_UnitTiles": "petak"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (mentah)"
 }

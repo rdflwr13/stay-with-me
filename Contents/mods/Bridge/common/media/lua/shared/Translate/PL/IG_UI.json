@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 niesie za dużo. Zapisany ekwipunek osiągnął limit zapisu (%2 / %3 znaków). Ostatnie zmiany mogą się nie zapisać. Odłóż lub usuń część przedmiotów.",
     "IGUI_NotAlone_CompatWarnOne": "%1 nie jest już potrzebny. Stay With Me zawiera teraz tę ochronę A-Life, więc można go wyłączyć lub usunąć.",
     "IGUI_NotAlone_CompatWarnMany": "%1 nie są już potrzebne. Stay With Me zawiera teraz tę ochronę A-Life, więc można je wyłączyć lub usunąć.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 nie jest już potrzebny. Stay With Me sam pokazuje towarzysza na siedzeniu, gdy włączone jest ustawienie Sandbox „Pokaż towarzysza na siedzeniu pojazdu (jeden gracz)”. Gdy oba są włączone, mogą pojawić się dwa sobowtóry. Upewnij się, że ustawienie jest włączone, a potem wyłącz lub usuń %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 nie jest już potrzebny. Stay With Me sam pokazuje towarzysza na siedzeniu: włącza to i wyłącza klawisz sobowtóra na siedzeniu (domyślnie F7). Gdy działają oba, mogą pojawić się dwa sobowtóry, więc wyłącz lub usuń %1.",
     "IGUI_NotAlone_MenuFollow": "Czekaj / Idź za mną",
     "IGUI_NotAlone_MenuWait": "Czekaj",
     "IGUI_NotAlone_MenuComeMind": "Pilnuj domu / Chodź ze mną",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Odległość podążania",
     "IGUI_NotAlone_OptFollowCloseDist": "Bliższa odległość",
     "IGUI_NotAlone_OptFollowFarDist": "Dalsza odległość",
+    "IGUI_NotAlone_UnitTiles": "pól",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Przesunięcie w bok od gracza przy ustawieniu „Bliżej”. Całkowita odległość obejmuje 0.35 do tyłu.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Przesunięcie w bok od gracza przy ustawieniu „Dalej”. Całkowita odległość obejmuje 0.35 do tyłu.",
     "IGUI_NotAlone_OptDoorFollow": "Podczas podążania",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Zarost",
     "IGUI_NotAlone_AppearanceSkin": "Odcień skóry",
     "IGUI_NotAlone_AppearanceFur": "Gatunek",
+    "IGUI_NotAlone_AppearanceHuman": "Człowiek",
     "IGUI_NotAlone_AppearanceAnimSet": "Zestaw animacji",
     "IGUI_NotAlone_AppearanceFace": "Twarz",
     "IGUI_NotAlone_AppearanceHair": "Włosy",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Nie udało się pobrać głosów: brak ID zapytania",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Przechowywanie nagrań głosu (dni, 0 = zawsze)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Usuwa zapisane nagrania głosu starsze niż ta liczba dni. 0 zachowuje pliki aż do limitu 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surowy)",
-    "IGUI_NotAlone_UnitTiles": "pól"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surowy)"
 }

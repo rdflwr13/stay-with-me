@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 nese moc věcí. Uložený inventář dosáhl limitu uložení (%2 / %3 znaků). Poslední změny se nemusí uložit. Něco ulož nebo odeber.",
     "IGUI_NotAlone_CompatWarnOne": "%1 už není potřeba. Stay With Me teď tuto ochranu A-Life obsahuje, takže ho můžeš vypnout nebo odstranit.",
     "IGUI_NotAlone_CompatWarnMany": "%1 už nejsou potřeba. Stay With Me teď tuto ochranu A-Life obsahuje, takže je můžeš vypnout nebo odstranit.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 už není potřeba. Stay With Me umí společníka na sedadle auta zobrazit samo, když je zapnuté nastavení Sandboxu „Zobrazit společníka na sedadle auta (hra pro jednoho)“. Když běží obojí, můžou se objevit dva dvojníci. Ujisti se, že je nastavení zapnuté, a pak vypni nebo odstraň %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 už není potřeba. Stay With Me umí společníka na sedadle auta zobrazit samo: zapíná a vypíná to klávesa pro dvojníka na sedadle (výchozí F7). Když běží obojí, můžou se objevit dva dvojníci, proto vypni nebo odstraň %1.",
     "IGUI_NotAlone_MenuFollow": "Čekej / Následuj mě",
     "IGUI_NotAlone_MenuWait": "Čekej",
     "IGUI_NotAlone_MenuComeMind": "Hlídej dům / Pojď se mnou",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Vzdálenost následování",
     "IGUI_NotAlone_OptFollowCloseDist": "Bližší vzdálenost",
     "IGUI_NotAlone_OptFollowFarDist": "Větší vzdálenost",
+    "IGUI_NotAlone_UnitTiles": "polí",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Boční odstup od hráče při nastavení „Blíž“. Celková vzdálenost zahrnuje 0.35 dozadu.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Boční odstup od hráče při nastavení „Dál“. Celková vzdálenost zahrnuje 0.35 dozadu.",
     "IGUI_NotAlone_OptDoorFollow": "Při následování",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Vousy",
     "IGUI_NotAlone_AppearanceSkin": "Odstín pleti",
     "IGUI_NotAlone_AppearanceFur": "Druh",
+    "IGUI_NotAlone_AppearanceHuman": "Člověk",
     "IGUI_NotAlone_AppearanceAnimSet": "Sada animací",
     "IGUI_NotAlone_AppearanceFace": "Obličej",
     "IGUI_NotAlone_AppearanceHair": "Vlasy",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Načtení hlasů selhalo: chybí ID dotazu",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Uchování nahrávek hlasu (dny, 0 = navždy)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Smaže uložené nahrávky hlasu starší než tento počet dní. 0 uchová soubory až do limitu 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surový)",
-    "IGUI_NotAlone_UnitTiles": "polí"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surový)"
 }

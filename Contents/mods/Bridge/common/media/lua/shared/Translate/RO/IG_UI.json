@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 cară prea multe. Inventarul salvat a atins limita de salvare (%2 / %3 caractere). E posibil ca ultimele schimbări să nu se salveze. Depozitează sau scoate câteva obiecte.",
     "IGUI_NotAlone_CompatWarnOne": "%1 nu mai e necesar. Stay With Me include acum această protecție A-Life, așa că îl poți dezactiva sau șterge.",
     "IGUI_NotAlone_CompatWarnMany": "%1 nu mai sunt necesare. Stay With Me include acum această protecție A-Life, așa că le poți dezactiva sau șterge.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 nu mai e necesar. Stay With Me poate arăta singur companionul pe scaunul mașinii dacă e pornită setarea sandbox „Arată companionul pe scaunul mașinii (un jucător)”. Cu ambele active pot apărea două dubluri. Verifică dacă setarea e pornită, apoi dezactivează sau șterge %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 nu mai e necesar. Stay With Me poate arăta singur companionul pe scaunul mașinii: tasta pentru dublura de pe scaun (implicit F7) pornește sau oprește asta. Cu ambele active pot apărea două dubluri, așa că dezactivează sau șterge %1.",
     "IGUI_NotAlone_MenuFollow": "Așteaptă / Urmează-mă",
     "IGUI_NotAlone_MenuWait": "Așteaptă",
     "IGUI_NotAlone_MenuComeMind": "Ai grijă de casă / Vino cu mine",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Distanța de urmărire",
     "IGUI_NotAlone_OptFollowCloseDist": "Distanță mică",
     "IGUI_NotAlone_OptFollowFarDist": "Distanță mare",
+    "IGUI_NotAlone_UnitTiles": "pătrate",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Decalaj lateral față de jucător pentru „Mai aproape”. Distanța totală include 0.35 în spate.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Decalaj lateral față de jucător pentru „Mai departe”. Distanța totală include 0.35 în spate.",
     "IGUI_NotAlone_OptDoorFollow": "Când te urmează",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Barbă",
     "IGUI_NotAlone_AppearanceSkin": "Nuanța pielii",
     "IGUI_NotAlone_AppearanceFur": "Specie",
+    "IGUI_NotAlone_AppearanceHuman": "Om",
     "IGUI_NotAlone_AppearanceAnimSet": "Set de animații",
     "IGUI_NotAlone_AppearanceFace": "Față",
     "IGUI_NotAlone_AppearanceHair": "Păr",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Lista de voci a eșuat: lipsește ID-ul cererii",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Cât se păstrează vocea salvată (zile, 0 = mereu)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Șterge înregistrările de voce mai vechi de atâtea zile. 0 păstrează fișierele până la limita de 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (brut)",
-    "IGUI_NotAlone_UnitTiles": "pătrate"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (brut)"
 }

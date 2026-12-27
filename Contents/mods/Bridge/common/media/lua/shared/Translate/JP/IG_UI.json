@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1の荷物が多すぎます。保存されたインベントリが上限に達しました（%2 / %3 文字）。最近の変更は保存されない可能性があります。物をしまうか減らしてください。",
     "IGUI_NotAlone_CompatWarnOne": "%1 はもう必要ありません。この A-Life 対策は Stay With Me に含まれるようになったので、無効にするか削除できます。",
     "IGUI_NotAlone_CompatWarnMany": "%1 はもう必要ありません。この A-Life 対策は Stay With Me に含まれるようになったので、いずれも無効にするか削除できます。",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 はもう必要ありません。サンドボックス設定「車の座席にコンパニオンを表示（シングルプレイ）」がオンなら、Stay With Me 自体が彼女を座席に表示できます。両方が有効だと代役が二人現れることがあります。設定がオンなのを確認し、%1 を無効にするか削除してください。",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 はもう必要ありません。Stay With Me 自体が彼女を座席に表示できます。座席の代役を切り替えるキー（初期設定は F7）でオンとオフを切り替えます。両方が有効だと代役が二人現れることがあるので、%1 を無効にするか削除してください。",
     "IGUI_NotAlone_MenuFollow": "待つ / ついて来る",
     "IGUI_NotAlone_MenuWait": "待つ",
     "IGUI_NotAlone_MenuComeMind": "留守番 / 一緒に来て",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "ついて来る距離",
     "IGUI_NotAlone_OptFollowCloseDist": "近いときの距離",
     "IGUI_NotAlone_OptFollowFarDist": "遠いときの距離",
+    "IGUI_NotAlone_UnitTiles": "マス",
     "IGUI_NotAlone_OptFollowCloseDistTip": "「もっと近く」のときのプレイヤーからの横方向の間隔。合計の距離には後ろ方向の 0.35 も含まれます。",
     "IGUI_NotAlone_OptFollowFarDistTip": "「もっと遠く」のときのプレイヤーからの横方向の間隔。合計の距離には後ろ方向の 0.35 も含まれます。",
     "IGUI_NotAlone_OptDoorFollow": "ついて来るとき",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "ひげ",
     "IGUI_NotAlone_AppearanceSkin": "肌の色",
     "IGUI_NotAlone_AppearanceFur": "種族",
+    "IGUI_NotAlone_AppearanceHuman": "人間",
     "IGUI_NotAlone_AppearanceAnimSet": "アニメーションセット",
     "IGUI_NotAlone_AppearanceFace": "顔",
     "IGUI_NotAlone_AppearanceHair": "髪",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "声の一覧の取得失敗: リクエストIDがありません",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "音声キャッシュの保存期間（日、0 = 無期限）",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "この日数より古い音声キャッシュを削除します。0 なら200ファイルの上限まで残します。",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（生データ）",
-    "IGUI_NotAlone_UnitTiles": "マス"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（生データ）"
 }

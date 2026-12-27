@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 너무 많은 짐을 들고 있습니다. 저장된 소지품이 한도에 이르렀습니다(%2 / %3자). 최근 변경 사항이 저장되지 않을 수 있습니다. 물건을 보관하거나 줄이세요.",
     "IGUI_NotAlone_CompatWarnOne": "%1 더는 필요하지 않습니다. 이제 Stay With Me에 이 A-Life 보호 기능이 들어 있으니 끄거나 지워도 됩니다.",
     "IGUI_NotAlone_CompatWarnMany": "%1 더는 필요하지 않습니다. 이제 Stay With Me에 이 A-Life 보호 기능이 들어 있으니 모두 끄거나 지워도 됩니다.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 더는 필요하지 않습니다. 샌드박스 설정 \"차 좌석에 동료 표시 (싱글플레이)\"를 켜면 Stay With Me가 직접 그녀를 좌석에 표시합니다. 둘 다 켜져 있으면 대역이 둘 나타날 수 있습니다. 이 설정이 켜져 있는지 확인한 뒤 %1 끄거나 지우세요.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 더는 필요하지 않습니다. Stay With Me가 직접 그녀를 좌석에 표시할 수 있으며, 차 좌석 대역 전환 키(기본값 F7)로 켜고 끕니다. 둘 다 켜져 있으면 대역이 둘 나타날 수 있으니 %1 끄거나 지우세요.",
     "IGUI_NotAlone_MenuFollow": "기다리기 / 따라오기",
     "IGUI_NotAlone_MenuWait": "기다리기",
     "IGUI_NotAlone_MenuComeMind": "집 지키기 / 같이 가자",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "따라오는 거리",
     "IGUI_NotAlone_OptFollowCloseDist": "가까운 거리",
     "IGUI_NotAlone_OptFollowFarDist": "먼 거리",
+    "IGUI_NotAlone_UnitTiles": "칸",
     "IGUI_NotAlone_OptFollowCloseDistTip": "\"더 가까이\"일 때 플레이어와의 옆 간격입니다. 전체 거리에는 뒤쪽 0.35가 포함됩니다.",
     "IGUI_NotAlone_OptFollowFarDistTip": "\"더 멀리\"일 때 플레이어와의 옆 간격입니다. 전체 거리에는 뒤쪽 0.35가 포함됩니다.",
     "IGUI_NotAlone_OptDoorFollow": "따라올 때",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "수염",
     "IGUI_NotAlone_AppearanceSkin": "피부색",
     "IGUI_NotAlone_AppearanceFur": "종족",
+    "IGUI_NotAlone_AppearanceHuman": "인간",
     "IGUI_NotAlone_AppearanceAnimSet": "동작 모음",
     "IGUI_NotAlone_AppearanceFace": "얼굴",
     "IGUI_NotAlone_AppearanceHair": "머리카락",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "목소리 목록 실패: 요청 ID 없음",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "음성 캐시 유지 기간 (일, 0 = 영구)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "이 일수보다 오래된 음성 캐시를 지웁니다. 0이면 파일 200개 한도까지 남겨 둡니다.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (원본)",
-    "IGUI_NotAlone_UnitTiles": "칸"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (원본)"
 }

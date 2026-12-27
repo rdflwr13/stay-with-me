@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 несе забагато. Збережений інвентар сягнув межі збереження (%2 / %3 символів). Останні зміни інвентаря можуть не зберегтися. Віднеси частину речей на склад або прибери їх.",
     "IGUI_NotAlone_CompatWarnOne": "%1 більше не потрібен. Stay With Me тепер містить цей захист A-Life, тож його можна вимкнути або видалити.",
     "IGUI_NotAlone_CompatWarnMany": "%1 більше не потрібні. Stay With Me тепер містить цей захист A-Life, тож їх можна вимкнути або видалити.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 більше не потрібен. Stay With Me сам показує компаньйона на сидінні машини, якщо ввімкнено налаштування пісочниці «Показувати компаньйона на сидінні машини (одиночна гра)». Якщо ввімкнено обидва, можуть з'явитися два двійники. Перевір, що налаштування ввімкнено, потім вимкни або видали %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 більше не потрібен. Stay With Me сам показує компаньйона на сидінні машини, це вмикає й вимикає клавіша двійника на сидінні (типово F7). Якщо працюють обидва, можуть з'явитися два двійники, тому вимкни або видали %1.",
     "IGUI_NotAlone_MenuFollow": "Чекати / Йти слідом",
     "IGUI_NotAlone_MenuWait": "Чекати",
     "IGUI_NotAlone_MenuComeMind": "Доглядай дім / Ходімо зі мною",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Відстань слідування",
     "IGUI_NotAlone_OptFollowCloseDist": "Ближня відстань",
     "IGUI_NotAlone_OptFollowFarDist": "Дальня відстань",
+    "IGUI_NotAlone_UnitTiles": "кл.",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Бокове зміщення від гравця для «Ближче». Загальна відстань включає 0.35 позаду.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Бокове зміщення від гравця для «Далі». Загальна відстань включає 0.35 позаду.",
     "IGUI_NotAlone_OptDoorFollow": "Під час слідування",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Борода",
     "IGUI_NotAlone_AppearanceSkin": "Тон шкіри",
     "IGUI_NotAlone_AppearanceFur": "Вид",
+    "IGUI_NotAlone_AppearanceHuman": "Людина",
     "IGUI_NotAlone_AppearanceAnimSet": "Набір анімацій",
     "IGUI_NotAlone_AppearanceFace": "Обличчя",
     "IGUI_NotAlone_AppearanceHair": "Волосся",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Не вдалося отримати голоси: немає ID запиту",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Зберігати озвучення (дні, 0 = завжди)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Видаляє збережене озвучення, старше за цю кількість днів. 0 зберігає файли, доки їх не набереться 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (сирий)",
-    "IGUI_NotAlone_UnitTiles": "кл."
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (сирий)"
 }

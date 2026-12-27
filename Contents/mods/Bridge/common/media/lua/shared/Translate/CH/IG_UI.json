@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 攜帶的東西太多。已儲存的物品欄達到存檔上限（%2 / %3 個字元）。最近的物品變動可能不會被儲存。請存放或移除一些物品。",
     "IGUI_NotAlone_CompatWarnOne": "不再需要 %1。Stay With Me 現在已包含這項 A-Life 保護，你可以停用或刪除它。",
     "IGUI_NotAlone_CompatWarnMany": "不再需要 %1。Stay With Me 現在已包含這項 A-Life 保護，你可以停用或刪除它們。",
-    "IGUI_NotAlone_CompatWarnSeat": "不再需要 %1。開啟沙盒模式設定「在車座上顯示同伴（單人）」後，Stay With Me 自己就能在車座上顯示她；兩者同時啟用可能會出現兩個替身。請確認該設定已開啟，然後停用或刪除 %1。",
+    "IGUI_NotAlone_CompatWarnSeat": "不再需要 %1。Stay With Me 自己就能在車座上顯示她：用車座替身開關鍵（預設 F7）開啟或關閉。兩者同時啟用可能會出現兩個替身，因此請停用或刪除 %1。",
     "IGUI_NotAlone_MenuFollow": "等待 / 跟隨",
     "IGUI_NotAlone_MenuWait": "等待",
     "IGUI_NotAlone_MenuComeMind": "看家 / 跟我來",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "跟隨距離",
     "IGUI_NotAlone_OptFollowCloseDist": "較近距離",
     "IGUI_NotAlone_OptFollowFarDist": "較遠距離",
+    "IGUI_NotAlone_UnitTiles": "格",
     "IGUI_NotAlone_OptFollowCloseDistTip": "選擇「近一點」時與玩家的橫向距離。總距離還包括身後的 0.35。",
     "IGUI_NotAlone_OptFollowFarDistTip": "選擇「遠一點」時與玩家的橫向距離。總距離還包括身後的 0.35。",
     "IGUI_NotAlone_OptDoorFollow": "跟隨時",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "鬍鬚",
     "IGUI_NotAlone_AppearanceSkin": "膚色",
     "IGUI_NotAlone_AppearanceFur": "種族",
+    "IGUI_NotAlone_AppearanceHuman": "人類",
     "IGUI_NotAlone_AppearanceAnimSet": "動畫組",
     "IGUI_NotAlone_AppearanceFace": "臉型",
     "IGUI_NotAlone_AppearanceHair": "頭髮",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "取得聲音列表失敗：沒有請求 ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "語音快取保留時間（天，0 = 永久）",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "刪除超過這個天數的語音快取。0 表示保留，直到達到 200 個檔案的上限。",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）",
-    "IGUI_NotAlone_UnitTiles": "格"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）"
 }

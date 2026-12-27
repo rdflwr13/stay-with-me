@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 bærer for meget. Den gemte oppakning har nået grænsen (%2 / %3 tegn). De seneste ændringer bliver måske ikke gemt. Læg noget på lager eller fjern det.",
     "IGUI_NotAlone_CompatWarnOne": "%1 er ikke længere nødvendig. Stay With Me har nu selv denne A-Life-beskyttelse, så du kan slå den fra eller fjerne den.",
     "IGUI_NotAlone_CompatWarnMany": "%1 er ikke længere nødvendige. Stay With Me har nu selv denne A-Life-beskyttelse, så du kan slå dem fra eller fjerne dem.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 er ikke længere nødvendig. Stay With Me kan selv vise ledsageren på bilsædet, når sandkasseindstillingen \"Vis ledsager på bilsædet (singleplayer)\" er slået til. Er begge aktive, kan der dukke to dobbeltgængere op. Sørg for, at indstillingen er slået til, og slå så %1 fra, eller fjern den.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 er ikke længere nødvendig. Stay With Me kan selv vise ledsageren på bilsædet: tasten til dobbeltgængeren på bilsædet (standard F7) slår det til eller fra. Er begge aktive, kan der dukke to dobbeltgængere op, så slå %1 fra, eller fjern den.",
     "IGUI_NotAlone_MenuFollow": "Vent / Følg",
     "IGUI_NotAlone_MenuWait": "Vent",
     "IGUI_NotAlone_MenuComeMind": "Pas på huset / Kom med mig",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Følgeafstand",
     "IGUI_NotAlone_OptFollowCloseDist": "Kortere afstand",
     "IGUI_NotAlone_OptFollowFarDist": "Længere afstand",
+    "IGUI_NotAlone_UnitTiles": "felter",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Afstand til siden fra spilleren ved \"Tættere på\". Den samlede afstand indeholder 0.35 bagud.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Afstand til siden fra spilleren ved \"Længere væk\". Den samlede afstand indeholder 0.35 bagud.",
     "IGUI_NotAlone_OptDoorFollow": "Når hun følger dig",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Skæg",
     "IGUI_NotAlone_AppearanceSkin": "Hudtone",
     "IGUI_NotAlone_AppearanceFur": "Art",
+    "IGUI_NotAlone_AppearanceHuman": "Menneske",
     "IGUI_NotAlone_AppearanceAnimSet": "Animationssæt",
     "IGUI_NotAlone_AppearanceFace": "Ansigt",
     "IGUI_NotAlone_AppearanceHair": "Hår",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Stemmeliste mislykkedes: intet forespørgsels-id",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Stemmecachens levetid (dage, 0 = for altid)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Sletter gemte stemmeoptagelser, der er ældre end dette antal dage. 0 gemmer filerne op til grænsen på 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)",
-    "IGUI_NotAlone_UnitTiles": "felter"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)"
 }

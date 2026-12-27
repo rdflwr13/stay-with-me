@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 bærer for mye. Det lagrede inventaret har nådd grensen (%2 / %3 tegn). De siste endringene blir kanskje ikke lagret. Legg noe på lager eller fjern det.",
     "IGUI_NotAlone_CompatWarnOne": "%1 trengs ikke lenger. Stay With Me har nå denne A-Life-beskyttelsen selv, så du kan slå den av eller fjerne den.",
     "IGUI_NotAlone_CompatWarnMany": "%1 trengs ikke lenger. Stay With Me har nå denne A-Life-beskyttelsen selv, så du kan slå dem av eller fjerne dem.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 trengs ikke lenger. Stay With Me kan selv vise følgesvennen i bilsetet når sandkasseinnstillingen «Vis følgesvenn i bilsetet (enspiller)» er på. Med begge aktive kan det dukke opp to dobbeltgjengere. Pass på at innstillingen er på, og slå så av eller fjern %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 trengs ikke lenger. Stay With Me kan selv vise følgesvennen i bilsetet: tasten for dobbeltgjengeren i bilsetet (standard F7) slår det av eller på. Med begge aktive kan det dukke opp to dobbeltgjengere, så slå av eller fjern %1.",
     "IGUI_NotAlone_MenuFollow": "Vent / Følg",
     "IGUI_NotAlone_MenuWait": "Vent",
     "IGUI_NotAlone_MenuComeMind": "Pass på huset / Bli med meg",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Følgeavstand",
     "IGUI_NotAlone_OptFollowCloseDist": "Kortere avstand",
     "IGUI_NotAlone_OptFollowFarDist": "Lengre avstand",
+    "IGUI_NotAlone_UnitTiles": "ruter",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Avstand til siden fra spilleren ved «Nærmere». Den totale avstanden inkluderer 0.35 bakover.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Avstand til siden fra spilleren ved «Lenger unna». Den totale avstanden inkluderer 0.35 bakover.",
     "IGUI_NotAlone_OptDoorFollow": "Når hun følger deg",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Skjegg",
     "IGUI_NotAlone_AppearanceSkin": "Hudtone",
     "IGUI_NotAlone_AppearanceFur": "Art",
+    "IGUI_NotAlone_AppearanceHuman": "Menneske",
     "IGUI_NotAlone_AppearanceAnimSet": "Animasjonssett",
     "IGUI_NotAlone_AppearanceFace": "Ansikt",
     "IGUI_NotAlone_AppearanceHair": "Hår",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Stemmelisten mislyktes: ingen forespørsels-ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Levetid for lagret stemme (dager, 0 = alltid)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Sletter lagrede stemmeopptak som er eldre enn så mange dager. 0 beholder filene fram til grensen på 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)",
-    "IGUI_NotAlone_UnitTiles": "ruter"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)"
 }

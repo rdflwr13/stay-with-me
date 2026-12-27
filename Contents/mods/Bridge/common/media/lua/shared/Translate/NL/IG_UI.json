@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 draagt te veel. De opgeslagen inventaris heeft de limiet bereikt (%2 / %3 tekens). Recente wijzigingen worden mogelijk niet opgeslagen. Berg wat spullen op of haal ze weg.",
     "IGUI_NotAlone_CompatWarnOne": "%1 is niet meer nodig. Stay With Me bevat deze A-Life-bescherming nu zelf, dus je kunt hem uitzetten of verwijderen.",
     "IGUI_NotAlone_CompatWarnMany": "%1 zijn niet meer nodig. Stay With Me bevat deze A-Life-bescherming nu zelf, dus je kunt ze uitzetten of verwijderen.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 is niet meer nodig. Stay With Me kan je metgezel zelf op de autostoel tonen als de sandbox-instelling \"Metgezel op de autostoel tonen (singleplayer)\" aan staat. Als beide actief zijn, kunnen er twee dubbelgangers verschijnen. Controleer of de instelling aan staat en zet %1 daarna uit of verwijder het.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 is niet meer nodig. Stay With Me kan je metgezel zelf op de autostoel tonen: de toets voor de dubbelganger op de autostoel (standaard F7) zet dit aan of uit. Als beide actief zijn, kunnen er twee dubbelgangers verschijnen, dus schakel %1 uit of verwijder het.",
     "IGUI_NotAlone_MenuFollow": "Wachten / Volgen",
     "IGUI_NotAlone_MenuWait": "Wachten",
     "IGUI_NotAlone_MenuComeMind": "Op het huis passen / Kom met me mee",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Volgafstand",
     "IGUI_NotAlone_OptFollowCloseDist": "Kortere afstand",
     "IGUI_NotAlone_OptFollowFarDist": "Grotere afstand",
+    "IGUI_NotAlone_UnitTiles": "vakjes",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Zijwaartse afstand tot de speler bij \"Dichterbij\". De totale afstand bevat ook 0.35 naar achteren.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Zijwaartse afstand tot de speler bij \"Verder weg\". De totale afstand bevat ook 0.35 naar achteren.",
     "IGUI_NotAlone_OptDoorFollow": "Tijdens het volgen",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Baard",
     "IGUI_NotAlone_AppearanceSkin": "Huidskleur",
     "IGUI_NotAlone_AppearanceFur": "Soort",
+    "IGUI_NotAlone_AppearanceHuman": "Mens",
     "IGUI_NotAlone_AppearanceAnimSet": "Animatieset",
     "IGUI_NotAlone_AppearanceFace": "Gezicht",
     "IGUI_NotAlone_AppearanceHair": "Haar",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Stemmenlijst mislukt: geen verzoek-ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Bewaartijd van stemcache (dagen, 0 = altijd)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Verwijdert bewaarde stemopnamen die ouder zijn dan dit aantal dagen. 0 bewaart ze tot de limiet van 200 bestanden.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ruw)",
-    "IGUI_NotAlone_UnitTiles": "vakjes"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ruw)"
 }

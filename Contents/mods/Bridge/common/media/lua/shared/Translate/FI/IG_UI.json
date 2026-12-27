@@ -502,7 +502,7 @@
     "IGUI_NotAlone_InvWarnTruncated": "%1 kantaa liikaa. Tallennettu tavaraluettelo on saavuttanut rajan (%2 / %3 merkkiä). Viimeisimmät muutokset eivät ehkä tallennu. Vie tavaroita varastoon tai poista niitä.",
     "IGUI_NotAlone_CompatWarnOne": "%1 ei ole enää tarpeen. Stay With Me sisältää nyt tämän A-Life-suojauksen, joten voit poistaa sen käytöstä tai kokonaan.",
     "IGUI_NotAlone_CompatWarnMany": "%1 eivät ole enää tarpeen. Stay With Me sisältää nyt tämän A-Life-suojauksen, joten voit poistaa ne käytöstä tai kokonaan.",
-    "IGUI_NotAlone_CompatWarnSeat": "%1 ei ole enää tarpeen. Stay With Me voi näyttää kumppanin auton istuimella itse, kun hiekkalaatikkoasetus ”Näytä kumppani auton istuimella (yksinpeli)” on päällä. Jos molemmat ovat käytössä, voi ilmestyä kaksi kaksoisolentoa. Varmista, että asetus on päällä, ja poista sitten käytöstä: %1.",
+    "IGUI_NotAlone_CompatWarnSeat": "%1 ei ole enää tarpeen. Stay With Me voi näyttää kumppanin auton istuimella itse: istuimen kaksoisolennon näppäin (oletus F7) kytkee sen päälle tai pois. Jos molemmat ovat käytössä, voi ilmestyä kaksi kaksoisolentoa, joten poista käytöstä tai kokonaan: %1.",
     "IGUI_NotAlone_MenuFollow": "Odota / Seuraa",
     "IGUI_NotAlone_MenuWait": "Odota",
     "IGUI_NotAlone_MenuComeMind": "Vahdi taloa / Tule mukaani",
@@ -534,6 +534,7 @@
     "IGUI_NotAlone_SettingsFollowing": "Seuraamisetäisyys",
     "IGUI_NotAlone_OptFollowCloseDist": "Lyhyempi etäisyys",
     "IGUI_NotAlone_OptFollowFarDist": "Pidempi etäisyys",
+    "IGUI_NotAlone_UnitTiles": "ruutua",
     "IGUI_NotAlone_OptFollowCloseDistTip": "Sivusuuntainen etäisyys pelaajasta, kun valittuna on ”Lähemmäs”. Kokonaisetäisyyteen kuuluu 0.35 taaksepäin.",
     "IGUI_NotAlone_OptFollowFarDistTip": "Sivusuuntainen etäisyys pelaajasta, kun valittuna on ”Kauemmas”. Kokonaisetäisyyteen kuuluu 0.35 taaksepäin.",
     "IGUI_NotAlone_OptDoorFollow": "Seuratessa",
@@ -615,6 +616,7 @@
     "IGUI_NotAlone_AppearanceBeard": "Parta",
     "IGUI_NotAlone_AppearanceSkin": "Ihonväri",
     "IGUI_NotAlone_AppearanceFur": "Laji",
+    "IGUI_NotAlone_AppearanceHuman": "Ihminen",
     "IGUI_NotAlone_AppearanceAnimSet": "Animaatiosarja",
     "IGUI_NotAlone_AppearanceFace": "Kasvot",
     "IGUI_NotAlone_AppearanceHair": "Hiukset",
@@ -1090,6 +1092,5 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Ääniluettelon haku epäonnistui: ei pyynnön tunnusta",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Tallennetun äänen säilytys (päiviä, 0 = aina)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Poistaa tallennetut äänitiedostot, jotka ovat tätä vanhempia päivinä. 0 säilyttää tiedostot 200 tiedoston rajaan asti.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raaka)",
-    "IGUI_NotAlone_UnitTiles": "ruutua"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raaka)"
 }
