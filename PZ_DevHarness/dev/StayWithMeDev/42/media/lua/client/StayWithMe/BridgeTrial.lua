@@ -895,6 +895,7 @@ local PINNED = {
     indoorpinned = { bridge = { 6514, 5264 }, player = { 6511, 5260 }, zombies = { 6514, 5267 } },
     indoorpinned2 = { bridge = { 6520, 5261 }, player = { 6517, 5260 }, zombies = { 6519, 5262 } },
     indoorstairsbottom = { bridge = { 6430, 5304 }, player = { 6428, 5305 }, zombies = { 6431, 5302 } },
+    stairsdown = { bridge = { 6426, 5304 }, player = { 6425, 5304 }, zombieGroups = { { 6427, 5308, 3 }, { 6425, 5301, 3 } } },
     boxedin = { bridge = { 6466, 5209 }, player = { 6466, 5205 }, zombies = { 6472, 5209 } },
     obstacles = { bridge = { 6481, 5210 }, player = { 6480, 5204 }, zombies = { 6485, 5210 } },
     obstacles2 = { bridge = { 11736, 6931 }, player = { 11731, 6929 }, zombies = { 11740, 6932 } },
@@ -986,12 +987,12 @@ local function buildDevChecks(state)
     }
 end
 
-function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstacles2, corneredOneWall, boxedIn, cornered2, indoorCornered, indoorCornered2, indoorCornered3, indoorCornered45, fence2, indoorPinned, indoorPinned2, indoorStairsBottom)
+function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstacles2, corneredOneWall, boxedIn, cornered2, indoorCornered, indoorCornered2, indoorCornered3, indoorCornered45, fence2, indoorPinned, indoorPinned2, indoorStairsBottom, stairsDown)
     count = count or 3
     local obstacleMode = obstacles == true or obstacles2 == true
-    local tag = indoorStairsBottom and "BRIDGE_1V3_INDOOR_STAIRS_BOTTOM" or indoorPinned2 and "BRIDGE_1V3_INDOOR_PINNED2" or indoorPinned and "BRIDGE_1V3_INDOOR_PINNED" or fence2 and "BRIDGE_1V3_FENCE2" or indoorCornered45 and "BRIDGE_1V3_INDOOR_CORNERED45" or indoorCornered3 and "BRIDGE_1V3_INDOOR_CORNERED3" or indoorCornered2 and "BRIDGE_1V3_INDOOR_CORNERED2" or indoorCornered and "BRIDGE_1V3_INDOOR_CORNERED" or cornered2 and "BRIDGE_1V3_CORNERED2" or boxedIn and "BRIDGE_1V3_BOXEDIN" or corneredOneWall and "BRIDGE_1V3_CORNERED_ONEWALL" or fence and "BRIDGE_1V3_FENCE" or (indoor and "BRIDGE_1V3_INDOOR" or (wall and "BRIDGE_1V3_WALL" or (cornered and "BRIDGE_1V3_CORNERED" or (obstacles2 and "BRIDGE_1V3_OBSTACLES2" or (obstacles and "BRIDGE_1V3_OBSTACLES" or (count == 5 and "BRIDGE_1V5" or "BRIDGE_1V3"))))))
+    local tag = stairsDown and "BRIDGE_1V3_STAIRS_DOWN" or indoorStairsBottom and "BRIDGE_1V3_INDOOR_STAIRS_BOTTOM" or indoorPinned2 and "BRIDGE_1V3_INDOOR_PINNED2" or indoorPinned and "BRIDGE_1V3_INDOOR_PINNED" or fence2 and "BRIDGE_1V3_FENCE2" or indoorCornered45 and "BRIDGE_1V3_INDOOR_CORNERED45" or indoorCornered3 and "BRIDGE_1V3_INDOOR_CORNERED3" or indoorCornered2 and "BRIDGE_1V3_INDOOR_CORNERED2" or indoorCornered and "BRIDGE_1V3_INDOOR_CORNERED" or cornered2 and "BRIDGE_1V3_CORNERED2" or boxedIn and "BRIDGE_1V3_BOXEDIN" or corneredOneWall and "BRIDGE_1V3_CORNERED_ONEWALL" or fence and "BRIDGE_1V3_FENCE" or (indoor and "BRIDGE_1V3_INDOOR" or (wall and "BRIDGE_1V3_WALL" or (cornered and "BRIDGE_1V3_CORNERED" or (obstacles2 and "BRIDGE_1V3_OBSTACLES2" or (obstacles and "BRIDGE_1V3_OBSTACLES" or (count == 5 and "BRIDGE_1V5" or "BRIDGE_1V3"))))))
     local finished = false
-    local state = { zombies = {}, targetingMax = 0, samples = 0, count = count, tag = tag, wall = wall == true, indoor = indoor == true, fence = fence == true, cornered = cornered == true, corneredOneWall = corneredOneWall == true, boxedIn = boxedIn == true, cornered2 = cornered2 == true, indoorCornered = indoorCornered == true, indoorCornered2 = indoorCornered2 == true, indoorCornered3 = indoorCornered3 == true, indoorCornered45 = indoorCornered45 == true, fence2 = fence2 == true, indoorPinned = indoorPinned == true, indoorPinned2 = indoorPinned2 == true, indoorStairsBottom = indoorStairsBottom == true, obstacles = obstacleMode, obstacles2 = obstacles2 == true,
+    local state = { zombies = {}, targetingMax = 0, samples = 0, count = count, tag = tag, wall = wall == true, indoor = indoor == true, fence = fence == true, cornered = cornered == true, corneredOneWall = corneredOneWall == true, boxedIn = boxedIn == true, cornered2 = cornered2 == true, indoorCornered = indoorCornered == true, indoorCornered2 = indoorCornered2 == true, indoorCornered3 = indoorCornered3 == true, indoorCornered45 = indoorCornered45 == true, fence2 = fence2 == true, indoorPinned = indoorPinned == true, indoorPinned2 = indoorPinned2 == true, indoorStairsBottom = indoorStairsBottom == true, stairsDown = stairsDown == true, obstacles = obstacleMode, obstacles2 = obstacles2 == true,
         counters = { eventsThisTick = 0, maxEventsPerTick = 0, shoveStarts = 0, shoveHits = 0, shoveTargetsMax = 0,
             shoveRequests = 0, swingStarts = 0, attackRequests = 0, hits = 0, retreats = 0, retreatDecisions = 0,
             targetSwitches = 0, flips = 0, retreatStreak = 0, maxRetreatStreak = 0,
@@ -1150,7 +1151,17 @@ function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstac
             if bd ~= nil and type(bd.RestoreToFullHealth) == "function" then bd:RestoreToFullHealth() end
         end)
         pcall(function() body:getStats():set(CharacterStat.ENDURANCE, 1.0) end)
-        if state.zx ~= nil then
+        if state.zg ~= nil then
+            for _, group in ipairs(state.zg) do
+                local ok, list = pcall(addZombiesInOutfit, group[1], group[2], state.pz, group[3], "Naked", 0,
+                    false, false, false, false, false, false, 1)
+                if ok and list ~= nil then
+                    for i = 0, list:size() - 1 do
+                        table.insert(state.zombies, list:get(i))
+                    end
+                end
+            end
+        elseif state.zx ~= nil then
             local ok, list = pcall(addZombiesInOutfit, state.zx, state.zy, state.pz, count, "Naked", 0,
                 false, false, false, false, false, false, 1)
             if ok and list ~= nil then
@@ -1168,7 +1179,7 @@ function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstac
                 end
             end
         end
-        if state.zx == nil then
+        if state.zx == nil and state.zg == nil then
             local spots = trialSpots(count)
             for i = 1, #state.zombies do
                 if spots[i] ~= nil then
@@ -1489,12 +1500,15 @@ function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstac
     local p = getSpecificPlayer(0)
     protectPlayer(p)
     local pz = math.floor(p:getZ())
-    local pinned = indoorStairsBottom and PINNED.indoorstairsbottom or indoorPinned2 and PINNED.indoorpinned2 or indoorPinned and PINNED.indoorpinned or fence2 and PINNED.fence2 or indoorCornered45 and PINNED.indoorcornered45 or indoorCornered3 and PINNED.indoorcornered3 or indoorCornered2 and PINNED.indoorcornered2 or indoorCornered and PINNED.indoorcornered or cornered2 and PINNED.cornered2 or boxedIn and PINNED.boxedin or corneredOneWall and PINNED.corneredonewall or fence and PINNED.fence or (indoor and PINNED.indoor or (wall and PINNED.wall or (cornered and PINNED.cornered or (obstacles2 and PINNED.obstacles2 or (obstacles and PINNED.obstacles or PINNED.trial)))))
+    local pinned = stairsDown and PINNED.stairsdown or indoorStairsBottom and PINNED.indoorstairsbottom or indoorPinned2 and PINNED.indoorpinned2 or indoorPinned and PINNED.indoorpinned or fence2 and PINNED.fence2 or indoorCornered45 and PINNED.indoorcornered45 or indoorCornered3 and PINNED.indoorcornered3 or indoorCornered2 and PINNED.indoorcornered2 or indoorCornered and PINNED.indoorcornered or cornered2 and PINNED.cornered2 or boxedIn and PINNED.boxedin or corneredOneWall and PINNED.corneredonewall or fence and PINNED.fence or (indoor and PINNED.indoor or (wall and PINNED.wall or (cornered and PINNED.cornered or (obstacles2 and PINNED.obstacles2 or (obstacles and PINNED.obstacles or PINNED.trial)))))
     if pinned ~= nil then
         state.ax, state.ay = pinned.bridge[1], pinned.bridge[2]
         state.px, state.py = pinned.player[1], pinned.player[2]
         if pinned.zombies ~= nil then
             state.zx, state.zy = pinned.zombies[1], pinned.zombies[2]
+        end
+        if pinned.zombieGroups ~= nil then
+            state.zg = pinned.zombieGroups
         end
     else
         state.ax, state.ay = findArena(p)
