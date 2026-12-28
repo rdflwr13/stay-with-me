@@ -1165,6 +1165,17 @@ function Bridge.run(line)
         return "zscan status|tags|why|near|trace|debug|on|off|reset|selftest"
     end
 
+    if cmd == "memo" then
+        if BridgeMemo == nil then return "memo not loaded" end
+        local sub = parts[3]
+        if sub == nil or sub == "status" then return BridgeMemo.statusText() end
+        if sub == "reset" then return BridgeMemo.reset() end
+        if sub == "selftest" then return BridgeMemo.selftest() end
+        if sub == "on" then return BridgeMemo.setOn and BridgeMemo.setOn(true) or "memo on" end
+        if sub == "off" then return BridgeMemo.setOn and BridgeMemo.setOn(false) or "memo off" end
+        return "memo status|reset|selftest|on|off"
+    end
+
     if cmd == "homecache" then
         if BridgeHomeCache == nil then return "homecache not loaded" end
         local sub = parts[3]
@@ -1345,6 +1356,7 @@ function Bridge.diagLines()
         end)
         add("pose", Bridge.pose and Bridge.pose.anim or "none")
         pcall(function() add("zscan", BridgeZScan.diagLine()) end)
+        pcall(function() add("memo", BridgeMemo.diagLine()) end)
         add("target", Bridge.target and string.format("%.1f %.1f %.0f", Bridge.target.x, Bridge.target.y, Bridge.target.z) or "none")
 
         pcall(function() add("car", BridgeCar.describe() .. (Bridge.store and Bridge.store.left and " left=1" or "")) end)

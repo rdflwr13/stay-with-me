@@ -3085,10 +3085,21 @@ local function stepNeedsClimbImpl(a, b)
     return a:getWindowTo(b) ~= nil or a:getWindowFrameTo(b) ~= nil or a:isHoppableTo(b)
 end
 
-local function stepNeedsClimb(a, b)
-    local ok, yes = pcall(stepNeedsClimbImpl, a, b)
+local CLIMB_STEP_OPTS = { ttl = 1, cellBound = true, max = 128 }
+local climbStepA, climbStepB
+local function stepNeedsClimbBuild()
+    local ok, yes = pcall(stepNeedsClimbImpl, climbStepA, climbStepB)
     if not ok then return false end
     return yes and true or false
+end
+
+local function stepNeedsClimb(a, b)
+    climbStepA, climbStepB = a, b
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and a ~= nil and b ~= nil then
+        return memo.getFor("move.climb", a, b, stepNeedsClimbBuild, CLIMB_STEP_OPTS) == true
+    end
+    return stepNeedsClimbBuild()
 end
 
 
@@ -3105,7 +3116,9 @@ local function engineBlockedImpl(a, b)
     return a:testCollideAdjacentAdvanced(b:getX() - a:getX(), b:getY() - a:getY(), 0, false) == true
 end
 
-local function engineBlocked(a, b)
+local blockedStepA, blockedStepB
+local function engineBlockedBuild()
+    local a, b = blockedStepA, blockedStepB
     if BridgeMove.engineTest == nil then
         local has = false
         pcall(function() has = a.testCollideAdjacentAdvanced ~= nil end)
@@ -3115,6 +3128,16 @@ local function engineBlocked(a, b)
     if not BridgeMove.engineTest then return false end
     local ok, blocked = pcall(engineBlockedImpl, a, b)
     return ok and blocked == true
+end
+
+local function engineBlocked(a, b)
+    if a == nil or b == nil then return false end
+    blockedStepA, blockedStepB = a, b
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" then
+        return memo.getFor("move.engine", a, b, engineBlockedBuild, CLIMB_STEP_OPTS) == true
+    end
+    return engineBlockedBuild()
 end
 BridgeMove.engineBlocked = engineBlocked
 
@@ -3175,21 +3198,38 @@ local function lineClearImpl(body, gx, gy, gz)
     return true
 end
 
-MEM.lcTick, MEM.lcBody, MEM.lcKX, MEM.lcKY, MEM.lcKZ, MEM.lcVal = nil, nil, nil, nil, nil, false
+local LINECLEAR_OPTS = { ageKind = "moveGeom", cellBound = true, max = 128, tag = "move.lineClear" }
+local lcBody, lcGx, lcGy, lcGz
+
+local function lineClearBuild()
+    local ok, clear = pcall(lineClearImpl, lcBody, lcGx, lcGy, lcGz)
+    return ok and clear == true
+end
 
 function BridgeMove.lineClear(body, gx, gy, gz)
     if body == nil or gx == nil or gy == nil then return false end
-    local tick = Bridge.tick or 0
+    lcBody, lcGx, lcGy, lcGz = body, gx, gy, gz
+    local memo = BridgeMemo
+    if memo == nil or type(memo.getFor) ~= "function" or type(memo.k) ~= "function" then
+        return lineClearBuild()
+    end
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
     local kx = math.floor(gx * 10 + 0.5)
     local ky = math.floor(gy * 10 + 0.5)
     local kz = math.floor((gz or 0) * 10 + 0.5)
-    if MEM.lcTick == tick and MEM.lcBody == body and MEM.lcKX == kx and MEM.lcKY == ky and MEM.lcKZ == kz then
-        return MEM.lcVal
-    end
-    local ok, clear = pcall(lineClearImpl, body, gx, gy, gz)
-    local v = ok and clear == true
-    MEM.lcTick, MEM.lcBody, MEM.lcKX, MEM.lcKY, MEM.lcKZ, MEM.lcVal = tick, body, kx, ky, kz, v
-    return v
+    local sub = memo.k(math.floor(bx), math.floor(by), math.floor(bz),
+        math.floor(bx * 10 + 0.5), math.floor(by * 10 + 0.5), kx, ky, kz)
+    return memo.getFor("move.lineClear", body, sub, lineClearBuild, LINECLEAR_OPTS) == true
+end
+
+function BridgeMove.invalidateGeom()
+    local memo = BridgeMemo
+    if memo == nil or type(memo.invalidate) ~= "function" then return end
+    memo.invalidate("move.lineClear")
+    memo.invalidate("move.footBody")
+    memo.invalidate("move.edge")
+    memo.invalidate("move.climb")
+    memo.invalidate("move.engine")
 end
 
 local WALK_REACH_DIRS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
@@ -3546,6 +3586,7 @@ function BridgeMove.toggleDoor(body, door, kind)
         BridgeMove.doorState[dkey] = { open = not wasOpen, at = Bridge.time }
     end
     if open == wasOpen then return false end
+    BridgeMove.invalidateGeom()
     return true
 end
 
@@ -4296,6 +4337,7 @@ local WINDOW_CLOSE_MS = 900
 
 function BridgeMove.noteWindowOpened(body, object, behind, byHer)
     if object == nil then return end
+    BridgeMove.invalidateGeom()
     local mine = byHer == true
     local explicit = BridgeTask ~= nil and BridgeTask.active and BridgeTask.kind == "closeWindows"
     if not explicit then
@@ -4356,6 +4398,7 @@ function BridgeMove.toggleWindow(body, obj)
     pcall(function() obj:ToggleWindow(body) end)
     local nowOpen = wasOpen
     pcall(function() nowOpen = obj:IsOpen() == true end)
+    if nowOpen ~= wasOpen and BridgeMove.invalidateGeom ~= nil then BridgeMove.invalidateGeom() end
     return nowOpen ~= wasOpen
 end
 
@@ -4631,6 +4674,7 @@ function BridgeMove.climbStep(body)
         BridgeMove.pendingClimb = nil
         BridgeMove.climbUntil = Bridge.time + 150
         BridgeMove.gapWay = nil
+        BridgeMove.invalidateGeom()
         climbEv("started")
         return true
     end
@@ -4813,7 +4857,7 @@ BridgeMove.backBlocked = backBlocked
 
 
 
-function BridgeMove.edgeBetween(body, a, b)
+local function edgeBetweenImpl(body, a, b)
     if a == nil or b == nil or a:getZ() ~= b:getZ() then return nil end
     local w = nil
     pcall(function() w = a:getWindowTo(b) end)
@@ -4875,6 +4919,30 @@ function BridgeMove.edgeBetween(body, a, b)
         return "tall", tall
     end
     return nil
+end
+
+local EDGE_OPTS = { ageKind = "moveGeom", cellBound = true, max = 128, tag = "move.edge" }
+local EDGE_NIL_BODY = {}
+local egBody, egA, egB
+
+local function edgeBetweenBuild()
+    local kind, obj = edgeBetweenImpl(egBody, egA, egB)
+    return { kind or false, obj }
+end
+
+function BridgeMove.edgeBetween(body, a, b)
+    if a == nil or b == nil or a:getZ() ~= b:getZ() then return nil end
+    egBody, egA, egB = body, a, b
+    local memo = BridgeMemo
+    if memo == nil or type(memo.getFor) ~= "function" or type(memo.k) ~= "function" then
+        local kind, obj = edgeBetweenImpl(body, a, b)
+        if kind == nil then return nil end
+        return kind, obj
+    end
+    local sub = memo.k(a:getX(), a:getY(), a:getZ(), b:getX(), b:getY(), b:getZ())
+    local res = memo.getFor("move.edge", body ~= nil and body or EDGE_NIL_BODY, sub, edgeBetweenBuild, EDGE_OPTS)
+    if res == nil or res[1] == false then return nil end
+    return res[1], res[2]
 end
 
 
@@ -6091,6 +6159,7 @@ function BridgeMove.glassStep(body, object)
     else
         log("window glass queued for clean-up before climbing")
     end
+    BridgeMove.invalidateGeom()
     return false
 end
 
@@ -6116,6 +6185,7 @@ function BridgeMove.handleObstacle(body)
             if window ~= nil and not window:IsOpen() and not window:isSmashed() then
                 pcall(function() window:ToggleWindow(body) end)
                 pcall(function() body:playSound("OpenWindow") end)
+                BridgeMove.invalidateGeom()
             end
             pcall(function() opened = window ~= nil and (window:IsOpen() or window:isSmashed()) end)
             if window ~= nil and not opened then

@@ -42,6 +42,29 @@ local STAIR_BOTTOM_RADIUS = 3.0
 local STAIR_BOTTOM_SAFE_R = 0.9
 local approachInfoD, approachInfoHp, approachInfoSt, approachInfoLast = nil, nil, nil, nil
 
+local function memoGetFor(ns, obj, sub, build, opts)
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" then return memo.getFor(ns, obj, sub, build, opts) end
+    return build()
+end
+
+local MEMO_STATIC = { ageKind = "meleeStatic", cellBound = true, max = 64 }
+local MEMO_TICK = { ttl = 1, cellBound = true, max = 128 }
+
+local function clearMeleeMemo()
+    local memo = BridgeMemo
+    if memo == nil or type(memo.invalidate) ~= "function" then return end
+    memo.invalidate("melee.openings")
+    memo.invalidate("melee.kitchen")
+    memo.invalidate("melee.stairNear")
+    memo.invalidate("melee.stairStep")
+    memo.invalidate("melee.routeExit")
+    memo.invalidate("melee.pin")
+    memo.invalidate("melee.vault")
+    memo.invalidate("melee.fence")
+    memo.invalidate("melee.valid")
+end
+
 local function goTowardTarget(body, t)
     BridgeMove.goToward(body, t:getX(), t:getY(), t:getZ(), true)
 end
@@ -281,21 +304,14 @@ local function stairDownFace(body, S, dnX, dnY)
 end
 
 local indoorDiag = {}
-local extOpenHit = { tick = nil, bld = nil, z = nil, list = nil }
 local function exteriorOpeningsFor(bld, z)
     if bld == nil or BridgeDoors == nil or type(BridgeDoors.exteriorOpenings) ~= "function" then return nil end
     local zf = math.floor(z or 0)
-    local tick = Bridge ~= nil and Bridge.tick or nil
-    if tick ~= nil and extOpenHit.tick == tick and extOpenHit.bld == bld and extOpenHit.z == zf then
-        return extOpenHit.list
-    end
-    local ok, opens = pcall(BridgeDoors.exteriorOpenings, bld, zf)
-    if not ok then logErrorOnce("BridgeDoors.exteriorOpenings", opens) end
-    local list = (ok and opens) or {}
-    if tick ~= nil then
-        extOpenHit.tick, extOpenHit.bld, extOpenHit.z, extOpenHit.list = tick, bld, zf, list
-    end
-    return list
+    return memoGetFor("melee.openings", bld, zf, function()
+        local ok, opens = pcall(BridgeDoors.exteriorOpenings, bld, zf)
+        if not ok then logErrorOnce("BridgeDoors.exteriorOpenings", opens) end
+        return (ok and opens) or {}
+    end, MEMO_STATIC)
 end
 function indoorDiag.roomName(sq)
     if sq == nil then return nil end
@@ -422,8 +438,6 @@ function indoorDiag.pushCenter(S, t)
     return cx / n, cy / n, n
 end
 
-local kitchenScanHit = {}
-local kitchenScanN = 0
 function indoorDiag.findKitchen(building, z, tx, ty)
     if building == nil then return nil end
     local def = nil
@@ -432,10 +446,9 @@ function indoorDiag.findKitchen(building, z, tx, ty)
     local x1, y1, x2, y2 = def:getX(), def:getY(), def:getX2(), def:getY2()
     if (x2 - x1 + 1) * (y2 - y1 + 1) > 3600 then return nil end
     local key = tostring(x1) .. "," .. tostring(y1) .. "," .. tostring(x2) .. "," .. tostring(y2) .. "|" .. tostring(z)
-    local scan = kitchenScanHit[key]
-    if scan == nil then
-        local cell = getCell()
-        if cell == nil then return nil end
+    local cell = getCell()
+    if cell == nil then return nil end
+    local function buildKitchen()
         local squares = {}
         local cx, cy, n = 0.5, 0.5, 0
         local label, rname = nil, nil
@@ -461,17 +474,14 @@ function indoorDiag.findKitchen(building, z, tx, ty)
                 end
             end
         end
-        if n == 0 then
-            scan = {}
-        else
-            scan = { squares = squares, cx = cx / n, cy = cy / n, label = label, rname = rname }
-        end
-        kitchenScanN = kitchenScanN + 1
-        if kitchenScanN > 64 then
-            kitchenScanHit = {}
-            kitchenScanN = 1
-        end
-        kitchenScanHit[key] = scan
+        if n == 0 then return {} end
+        return { squares = squares, cx = cx / n, cy = cy / n, label = label, rname = rname }
+    end
+    local scan
+    if BridgeMemo ~= nil and type(BridgeMemo.get) == "function" then
+        scan = BridgeMemo.get("melee.kitchen", key, buildKitchen, MEMO_STATIC)
+    else
+        scan = buildKitchen()
     end
     if scan.squares == nil or #scan.squares == 0 then return nil end
     local cx, cy = scan.cx, scan.cy
@@ -619,44 +629,45 @@ function indoorDiag.fallbackKitchen(body, t, S, bK, gz)
     return k
 end
 
-local stairNearHit = { tick = nil, body = nil, lim = nil, val = false }
 function indoorDiag.stairNear(body, bK, maxDist)
     if body == nil or bK == nil or bK == -1 then return false end
     local lim = maxDist or 1.6
-    local tick = Bridge ~= nil and Bridge.tick or nil
-    if tick ~= nil and stairNearHit.tick == tick and stairNearHit.body == body and stairNearHit.lim == lim then
-        return stairNearHit.val
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
+    local sub
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" then
+        sub = memo.k(math.floor(bx), math.floor(by), math.floor(bz), bK, lim)
+    else
+        sub = nil
     end
-    local val = false
-    local cell = getCell()
-    if cell ~= nil then
-        local bx, by = body:getX(), body:getY()
-        local z0 = math.floor(body:getZ() + 0.001)
-        local r = math.ceil(lim + 0.5)
-        local cx0, cy0 = math.floor(bx), math.floor(by)
-        local layers = { z0 }
-        if z0 >= 1 then layers[2] = z0 - 1 end
-        for li = 1, #layers do
-            local layer = layers[li]
-            for sy = cy0 - r, cy0 + r do
-                for sx = cx0 - r, cx0 + r do
-                    local sq = cell:getGridSquare(sx, sy, layer)
-                    if sq ~= nil and sq.HasStairs ~= nil and sq:HasStairs() then
-                        local nx = math.max(sx, math.min(bx, sx + 1))
-                        local ny = math.max(sy, math.min(by, sy + 1))
-                        local dx, dy = bx - nx, by - ny
-                        if dx * dx + dy * dy <= lim * lim then val = true break end
+    return memoGetFor("melee.stairNear", body, sub, function()
+        local val = false
+        local cell = getCell()
+        if cell ~= nil then
+            local z0 = math.floor(bz + 0.001)
+            local r = math.ceil(lim + 0.5)
+            local cx0, cy0 = math.floor(bx), math.floor(by)
+            local layers = { z0 }
+            if z0 >= 1 then layers[2] = z0 - 1 end
+            for li = 1, #layers do
+                local layer = layers[li]
+                for sy = cy0 - r, cy0 + r do
+                    for sx = cx0 - r, cx0 + r do
+                        local sq = cell:getGridSquare(sx, sy, layer)
+                        if sq ~= nil and sq.HasStairs ~= nil and sq:HasStairs() then
+                            local nx = math.max(sx, math.min(bx, sx + 1))
+                            local ny = math.max(sy, math.min(by, sy + 1))
+                            local dx, dy = bx - nx, by - ny
+                            if dx * dx + dy * dy <= lim * lim then val = true break end
+                        end
                     end
+                    if val then break end
                 end
                 if val then break end
             end
-            if val then break end
         end
-    end
-    if tick ~= nil then
-        stairNearHit.tick, stairNearHit.body, stairNearHit.lim, stairNearHit.val = tick, body, lim, val
-    end
-    return val
+        return val == true
+    end, MEMO_STATIC)
 end
 
 local function stairStepForImpl(body, red, t, S, bK, gz, now, descent)
@@ -1079,21 +1090,18 @@ local function stairStepForImpl(body, red, t, S, bK, gz, now, descent)
     return best
 end
 
-local stairStepHit = { tick = nil, body = nil, target = nil, S = nil, bK = nil, gz = nil, descent = false, val = nil }
 function indoorDiag.stairStepFor(body, red, t, S, bK, gz, now, descent)
-    local tick = Bridge ~= nil and Bridge.tick or nil
     local isDescent = descent == true
-    if tick ~= nil and stairStepHit.tick == tick and stairStepHit.body == body and stairStepHit.target == t
-            and stairStepHit.S == S and stairStepHit.bK == bK and stairStepHit.gz == gz
-            and stairStepHit.descent == isDescent then
-        return stairStepHit.val
+    local sub = tostring(t) .. "|" .. tostring(S) .. "|" .. tostring(bK) .. "|" .. tostring(gz)
+        .. "|" .. (isDescent and "d" or "u")
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" and body ~= nil then
+        sub = memo.k(tostring(t), tostring(S), bK, gz, isDescent and 1 or 0,
+            math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
     end
-    local val = stairStepForImpl(body, red, t, S, bK, gz, now, descent)
-    if tick ~= nil then
-        stairStepHit.tick, stairStepHit.body, stairStepHit.target, stairStepHit.S = tick, body, t, S
-        stairStepHit.bK, stairStepHit.gz, stairStepHit.descent, stairStepHit.val = bK, gz, isDescent, val
-    end
-    return val
+    return memoGetFor("melee.stairStep", body, sub, function()
+        return stairStepForImpl(body, red, t, S, bK, gz, now, descent)
+    end, MEMO_TICK)
 end
 
 local function faceOff(body, x, y)
@@ -1252,8 +1260,6 @@ function BridgeMelee.blacklistCheck(z, body, red, engageRed)
     return true
 end
 
-local validAt, validZ, validBody, validRed, validMode, validValue = nil, nil, nil, nil, nil, false
-
 local function validTargetUncached(z, body, red, mode)
     mode = mode or BridgeMelee.mode()
     if z == nil then return false end
@@ -1341,32 +1347,33 @@ end
 
 function BridgeMelee.validTarget(z, body, red, mode)
     mode = mode or BridgeMelee.mode()
-    local tick = Bridge.time or 0
-    if validAt == tick and validZ == z and validBody == body and validRed == red and validMode == mode then
-        return validValue
+    local sub = tostring(body) .. "|" .. tostring(red) .. "|" .. tostring(mode)
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" then
+        sub = memo.k(tostring(body), tostring(red), tostring(mode))
     end
-    local v = validTargetUncached(z, body, red, mode)
-    validAt, validZ, validBody, validRed, validMode, validValue = tick, z, body, red, mode, v
-    return v
+    return memoGetFor("melee.valid", z, sub, function()
+        return validTargetUncached(z, body, red, mode) == true
+    end, MEMO_TICK) == true
 end
 
-local enemyStateHit = {}
 local function enemyState(z)
     if z == nil then return "", false, false end
-    local tick = Bridge ~= nil and Bridge.tick or nil
-    if tick ~= nil and enemyStateHit.tick == tick and enemyStateHit.map ~= nil then
-        local hit = enemyStateHit.map[z]
-        if hit ~= nil then return hit.act, hit.prone, hit.attack end
-    end
     local st = ""
-    local ok, now = pcall(z.getActionStateName, z)
-    if ok and now ~= nil then st = tostring(now) end
+    if BridgeZScan ~= nil and type(BridgeZScan.action) == "function" then
+        st = BridgeZScan.action(z)
+        if st == "?" then st = "" end
+    else
+        local ok, now = pcall(z.getActionStateName, z)
+        if ok and now ~= nil then st = tostring(now) end
+    end
     local prone = st == "falldown" or st == "knockdown" or st == "onground"
         or st == "sitonground" or string.sub(st, 1, 5) == "getup"
-    local attack = st == "attack"
-    if tick ~= nil then
-        if enemyStateHit.tick ~= tick then enemyStateHit.tick, enemyStateHit.map = tick, {} end
-        enemyStateHit.map[z] = { act = st, prone = prone, attack = attack }
+    local attack
+    if BridgeZScan ~= nil and type(BridgeZScan.attack) == "function" then
+        attack = BridgeZScan.attack(z) == true
+    else
+        attack = st == "attack"
     end
     return st, prone, attack
 end
@@ -1391,8 +1398,11 @@ local function selectThreat(body, red, mode, S)
             if e.z ~= nil then
                 local isFloor = e.downed == true or e.kind == "downed" or e.danger ~= true
                 if not isFloor then
-                    local _, proneE = enemyState(e.z)
-                    isFloor = proneE == true
+                    if e.proneAsn ~= nil then isFloor = e.proneAsn == true
+                    else
+                        local _, proneE = enemyState(e.z)
+                        isFloor = proneE == true
+                    end
                 end
                 if isFloor then floorCount = floorCount + 1 end
             end
@@ -1404,8 +1414,11 @@ local function selectThreat(body, red, mode, S)
                 if e.z ~= nil and e.x ~= nil and e.y ~= nil then
                     local isFloor = e.downed == true or e.kind == "downed" or e.danger ~= true
                     if not isFloor then
-                        local _, proneE = enemyState(e.z)
-                        isFloor = proneE == true
+                        if e.proneAsn ~= nil then isFloor = e.proneAsn == true
+                        else
+                            local _, proneE = enemyState(e.z)
+                            isFloor = proneE == true
+                        end
                     end
                     floorPos[i] = { z = e.z, x = e.x, y = e.y, floor = isFloor,
                         standing = (not isFloor and e.danger == true) }
@@ -1433,7 +1446,12 @@ local function selectThreat(body, red, mode, S)
             npc = false
         end
         local score = dSelf
-        local actState, proneNow = enemyState(z)
+        local actState, proneNow
+        if e ~= nil and e.act ~= nil then
+            actState, proneNow = e.act, e.proneAsn == true
+        else
+            actState, proneNow = enemyState(z)
+        end
         if M ~= nil and M.pub ~= nil and M.pub.target == z and not proneNow then score = score - 0.45 end
         if actState == "attack" then score = score - 0.5 end
         if proneNow then score = score + 0.9 end
@@ -1526,7 +1544,7 @@ local function selectThreat(body, red, mode, S)
                     banned = okBan and banRes == true
                 end
                 local busy = false
-                if e.kind == "standing" and enemyState(z) == "thump" then
+                if e.kind == "standing" and (e.thump == true or (e.thump == nil and enemyState(z) == "thump")) then
                     busy = BridgeFight.barrierSide(z, body)
                 end
                 local isRemote = e.npc ~= true and BridgeFight.remoteZombie(z)
@@ -1634,8 +1652,10 @@ local function selectThreat(body, red, mode, S)
                             if dx * dx + dy * dy <= 4.0 then
                                 total = total + 1
                                 if e.downed == true or e.kind == "downed" then
-                                    local act = enemyState(e.z)
-                                    if string.sub(act, 1, 5) == "getup" then getup = getup + 1 else downed = downed + 1 end
+                                    local isGetup
+                                    if e.getup ~= nil then isGetup = e.getup == true
+                                    else isGetup = string.sub(enemyState(e.z), 1, 5) == "getup" end
+                                    if isGetup then getup = getup + 1 else downed = downed + 1 end
                                 elseif e.danger == true then
                                     standing = standing + 1
                                 end
@@ -1770,6 +1790,7 @@ function BridgeMelee.suspend(reason)
         M.exitAvoidUntil = 0
         M.exitNextTryAt = 0
     end
+    clearMeleeMemo()
 end
 
 function BridgeMelee.resetCombat(body, reason, info)
@@ -1825,6 +1846,7 @@ function BridgeMelee.resetCombat(body, reason, info)
         M.stairStepSig = nil
         M.stairCooldownUntil = 0
     end
+    clearMeleeMemo()
     BridgeMelee.publishFacade({
         state = "idle",
         hit = false,
@@ -2184,9 +2206,6 @@ local function retreatClear(body, gx, gy, gz)
     return true
 end
 
-local routeExitHit = { tick = nil, body = nil, target = nil, red = nil, S = nil,
-    pinBlocked = nil, confined = false, indoor = false,
-    x = nil, y = nil, rad = nil, minE = nil, open = nil }
 local function clearRetreatPoint(body, red, t, mode, S, opts)
     if body == nil or red == nil or t == nil then return nil end
     local bx, by, bz = body:getX(), body:getY(), body:getZ()
@@ -2205,17 +2224,23 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
     if opts ~= nil and opts.routeExit == true then
         local pinBlocked = opts.pinBlocked
         local confined = opts.confined == true
-        local cacheTick = Bridge ~= nil and Bridge.tick or nil
-        if cacheTick ~= nil and routeExitHit.tick == cacheTick and routeExitHit.body == body
-                and routeExitHit.target == t and routeExitHit.red == red and routeExitHit.S == S
-                and routeExitHit.pinBlocked == opts.pinBlocked
-                and routeExitHit.confined == confined
-                and routeExitHit.indoor == (opts.indoor == true) then
-            if routeExitHit.x ~= nil then
-                return routeExitHit.x, routeExitHit.y, routeExitHit.rad, routeExitHit.minE, routeExitHit.open
+        local indoor = opts.indoor == true
+        local sub = tostring(t) .. "|" .. tostring(red) .. "|" .. tostring(S)
+            .. "|" .. (pinBlocked ~= nil and "p" or "-") .. "|" .. (confined and "c" or "-") .. "|" .. (indoor and "i" or "-")
+        local memo = BridgeMemo
+        if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" then
+            local pe, pw, ps, pn = 0, 0, 0, 0
+            if pinBlocked ~= nil then
+                if pinBlocked.E then pe = 1 end
+                if pinBlocked.W then pw = 1 end
+                if pinBlocked.S then ps = 1 end
+                if pinBlocked.N then pn = 1 end
             end
-            return nil
+            sub = memo.k(tostring(t), tostring(red), tostring(S), pinBlocked ~= nil and 1 or 0,
+                pe, pw, ps, pn, confined and 1 or 0, indoor and 1 or 0,
+                math.floor(bx), math.floor(by), math.floor(bz))
         end
+        local res = memoGetFor("melee.routeExit", body, sub, function()
         local cx0 = S ~= nil and S.cx or nil
         local cy0 = S ~= nil and S.cy or nil
         local oldRedD = math.sqrt((bx - rx) ^ 2 + (by - ry) ^ 2)
@@ -2375,16 +2400,10 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
         diag.ok = bestX ~= nil
         diag.rad, diag.bestMin, diag.bestOpen, diag.bestScore, diag.bestFront =
             bestRad, bestMin, bestOpen, bestScore, bestFront
-        if cacheTick ~= nil then
-            routeExitHit.tick, routeExitHit.body, routeExitHit.target, routeExitHit.red, routeExitHit.S =
-                cacheTick, body, t, red, S
-            routeExitHit.pinBlocked, routeExitHit.confined, routeExitHit.indoor =
-                opts.pinBlocked, confined, opts.indoor == true
-            routeExitHit.x, routeExitHit.y, routeExitHit.rad, routeExitHit.minE, routeExitHit.open =
-                bestX, bestY, bestRad, bestMin, bestOpen
-        end
-        if bestX ~= nil then return bestX, bestY, bestRad, bestMin, bestOpen end
-        return nil
+        return { bestX, bestY, bestRad, bestMin, bestOpen }
+        end, MEMO_TICK)
+        if res == nil or res[1] == nil then return nil end
+        return res[1], res[2], res[3], res[4], res[5]
     end
     local base = math.atan2(ay, ax)
     local probes = RETREAT_PROBES
@@ -2528,21 +2547,18 @@ local function pinProbeRaw(body, t, gz, bK0)
     return blocked, confined, pinBlocked, blkKey, pinKey
 end
 
-local pinHit = {}
 local function pinProbe(body, t, gz, bK0)
-    local tick = Bridge ~= nil and Bridge.tick or nil
-    if tick ~= nil and pinHit.tick == tick and pinHit.has
-            and pinHit.body == body and pinHit.target == t and pinHit.bK0 == bK0 and pinHit.gz == gz then
-        return pinHit.blocked, pinHit.confined, pinHit.pinBlocked, pinHit.blkKey, pinHit.pinKey
+    local sub = tostring(t) .. "|" .. tostring(bK0) .. "|" .. tostring(gz)
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" and body ~= nil then
+        sub = memo.k(tostring(t), bK0, gz, math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
     end
-    local blocked, confined, pinBlocked, blkKey, pinKey = pinProbeRaw(body, t, gz, bK0)
-    if tick ~= nil then
-        pinHit.tick, pinHit.body, pinHit.target, pinHit.bK0, pinHit.gz, pinHit.has =
-            tick, body, t, bK0, gz, true
-        pinHit.blocked, pinHit.confined, pinHit.pinBlocked, pinHit.blkKey, pinHit.pinKey =
-            blocked, confined, pinBlocked, blkKey, pinKey
-    end
-    return blocked, confined, pinBlocked, blkKey, pinKey
+    local res = memoGetFor("melee.pin", body, sub, function()
+        local blocked, confined, pinBlocked, blkKey, pinKey = pinProbeRaw(body, t, gz, bK0)
+        return { blocked, confined, pinBlocked, blkKey, pinKey }
+    end, MEMO_TICK)
+    if res == nil then return nil, false, nil, nil, nil end
+    return res[1], res[2], res[3], res[4], res[5]
 end
 
 local function fenceCrowdN(S, radius)
@@ -2558,7 +2574,6 @@ local function fenceCrowdN(S, radius)
     return n
 end
 
-local vaultSafeHit = { tick = nil, body = nil, target = nil, S = nil, ok = false, why = nil, nearD = nil, coneN = nil }
 local function vaultLandingSafeImpl(body, t, S)
     if body == nil or t == nil or BridgeMove == nil then return false, "invalid" end
     if type(BridgeMove.edgeBetween) ~= "function" or type(BridgeMove.vaultSafe) ~= "function" then
@@ -2588,20 +2603,19 @@ local function vaultLandingSafeImpl(body, t, S)
     return true, "ok", nearD, coneN
 end
 vaultLandingSafe = function(body, t, S)
-    local tick = Bridge ~= nil and Bridge.tick or nil
-    if tick ~= nil and vaultSafeHit.tick == tick and vaultSafeHit.body == body
-            and vaultSafeHit.target == t and vaultSafeHit.S == S then
-        return vaultSafeHit.ok, vaultSafeHit.why, vaultSafeHit.nearD, vaultSafeHit.coneN
+    local sub = tostring(t) .. "|" .. tostring(S)
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" and body ~= nil then
+        sub = memo.k(tostring(t), tostring(S), math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
     end
-    local ok, why, nearD, coneN = vaultLandingSafeImpl(body, t, S)
-    if tick ~= nil then
-        vaultSafeHit.tick, vaultSafeHit.body, vaultSafeHit.target, vaultSafeHit.S = tick, body, t, S
-        vaultSafeHit.ok, vaultSafeHit.why, vaultSafeHit.nearD, vaultSafeHit.coneN = ok, why, nearD, coneN
-    end
-    return ok, why, nearD, coneN
+    local res = memoGetFor("melee.vault", body, sub, function()
+        local ok, why, nearD, coneN = vaultLandingSafeImpl(body, t, S)
+        return { ok, why, nearD, coneN }
+    end, MEMO_TICK)
+    if res == nil then return false, "invalid" end
+    return res[1], res[2], res[3], res[4]
 end
 
-local fenceScanHit = {}
 local function scanFenceEscapeRaw(body, t, S, wantDiag)
     local rows = nil
     local best, bestGain = nil, nil
@@ -2666,22 +2680,21 @@ local function scanFenceEscapeRaw(body, t, S, wantDiag)
 end
 
 local function scanFenceEscape(body, t, S, wantDiag)
-    local tick = Bridge ~= nil and Bridge.tick or nil
     local cur = body ~= nil and body:getCurrentSquare() or nil
     local wx, wy = cur ~= nil and cur:getX() or -9999, cur ~= nil and cur:getY() or -9999
-    if tick ~= nil and fenceScanHit.tick == tick and fenceScanHit.has
-            and fenceScanHit.body == body and fenceScanHit.target == t and fenceScanHit.S == S
-            and fenceScanHit.x == wx and fenceScanHit.y == wy and fenceScanHit.wantDiag == wantDiag then
-        return fenceScanHit.best, fenceScanHit.gain, fenceScanHit.rows
+    local sub = tostring(t) .. "|" .. tostring(S) .. "|" .. tostring(wx) .. "|" .. tostring(wy)
+        .. "|" .. (wantDiag and "1" or "0")
+    local memo = BridgeMemo
+    if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" and body ~= nil then
+        sub = memo.k(tostring(t), tostring(S), wx, wy, wantDiag and 1 or 0,
+            math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ()))
     end
-    local best, gain, rows = scanFenceEscapeRaw(body, t, S, wantDiag)
-    if tick ~= nil then
-        fenceScanHit.tick, fenceScanHit.body, fenceScanHit.target, fenceScanHit.S =
-            tick, body, t, S
-        fenceScanHit.x, fenceScanHit.y, fenceScanHit.wantDiag, fenceScanHit.has = wx, wy, wantDiag, true
-        fenceScanHit.best, fenceScanHit.gain, fenceScanHit.rows = best, gain, rows
-    end
-    return best, gain, rows
+    local res = memoGetFor("melee.fence", body, sub, function()
+        local best, gain, rows = scanFenceEscapeRaw(body, t, S, wantDiag)
+        return { best, gain, rows }
+    end, MEMO_TICK)
+    if res == nil then return nil, nil, nil end
+    return res[1], res[2], res[3]
 end
 
 local function setMeleeStepRecord(t, gx, gy, gz, why, threatX, threatY)

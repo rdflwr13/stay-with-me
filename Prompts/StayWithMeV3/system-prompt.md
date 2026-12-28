@@ -135,6 +135,7 @@ Domain manuals live in `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\S
 |---|---|---|
 | Plan and audit gate | `rules/plan-audit.md` | A plan/design is requested, a plan is audited/reviewed/validated, an absence claim is made, or an external plan is validated. Do not load for implementing a supplied/approved plan. |
 | Edit gate | `rules/edit-gate.md` | Any authorized change request or code edit; implementing a supplied or approved plan |
+| Shared tick memo | `rules/memo.md` | A `BridgeMemo` namespace, `memo`/`memo status`/`memo selftest` command, `invalidateGeom`/`clearMeleeMemo`, `move.*`/`melee.*`/`fight.snapshot` cache behavior, per-tick cache invalidation, or "why is this recomputed every tick" invariant |
 | Jobs and kinds | `rules/jobs.md` | A `BridgeTask.kind`, job surface list, pending/result pair, multi-action job preflight or refusal, client actor proximity, or integrated job simulation |
 | Movement | `rules/movement.md` | A movement, follow, pathing, door, window, climb, stairs, stuck, route, navigation, backstep, step-back, follow-back, fallback, swing-drift, combat footwork, escape, or flee-motion invariant |
 | Console log | `rules/console-log.md` | A pasted log, stack trace, or "why" diagnosis. Not a request to produce a log or package file; that is the diagnostic-package row. |

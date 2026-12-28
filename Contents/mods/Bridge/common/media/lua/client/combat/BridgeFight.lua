@@ -707,48 +707,78 @@ BridgeFight.CLASS_KINDS = CLASS_KINDS
 local classifyAt = setmetatable({}, { __mode = "k" })
 local classifyVal = setmetatable({}, { __mode = "k" })
 
-local function classifyUncached(z)
-    if z == nil then return CLASS_KINDS.invalid end
-    if type(z.isExistInTheWorld) == "function" then
-        local okWorld, inWorld = pcall(z.isExistInTheWorld, z)
-        if okWorld and inWorld == false then return CLASS_KINDS.invalid end
+local function zsAction(z)
+    if BridgeZScan ~= nil and type(BridgeZScan.action) == "function" then
+        return BridgeZScan.action(z)
     end
-    local dead = false
-    local killFn = z.isOnKillDone
-    if type(killFn) == "function" then
-        local okKill, killDone = pcall(killFn, z)
-        if okKill and killDone == true then dead = true end
-    end
-    if not dead and type(z.isDead) == "function" then
-        local okDead, isDead = pcall(z.isDead, z)
-        if okDead and isDead == true then dead = true end
-    end
-    if not dead and type(z.isAlive) == "function" then
-        local okAlive, alive = pcall(z.isAlive, z)
-        if okAlive and alive == false then dead = true end
-    end
-    if not dead and type(z.getHealth) == "function" then
-        local okHp, hp = pcall(z.getHealth, z)
-        if okHp and type(hp) == "number" and hp <= 0 then dead = true end
-    end
-    if dead then return CLASS_KINDS.dead end
-    local asn, crawl, prone = "?", false, false
+    local asn = "?"
     local asnFn = z.getActionStateName
     if type(asnFn) == "function" then
         local okAsn, gotAsn = pcall(asnFn, z)
         if okAsn and gotAsn ~= nil then asn = tostring(gotAsn) end
     end
     if type(asn) ~= "string" then asn = "?" end
+    return asn
+end
+
+local function zsCrawlRaw(z)
+    if BridgeZScan ~= nil and type(BridgeZScan.crawling) == "function" then
+        return BridgeZScan.crawling(z) == true
+    end
     local crawlFn = z.isCrawling
     if type(crawlFn) == "function" then
         local okCrawl, crawlNow = pcall(crawlFn, z)
-        crawl = okCrawl and crawlNow == true
+        return okCrawl and crawlNow == true
+    end
+    return false
+end
+
+local function zsProneRaw(z)
+    if BridgeZScan ~= nil and type(BridgeZScan.prone) == "function" then
+        return BridgeZScan.prone(z) == true
     end
     local proneFn = z.isProne
     if type(proneFn) == "function" then
         local okProne, proneNow = pcall(proneFn, z)
-        prone = okProne and proneNow == true
+        return okProne and proneNow == true
     end
+    return false
+end
+
+local function classifyUncached(z)
+    if z == nil then return CLASS_KINDS.invalid end
+    if BridgeZScan ~= nil and type(BridgeZScan.lifeState) == "function" then
+        local life = BridgeZScan.lifeState(z)
+        if life == "invalid" then return CLASS_KINDS.invalid end
+        if life == "dead" then return CLASS_KINDS.dead end
+    else
+        if type(z.isExistInTheWorld) == "function" then
+            local okWorld, inWorld = pcall(z.isExistInTheWorld, z)
+            if okWorld and inWorld == false then return CLASS_KINDS.invalid end
+        end
+        local dead = false
+        local killFn = z.isOnKillDone
+        if type(killFn) == "function" then
+            local okKill, killDone = pcall(killFn, z)
+            if okKill and killDone == true then dead = true end
+        end
+        if not dead and type(z.isDead) == "function" then
+            local okDead, isDead = pcall(z.isDead, z)
+            if okDead and isDead == true then dead = true end
+        end
+        if not dead and type(z.isAlive) == "function" then
+            local okAlive, alive = pcall(z.isAlive, z)
+            if okAlive and alive == false then dead = true end
+        end
+        if not dead and type(z.getHealth) == "function" then
+            local okHp, hp = pcall(z.getHealth, z)
+            if okHp and type(hp) == "number" and hp <= 0 then dead = true end
+        end
+        if dead then return CLASS_KINDS.dead end
+    end
+    local asn = zsAction(z)
+    local crawl = zsCrawlRaw(z)
+    local prone = zsProneRaw(z)
     if crawl then return CLASS_KINDS.crawler end
     if prone or asn == "falldown" or asn == "knockdown" or asn == "onground"
             or asn == "sitonground" or string.sub(asn, 1, 5) == "getup" then
@@ -1368,14 +1398,20 @@ function BridgeFight.speedClass(z)
     local cls = nil
     if BridgeData.isZombie(z) then
         local crawling = false
-        if type(z.isCrawling) == "function" then
+        if BridgeZScan ~= nil and type(BridgeZScan.crawling) == "function" then
+            crawling = BridgeZScan.crawling(z) == true
+        elseif type(z.isCrawling) == "function" then
             pcall(function() crawling = z:isCrawling() == true end)
         end
         if crawling then
             cls = "crawler"
-        elseif type(z.getSpeedType) == "function" then
+        else
             local t = -1
-            pcall(function() t = z:getSpeedType() end)
+            if BridgeZScan ~= nil and type(BridgeZScan.speedType) == "function" then
+                t = BridgeZScan.speedType(z)
+            elseif type(z.getSpeedType) == "function" then
+                pcall(function() t = z:getSpeedType() end)
+            end
             if t == 1 then cls = "sprinter"
             elseif t == 2 then cls = "fast"
             elseif t == 3 then cls = "shambler" end
@@ -1641,6 +1677,9 @@ BridgeFight.oppositeCrowd = 0
 BridgeFight.gunShoveSwing = false
 
 function FOOT.footPressImpl(z)
+    if BridgeZScan ~= nil and type(BridgeZScan.targetOf) == "function" then
+        return BridgeZScan.targetOf(z)
+    end
     if type(z.getTarget) ~= "function" then return nil end
     return z:getTarget()
 end
@@ -1661,42 +1700,33 @@ local function posOf(z)
 end
 BridgeFight.posOf = posOf
 
-local snapshotMemo = nil
-local snapshotOpts = { tag = "fight.snapshot", filter = nil, z = nil, zTol = 0.8, out = {} }
+local SNAP_OPTS = { ttl = 1, ageKind = "meleeFrame", cellBound = true, tag = "fight.snapshot", max = 8 }
+local csBody, csRed, csTarget, csMode, csRadius, csAggLimit, csTick
 
 local function enemyThreatLess(a, b)
     if a.threatScore == b.threatScore then return a.dSelf < b.dSelf end
     return a.threatScore < b.threatScore
 end
 
-local function combatSnapshot(body, red)
-    if body == nil then return nil end
-    local FLEE = BridgeMelee.FLEE
-    local tick = Bridge.tick or 0
-    local target = BridgeFight.target
-    local mode = BridgeFight.mode()
-    local aggLimit = FOOT.CROWD
-    if BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil then
-        local ok, assigned = pcall(BridgeGunfight.isAssigned, body)
-        if ok and assigned == true then
-            aggLimit = FOOT.STAND_SCAN
-            local want = tonumber(BridgeFight.gunScanRadius) or 0
-            if want > aggLimit then aggLimit = want end
+local function enemyAction(z)
+    if BridgeZScan ~= nil and type(BridgeZScan.action) == "function" then
+        return BridgeZScan.action(z)
+    end
+    local asnFn = z.getActionStateName
+    if type(asnFn) == "function" then
+        local ok, got = pcall(asnFn, z)
+        if ok and got ~= nil then
+            local s = tostring(got)
+            if type(s) == "string" then return s end
         end
     end
-    local radius = aggLimit
-    local engage = BridgeMelee.engageRadius(body, red, mode)
-    if engage + 0.2 > radius then radius = engage + 0.2 end
-    local wr = BridgeFight.weaponReach(body)
-    if wr.range + 0.5 > radius then radius = wr.range + 0.5 end
-    if CROWD.RADIUS + 0.05 > radius then radius = CROWD.RADIUS + 0.05 end
-    if radius > 80 then radius = 80 end
-    local memo = snapshotMemo
-    if memo ~= nil and memo.tick == tick and memo.body == body and memo.red == red
-            and memo.target == target and memo.radius == radius and memo.aggLimit == aggLimit
-            and memo.mode == mode then
-        return memo.S
-    end
+    return "?"
+end
+
+local function combatSnapshotBuild()
+    local body, red, target, mode = csBody, csRed, csTarget, csMode
+    local radius, aggLimit, tick = csRadius, csAggLimit, csTick
+    local FLEE = BridgeMelee.FLEE
     local bx, by, bz = body:getX(), body:getY(), body:getZ()
     local rx, ry = bx, by
     if red ~= nil then rx, ry = red:getX(), red:getY() end
@@ -1740,12 +1770,19 @@ local function combatSnapshot(body, red)
         local ang = math.atan2(zy - by, zx - bx) + math.pi
         local idx = math.floor(ang / (2 * math.pi) * 8) % 8
         local score = BridgeFight.threat(z, body, red, mode, dSelf, dRed, zx, zy, zz)
+        local act = enemyAction(z)
+        local proneAsn = act == "falldown" or act == "knockdown" or act == "onground"
+            or act == "sitonground" or string.sub(act, 1, 5) == "getup"
         out.enemies[#out.enemies + 1] = {
             z = z, x = zx, y = zy, sz = zz, dSelf = dSelf, dRed = dRed, kind = cls.kind,
             pressing = pressing, crawling = crawling, downed = downed, angle = ang,
             threatScore = score, floorAnim = cls.floorAnim, shoveable = cls.shoveable,
             targetable = cls.targetable, danger = cls.danger, crowd = cls.crowd,
             npc = isNpc == true,
+            act = act, attackState = act == "attack", stagger = act == "staggerback",
+            lunge = act == "lunge", proneAsn = proneAsn,
+            climbing = act == "climbfence" or act == "climbwindow",
+            thump = act == "thump", getup = string.sub(act, 1, 5) == "getup",
         }
         if dSelf > aggLimit then return end
         if cls.danger and not downed and dSelf < out.standD then
@@ -1805,9 +1842,7 @@ local function combatSnapshot(body, red)
     local guardOnly = BridgeFight.guardOnly or red == nil
     local filter = nil
     if BridgeZScan ~= nil and BridgeZScan.PROFILES ~= nil then filter = BridgeZScan.PROFILES.canonical end
-    snapshotOpts.filter = filter
-    snapshotOpts.z = bz
-    local opts = snapshotOpts
+    local opts = { tag = "fight.snapshot", filter = filter, z = bz, zTol = 0.8, out = {} }
     if BridgeZS ~= nil then
         local ok, l = false, nil
         if guardOnly or (rx == bx and ry == by) then
@@ -1881,9 +1916,38 @@ local function combatSnapshot(body, red)
         end
     end
     out.crowded = out.otherNear >= 1 or (out.nearN >= 1 and out.pressN >= 2)
-    snapshotMemo = { tick = tick, body = body, red = red, target = target, radius = radius,
-        aggLimit = aggLimit, mode = mode, S = out }
     return out
+end
+
+local function combatSnapshot(body, red)
+    if body == nil then return nil end
+    local tick = Bridge.tick or 0
+    local target = BridgeFight.target
+    local mode = BridgeFight.mode()
+    local aggLimit = FOOT.CROWD
+    if BridgeGunfight ~= nil and BridgeGunfight.isAssigned ~= nil then
+        local ok, assigned = pcall(BridgeGunfight.isAssigned, body)
+        if ok and assigned == true then
+            aggLimit = FOOT.STAND_SCAN
+            local want = tonumber(BridgeFight.gunScanRadius) or 0
+            if want > aggLimit then aggLimit = want end
+        end
+    end
+    local radius = aggLimit
+    local engage = BridgeMelee.engageRadius(body, red, mode)
+    if engage + 0.2 > radius then radius = engage + 0.2 end
+    local wr = BridgeFight.weaponReach(body)
+    if wr.range + 0.5 > radius then radius = wr.range + 0.5 end
+    if CROWD.RADIUS + 0.05 > radius then radius = CROWD.RADIUS + 0.05 end
+    if radius > 80 then radius = 80 end
+    csBody, csRed, csTarget, csMode, csRadius, csAggLimit, csTick =
+        body, red, target, mode, radius, aggLimit, tick
+    local memo = BridgeMemo
+    if memo == nil or type(memo.getFor) ~= "function" or type(memo.k) ~= "function" then
+        return combatSnapshotBuild()
+    end
+    local key = memo.k(tostring(red), target == nil and "-" or tostring(target), radius, aggLimit, tostring(mode))
+    return memo.getFor("fight.snapshot", body, key, combatSnapshotBuild, SNAP_OPTS)
 end
 BridgeFight.combatSnapshot = combatSnapshot
 BridgeFight.scan = combatSnapshot
@@ -1917,12 +1981,26 @@ local function footBodyClearImpl(body, x, y, z, skip, lim)
     return true
 end
 
+local FOOTBODY_OPTS = { ttl = 1, cellBound = true, max = 128, tag = "move.footBody" }
+local fbBody, fbX, fbY, fbZ, fbSkip, fbGap
+
+local function footBodyClearBuild()
+    local lim = fbGap or FOOT.GAP
+    local called, result = pcall(footBodyClearImpl, fbBody, fbX, fbY, fbZ, fbSkip, lim)
+    return called and result == true
+end
+
 function FOOT.footBodyClear(body, x, y, z, skip, gap)
-    local ok = false
+    if body == nil or x == nil or y == nil then return false end
+    fbBody, fbX, fbY, fbZ, fbSkip, fbGap = body, x, y, z, skip, gap
+    local memo = BridgeMemo
+    if memo == nil or type(memo.getFor) ~= "function" or type(memo.k) ~= "function" then
+        return footBodyClearBuild()
+    end
     local lim = gap or FOOT.GAP
-    local called, result = pcall(footBodyClearImpl, body, x, y, z, skip, lim)
-    if called then ok = result == true end
-    return ok
+    local sub = memo.k(math.floor(x * 10 + 0.5), math.floor(y * 10 + 0.5), math.floor((z or 0) * 10 + 0.5),
+        lim, skip == nil and "-" or tostring(skip))
+    return memo.getFor("move.footBody", body, sub, footBodyClearBuild, FOOTBODY_OPTS) == true
 end
 
 function FOOT.footClear(body, x, y, z, skip, gap)

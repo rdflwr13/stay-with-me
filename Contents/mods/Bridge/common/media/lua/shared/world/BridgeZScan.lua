@@ -448,6 +448,197 @@ function S.isThreat(z)
     return v
 end
 
+function S.lifeState(z)
+    if z == nil then return "invalid" end
+    local m = memoNow()
+    local t = m.life
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = "alive"
+    local worldFn = z.isExistInTheWorld
+    if type(worldFn) == "function" then
+        local ok, inWorld = pcall(worldFn, z)
+        if ok and inWorld == false then v = "invalid" end
+    end
+    if v == "alive" then
+        local dead = false
+        local killFn = z.isOnKillDone
+        if type(killFn) == "function" then
+            local okKill, killDone = pcall(killFn, z)
+            if okKill and killDone == true then dead = true end
+        end
+        if not dead and type(z.isDead) == "function" then
+            local okDead, isDead = pcall(z.isDead, z)
+            if okDead and isDead == true then dead = true end
+        end
+        if not dead and type(z.isAlive) == "function" then
+            local okAlive, alive = pcall(z.isAlive, z)
+            if okAlive and alive == false then dead = true end
+        end
+        if not dead and type(z.getHealth) == "function" then
+            local okHp, hp = pcall(z.getHealth, z)
+            if okHp and type(hp) == "number" and hp <= 0 then dead = true end
+        end
+        if dead then v = "dead" end
+    end
+    t = field(m, "life")
+    t[z] = v
+    return v
+end
+
+function S.action(z)
+    if z == nil then return "?" end
+    local m = memoNow()
+    local t = m.act
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = "?"
+    local fn = z.getActionStateName
+    if type(fn) == "function" then
+        local ok, got = pcall(fn, z)
+        if ok and got ~= nil then v = tostring(got) end
+    end
+    if type(v) ~= "string" then v = "?" end
+    t = field(m, "act")
+    t[z] = v
+    return v
+end
+
+function S.prone(z)
+    if z == nil then return false end
+    local m = memoNow()
+    local t = m.prone
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = false
+    local fn = z.isProne
+    if type(fn) == "function" then
+        local ok, got = pcall(fn, z)
+        if ok then v = got == true end
+    end
+    t = field(m, "prone")
+    t[z] = v
+    return v
+end
+
+function S.attack(z)
+    if z == nil then return false end
+    local m = memoNow()
+    local t = m.atk
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = S.action(z) == "attack"
+    t = field(m, "atk")
+    t[z] = v
+    return v
+end
+
+function S.crawling(z)
+    if z == nil then return false end
+    local m = memoNow()
+    local t = m.crawl
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = false
+    local fn = z.isCrawling
+    if type(fn) == "function" then
+        local ok, got = pcall(fn, z)
+        if ok then v = got == true end
+    end
+    t = field(m, "crawl")
+    t[z] = v
+    return v
+end
+
+function S.speedType(z)
+    if z == nil then return -1 end
+    local m = memoNow()
+    local t = m.speed
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    v = -1
+    local fn = z.getSpeedType
+    if type(fn) == "function" then
+        local ok, got = pcall(fn, z)
+        if ok and type(got) == "number" then v = got end
+    end
+    t = field(m, "speed")
+    t[z] = v
+    return v
+end
+
+function S.forward(z)
+    if z == nil then return 0, 0 end
+    local m = memoNow()
+    local tx = m.fwdX
+    local fx = tx and tx[z]
+    if fx ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        return fx, field(m, "fwdY")[z] or 0
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    local fx, fy = 0, 0
+    local fnx, fny = z.getForwardDirectionX, z.getForwardDirectionY
+    if type(fnx) == "function" then
+        local ok, got = pcall(fnx, z)
+        if ok and type(got) == "number" then fx = got end
+    end
+    if type(fny) == "function" then
+        local ok, got = pcall(fny, z)
+        if ok and type(got) == "number" then fy = got end
+    end
+    tx = field(m, "fwdX")
+    tx[z] = fx
+    field(m, "fwdY")[z] = fy
+    return fx, fy
+end
+
+function S.targetOf(z)
+    if z == nil then return nil end
+    local m = memoNow()
+    local t = m.tgt
+    local v = t and t[z]
+    if v ~= nil then
+        S.stats.memoHits = S.stats.memoHits + 1
+        if v == false then return nil end
+        return v
+    end
+    S.stats.memoMisses = S.stats.memoMisses + 1
+    local got = nil
+    local fn = z.getTarget
+    if type(fn) == "function" then
+        local ok, res = pcall(fn, z)
+        if ok then got = res end
+    end
+    t = field(m, "tgt")
+    t[z] = got ~= nil and got or false
+    return got
+end
+
 local function currentMemo()
     if snap == nil or memo == nil then return nil end
     if memo.tick ~= snap.tick then return nil end
@@ -1745,7 +1936,14 @@ local function fakeZombie(x, y, z, t)
     function o:isDead() return t.dead == true end
     function o:getVariableBoolean() return self.fakeBody end
     function o:isRemoteZombie() return self.fakeRemote end
+    function o:isExistInTheWorld() return t.world ~= false end
     function o:getTarget() return self.target end
+    function o:getActionStateName() return t.asn or "idle" end
+    function o:isProne() return t.prone == true end
+    function o:isCrawling() return t.crawl == true end
+    function o:getSpeedType() return t.speed or 3 end
+    function o:getForwardDirectionX() return t.fx == nil and 1 or t.fx end
+    function o:getForwardDirectionY() return t.fy or 0 end
     return o
 end
 
@@ -1963,6 +2161,28 @@ function S.selftest()
         check("disabled count filters", S.count(0, 0, 0, 1, "canonical") == 1,
             S.count(0, 0, 0, 1, "canonical"))
         S.enabled = true
+    end
+
+    do
+        local Z1 = fakeZombie(0, 0, 0, { id = "Z1", asn = "attack" })
+        local Z2 = fakeZombie(0, 0, 0, { id = "Z2", prone = true, crawl = true, speed = 1 })
+        local Z3 = fakeZombie(0, 0, 0, { id = "Z3", dead = true })
+        local Z4 = fakeZombie(0, 0, 0, { id = "Z4", world = false })
+        local ZT = fakeZombie(1, 0, 0, { id = "ZT" })
+        local Z5 = fakeZombie(0, 0, 0, { id = "Z5", target = ZT, asn = "staggerback", fx = 0, fy = 1 })
+        setList({ Z1, Z2, Z3, Z4, Z5 })
+        check("life alive", S.lifeState(Z1) == "alive")
+        check("life dead", S.lifeState(Z3) == "dead")
+        check("life invalid", S.lifeState(Z4) == "invalid")
+        check("life nil", S.lifeState(nil) == "invalid")
+        check("action read", S.action(Z1) == "attack" and S.action(Z5) == "staggerback")
+        check("attack flag", S.attack(Z1) == true and S.attack(Z2) == false)
+        check("prone raw", S.prone(Z2) == true and S.prone(Z1) == false)
+        check("crawling raw", S.crawling(Z2) == true and S.crawling(Z1) == false)
+        check("speed type", S.speedType(Z2) == 1 and S.speedType(Z1) == 3)
+        local fx, fy = S.forward(Z5)
+        check("forward vector", fx == 0 and fy == 1)
+        check("target accessor", S.targetOf(Z5) == ZT and S.targetOf(Z1) == nil)
     end
 
     check("listReads == refBuilds", S.stats.listReads == S.stats.refBuilds,
