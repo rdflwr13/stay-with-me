@@ -18,6 +18,12 @@ M.maxSpeed = 1000
 M.pathWidth = 1
 M.trailWidth = 1
 M.headWidth = 1
+M.flameMs = 70
+M.flameLength = 1.05
+M.flameWidth = 0.55
+M.flameHeight = 0.07
+M.flameBack = 0.38
+M.flameMax = 8
 
 local BASE = {
     pr = 1, pg = 0.84, pb = 0.53, pa = 0.912,
@@ -45,6 +51,8 @@ local AMMO = {
 }
 
 local live = {}
+local flames = {}
+local flameTextures = nil
 local warned = {}
 local lastAmmo = nil
 local spawnLogged = false
@@ -183,6 +191,57 @@ end
 
 M.muzzleOf = muzzleOf
 
+local function flameTexture(index)
+    if flameTextures == nil then
+        flameTextures = {}
+        for i = 0, 5 do
+            pcall(function()
+                local tex = getTexture("media/textures/weapons/firearm/fx/muzzle_flash_0" .. i .. ".png")
+                if tex ~= nil then flameTextures[#flameTextures + 1] = tex end
+            end)
+        end
+    end
+    if #flameTextures == 0 then return nil end
+    return flameTextures[index % #flameTextures + 1]
+end
+
+function M.flame(x, y, z, tx, ty)
+    x, y, z, tx, ty = tonumber(x), tonumber(y), tonumber(z), tonumber(tx), tonumber(ty)
+    if x == nil or y == nil or z == nil or tx == nil or ty == nil then return false end
+    local dx, dy = tx - x, ty - y
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.001 then return false end
+    if #flames >= M.flameMax then table.remove(flames, 1) end
+    dx, dy = dx / length, dy / length
+    flames[#flames + 1] = { x = x - dx * M.flameBack, y = y - dy * M.flameBack, z = z, dx = dx, dy = dy,
+                            born = nowMs(), pick = ZombRand(6) }
+    return true
+end
+
+local function drawFlames(renderer, now)
+    if #flames == 0 then return end
+    local zoom, ox, oy = view()
+    for i = #flames, 1, -1 do
+        local f = flames[i]
+        local age = now - f.born
+        if age > M.flameMs then
+            table.remove(flames, i)
+        else
+            local tex = flameTexture(f.pick)
+            if tex ~= nil then
+                local x1, y1 = toScreen(f.x, f.y, f.z + M.flameHeight, zoom, ox, oy)
+                local x2, y2 = toScreen(f.x + f.dx * M.flameLength, f.y + f.dy * M.flameLength, f.z + M.flameHeight, zoom, ox, oy)
+                local ax, ay = x2 - x1, y2 - y1
+                local nx, ny = -ay * M.flameWidth * 0.5, ax * M.flameWidth * 0.5
+                for _ = 1, 2 do
+                    renderer:render(tex, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x2 - nx, y2 - ny, x2 + nx, y2 + ny,
+                        0.09, 0.34, 0.26, 0.34, 0.26, 0.8, 0.09, 0.8, 1, 1, 1, 1)
+                end
+            end
+        end
+    end
+end
+
 function M.config(ammoId)
     if type(ammoId) ~= "string" or ammoId == "" then return BASE end
     local config = AMMO[ammoId]
@@ -287,6 +346,7 @@ function M.shot(body, target, gun, kind)
     end
     local made = M.spawn(bx, by, bz, tx, ty, tz, gun.ammoTypeId,
         gun.projectileCount or 1, gun.projectileSpread or 1, kind, muzzle)
+    if muzzle ~= nil and gun.flash ~= false and gun.sound ~= "BowRelease" then M.flame(mx, my, mz, tx, ty) end
     return made > 0
 end
 
@@ -298,6 +358,7 @@ function M.shotAt(args)
     end
     local made = M.spawn(args.sx, args.sy, args.sz, args.ax, args.ay, args.az,
         args.ammoTypeId, args.pellets or 1, args.spread or 1, args.kind, muzzle)
+    if muzzle ~= nil and args.sound ~= "BowRelease" then M.flame(muzzle.x, muzzle.y, muzzle.z, args.ax, args.ay) end
     return made > 0
 end
 
@@ -321,7 +382,7 @@ end
 
 function M.render()
     local n = #live
-    if n == 0 then return end
+    if n == 0 and #flames == 0 then return end
     if type(isServer) == "function" and isServer() then return end
     if type(isIngameState) == "function" and not isIngameState() then return end
     local now = nowMs()
@@ -348,6 +409,9 @@ function M.render()
         end
         return
     end
+
+    drawFlames(renderer, now)
+    if n == 0 then return end
 
     if not drawLogged then
         drawLogged = true

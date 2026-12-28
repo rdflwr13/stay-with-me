@@ -3658,6 +3658,7 @@ function BridgeTask.reset()
     local ckind = BridgeTask.kind
     local def = ckind ~= nil and BridgeTask.kinds[ckind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, Bridge.body) end
+    if Bridge ~= nil then Bridge.holdPos = nil end
     BridgeTask.active = false
     BridgeTask.state = "idle"
     BridgeTask.kind = nil
@@ -4813,6 +4814,7 @@ function BridgeTask.cancel(reason)
             pcall(BridgeChores.noteAbort, ckind)
         end
     end
+    if Bridge ~= nil then Bridge.holdPos = nil end
     BridgeTask.active = false
     BridgeTask.state = "idle"
     BridgeTask.kind = nil
@@ -4991,6 +4993,7 @@ function BridgeTask.finish()
     local def = BridgeTask.kind ~= nil and BridgeTask.kinds[BridgeTask.kind] or nil
     if def ~= nil and def.leave ~= nil then pcall(def.leave, body) end
     local prev = BridgeTask.prevMode or "follow"
+    if Bridge ~= nil then Bridge.holdPos = nil end
     BridgeTask.active = false
     BridgeTask.state = "idle"
     BridgeTask.kind = nil

@@ -417,6 +417,21 @@ local function wayRound(bx, by, tx, ty, px, py)
     return px + uy * s * BridgeAnim.WALK_AROUND, py - ux * s * BridgeAnim.WALK_AROUND
 end
 
+-- A chair or a table corner between them: she goes along one side first, then along the other.
+local function roundCorner(body, gx, gy)
+    local bx, by, bz = body:getX(), body:getY(), body:getZ()
+    if BridgeMove.lineClear(body, gx, gy, bz) then return gx, gy end
+    local best, bestX, bestY = nil, gx, gy
+    for _, c in ipairs({ { math.floor(bx) + 0.5, math.floor(gy) + 0.5 }, { math.floor(gx) + 0.5, math.floor(by) + 0.5 } }) do
+        local sq = getCell():getGridSquare(math.floor(c[1]), math.floor(c[2]), math.floor(bz))
+        if sq ~= nil and sq:isFree(false) and BridgeMove.lineClear(body, c[1], c[2], bz) then
+            local _, _, d = unit(c[1] - bx, c[2] - by)
+            if d ~= nil and d > BridgeAnim.WALK_NEAR and (best == nil or d < best) then best, bestX, bestY = d, c[1], c[2] end
+        end
+    end
+    return bestX, bestY
+end
+
 -- She walks the last steps up to him. True while she is on the way.
 local function walkUp(body, owner, v)
     if BridgeTask.hugWalked then return false end
@@ -433,6 +448,7 @@ local function walkUp(body, owner, v)
         local _, _, left = unit(tx - bx, ty - by)
         if left == nil or left <= BridgeAnim.WALK_NEAR then return end
         local gx, gy = wayRound(bx, by, tx, ty, px, py)
+        gx, gy = roundCorner(body, gx, gy)
         local round = gx ~= tx or gy ~= ty
         if round or BridgeTask.hugWalkBest == nil or left < BridgeTask.hugWalkBest - 0.01 then
             BridgeTask.hugWalkBest = left

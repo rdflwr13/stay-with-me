@@ -1357,7 +1357,7 @@ function BridgeHomeTab:render()
 
     local marked = 0
     if BridgeDeposit ~= nil and type(BridgeDeposit.markedCount) == "function" then marked = BridgeDeposit.markedCount() end
-    card(self.storageCardY, self.storageCardH, tr("HomeStorageSection") .. " · " .. tr("MarkedCount", marked))
+    card(self.storageCardY, self.storageCardH, tr("HomeStorageSection") .. " - " .. tr("MarkedCount", marked))
     card(self.behaviorCardY, self.behaviorCardH, tr("HomeBehaviorSection"))
 
     local labels = { "OptHomeResources", "OptHomeAmmo", "OptHomeAllFloors" }

@@ -2883,7 +2883,7 @@ function BridgeWindow.neededSize()
         w = math.max(w, cardInset + textW(FONT_BODY, tr("OptHomeAllFloors")) + gap + BTN_H)
         local marks = 0
         if BridgeDeposit ~= nil and type(BridgeDeposit.markedCount) == "function" then marks = BridgeDeposit.markedCount() end
-        w = math.max(w, cardInset + textW(FONT_BODY, tr("HomeStorageSection") .. " · " .. tr("MarkedCount", marks)))
+        w = math.max(w, cardInset + textW(FONT_BODY, tr("HomeStorageSection") .. " - " .. tr("MarkedCount", marks)))
         w = math.max(w, cardInset + textW(FONT_BODY, BridgeHome.statusText()))
     end
     if BridgeChoresTab ~= nil then
