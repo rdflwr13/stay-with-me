@@ -78,7 +78,14 @@ After verification, emit the completed report once. A trivial fix reports only i
 
 ## Restore Source (core Backup and Restore Ban item 6)
 
-6. **The only restore source is a zip in `C:\Users\Michael\Zomboid\Backups\`.** Use the zip the user names or describes; if the user says "revert to the backup before edits" without a filename, use the most recent `stay-with-me_*.zip` (or `stay-with-me-*.zip`) created before the first edit of this session, state both paths, then restore. If none exists, stop.
+**Mandatory preflight before any restore, revert, or cleanup that could change existing files:**
+
+- Create a fresh timestamped snapshot of the entire current live working tree, including uncommitted and untracked files; record the snapshot path and file hashes.
+- Compare the candidate backup against the live files and report every file that would be overwritten, added, or deleted, plus the backup's timestamp.
+- If the backup predates live files or uncommitted work, or its contents mismatch, refuse the restore and report the mismatch; never overwrite newer work.
+- Wait for explicit confirmation after that report before writing anything.
+
+6. **The only restore source is a zip in `C:\Users\Michael\Zomboid\Backups\`.** Use the exact zip and exact destination file paths the current message names; require explicit overwrite confirmation after the preflight report. If the user describes a backup without naming an exact archive and destination, identify the candidate if possible, state its path and timestamp, and stop for explicit confirmation; do not restore an inferred or latest zip. If no candidate exists, stop.
 7. **Git is never a restore, recovery, or reconstruction source.** No `clone`, `fetch`, `pull`, `ls-remote`, `checkout`, `reset`, `restore`, `stash`, `worktree`, `clean`, or `archive`; do not inspect `.git`. Only a current message that says "use git" and names the exact action authorizes any git command.
 8. **Missing or damaged `.git`:** report one line and stop; do not clone, scan for remotes, repair, or fetch a missing file.
 9. **Restore only what the zip contains.** Extract to a temp directory and copy over live files. Never delete files the zip lacks (including `.git` and metadata) unless the user says "full mirror" or "delete extras" and confirms after you state what will be deleted. Diff live against the extracted zip; report zip path, target path, and missing files.

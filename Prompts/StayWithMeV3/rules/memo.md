@@ -39,13 +39,13 @@
 | `melee.kitchen` | `indoorDiag.findKitchen` | `ageKind=meleeStatic`, `max=64`, cell-bound | building def box + z | `clearMeleeMemo()` |
 | `melee.stairNear` | `indoorDiag.stairNear` | `ageKind=meleeStatic`, `max=64`, cell-bound | body square, bK, limit | `clearMeleeMemo()` |
 | `melee.stairStep` | `indoorDiag.stairStepFor` | `ttl=1`, `max=128`, cell-bound | target, S, bK, gz, descent, body square | `clearMeleeMemo()` |
-| `melee.routeExit` | `clearRetreatPoint` route-exit branch | `ttl=1`, `max=128`, cell-bound | target, red, S, pin flags, confined, indoor, body square | `clearMeleeMemo()` |
+| `melee.routeExit` | `clearRetreatPoint` route-exit branch | `ttl=1`, `max=128`, cell-bound | target, red, S, pin flags, confined, indoor, surround flag, body square | `clearMeleeMemo()` |
 | `melee.pin` | local `pinProbe` | `ttl=1`, `max=128`, cell-bound | target, bK0, gz, body square | `clearMeleeMemo()` |
 | `melee.vault` | local `vaultLandingSafe` | `ttl=1`, `max=128`, cell-bound | target, S, body square | `clearMeleeMemo()` |
 | `melee.fence` | local `scanFenceEscape` | `ttl=1`, `max=128`, cell-bound | target, S, current square, wantDiag, body square | `clearMeleeMemo()` |
 | `melee.valid` | `BridgeMelee.validTarget` | `ttl=1`, `max=128`, cell-bound | body, red, mode (outer key: zombie) | `clearMeleeMemo()` |
 
-`fight.snapshot` builds allocate their own `opts.out` buffer (`BridgeZScan` writes into it); never share one mutable `out` across memoized builds. Snapshot enemy entries also carry action-derived flags (`act`, `attackState`, `stagger`, `lunge`, `proneAsn`, `climbing`, `thump`, `getup`) computed from cached `BridgeZScan.action`.
+`fight.snapshot` builds allocate their own `opts.out` buffer (`BridgeZScan` writes into it); never share one mutable `out` across memoized builds. Snapshot enemy entries also carry action-derived flags (`act`, `attackState`, `stagger`, `lunge`, `proneAsn`, `climbing`, `thump`, `getup`) computed from cached `BridgeZScan.action`. The snapshot also carries `ringMask`/`ringOctants`/`ringCount`/`ringNearest`/`ringMaxGap` and `threatN`/`threatCx`/`threatCy` (surround ring and full-ring centroid; see `rules/combat.md`); no new `BridgeMemo` namespace was added for the 2026-12-29 surround escape, and `melee.routeExit` keys include the surround flag.
 
 ### Invalidation rules
 

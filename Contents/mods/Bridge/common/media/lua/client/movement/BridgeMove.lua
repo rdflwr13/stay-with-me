@@ -368,10 +368,24 @@ end
 
 
 
+local faceTraceLast = setmetatable({}, { __mode = "k" })
+local function faceTraceDue(body, px, py, maxDeg)
+    local tick = (Bridge ~= nil and Bridge.tick) or 0
+    local last = faceTraceLast[body]
+    if last ~= nil and last.tick == tick - 1 and last.maxDeg == maxDeg
+            and math.abs(last.x - px) <= 0.25 and math.abs(last.y - py) <= 0.25 then
+        return false
+    end
+    faceTraceLast[body] = { x = px, y = py, maxDeg = maxDeg, tick = tick }
+    return true
+end
+
 function BridgeMove.turnToward(body, px, py, maxDeg)
     if BridgeMove.turnLimit == nil then
         pcall(function() body:faceLocationF(px, py) end)
-        if SWMDevTrace ~= nil then pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py }) end
+        if SWMDevTrace ~= nil and faceTraceDue(body, px, py, nil) then
+            pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py })
+        end
         return
     end
     maxDeg = BridgeMove.turnLimit
@@ -391,7 +405,9 @@ function BridgeMove.turnToward(body, px, py, maxDeg)
         local a = cur + diff
         body:faceLocationF(bx + math.cos(a), by + math.sin(a))
     end)
-    if SWMDevTrace ~= nil then pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py, maxDeg = maxDeg }) end
+    if SWMDevTrace ~= nil and faceTraceDue(body, px, py, maxDeg) then
+        pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py, maxDeg = maxDeg })
+    end
 end
 
 

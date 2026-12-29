@@ -128,6 +128,8 @@ local M = {
     fleePathAt = nil,
     fleePathX = nil,
     fleePathY = nil,
+    routeVia = nil,
+    routeEscapes = 0,
     stairTop = nil,
     stairStep = nil,
     stairBottomAt = 0,
@@ -1766,6 +1768,9 @@ function BridgeMelee.suspend(reason)
     M.pinEscapeAllow = false
     M.pinConfinedPrev = false
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
+    M.routeVia = nil
+    M.routeNoneAt = nil
+    M.shoveBlockSig = nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
     M.fenceDiagSig = nil
     M.escapeAsn = nil
@@ -1821,12 +1826,16 @@ function BridgeMelee.resetCombat(body, reason, info)
     M.pinEscapeFollow = 0
     M.pinEscapeAllow = false
     M.pinConfinedPrev = false
+    M.routeVia = nil
+    M.shoveBlockSig = nil
     M.pinLogSig, M.pinFailKey, M.pinScan, M.pinRunKey = nil, nil, nil, nil
+    M.routeNoneAt = nil
     M.escapePathAt, M.escapePathX, M.escapePathY = nil, nil, nil
     M.fenceDiagSig = nil
     M.escapeAsn = nil
     M.fenceEarlyAt = nil
     if reason == "trial stage" or reason == "reset" then
+        M.routeEscapes = 0
         M.exitGoal = nil
         M.exitGoalAt = nil
         M.exitEvalSig = nil
@@ -2225,8 +2234,10 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
         local pinBlocked = opts.pinBlocked
         local confined = opts.confined == true
         local indoor = opts.indoor == true
+        local surroundMode = opts.surround == true
         local sub = tostring(t) .. "|" .. tostring(red) .. "|" .. tostring(S)
             .. "|" .. (pinBlocked ~= nil and "p" or "-") .. "|" .. (confined and "c" or "-") .. "|" .. (indoor and "i" or "-")
+            .. "|" .. (surroundMode and "s" or "-")
         local memo = BridgeMemo
         if memo ~= nil and type(memo.getFor) == "function" and type(memo.k) == "function" then
             local pe, pw, ps, pn = 0, 0, 0, 0
@@ -2237,21 +2248,32 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                 if pinBlocked.N then pn = 1 end
             end
             sub = memo.k(tostring(t), tostring(red), tostring(S), pinBlocked ~= nil and 1 or 0,
-                pe, pw, ps, pn, confined and 1 or 0, indoor and 1 or 0,
+                pe, pw, ps, pn, confined and 1 or 0, indoor and 1 or 0, surroundMode and 1 or 0,
                 math.floor(bx), math.floor(by), math.floor(bz))
         end
         local res = memoGetFor("melee.routeExit", body, sub, function()
-        local cx0 = S ~= nil and S.cx or nil
-        local cy0 = S ~= nil and S.cy or nil
+        local routeLeash = leash
+        if surroundMode then routeLeash = math.max(1.0, routeLeash - 1.0) end
+        local tcx = surroundMode and S ~= nil and S.threatCx or nil
+        local tcy = surroundMode and S ~= nil and S.threatCy or nil
+        local tcn = surroundMode and S ~= nil and (S.threatN or 0) or 0
+        local cx0 = surroundMode and tcx or (S ~= nil and S.cx or nil)
+        local cy0 = surroundMode and tcy or (S ~= nil and S.cy or nil)
         local oldRedD = math.sqrt((bx - rx) ^ 2 + (by - ry) ^ 2)
         local oldCrowdD = cx0 ~= nil and math.sqrt((bx - cx0) ^ 2 + (by - cy0) ^ 2) or 0
+        local wMin = surroundMode and 3.0 or 2.2
+        local minCap = surroundMode and 5.0 or 3.2
+        local wCrowd = surroundMode and 0.85 or 0.60
+        local wRed = surroundMode and 0.0 or 0.35
+        local wRad = surroundMode and 0.10 or 0.25
         local tightCorner = math.floor(bz) >= 1 or confined
         local minNeed = ((pinBlocked ~= nil) or tightCorner) and STAND_ATTACK_REACH or 1.5
         local indoorMinE = tightCorner and STAND_ATTACK_REACH or 2.0
         local bestX, bestY, bestScore, bestMin, bestOpen, bestRad, bestFront = nil, nil, nil, 0, 0, 0, 0
         local wantRows = SWMDevTrace ~= nil
         local diag = { point = 0, leash = 0, cand = 0, fit = 0, away = 0, path = 0, min = 0, open = 0,
-            safe = 0, minNeed = minNeed, leashMax = leash, rawax = rawax, raway = raway,
+            safe = 0, minNeed = minNeed, leashMax = routeLeash, rawax = rawax, raway = raway,
+            surround = surroundMode, crowdCx = cx0, crowdCy = cy0, crowdN = tcn,
             rows = wantRows and {} or nil, rowN = 0 }
         local ef, efN = {}, 0
         if S ~= nil and S.enemies ~= nil then
@@ -2293,7 +2315,7 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                 else
                     diag.point = diag.point + 1
                     local lx, ly = cx - rx, cy - ry
-                    if lx * lx + ly * ly > leash * leash then
+                    if lx * lx + ly * ly > routeLeash * routeLeash then
                         if wantRows then
                             diag.rowN = diag.rowN + 1
                             diag.rows[diag.rowN] = string.format("%d:%.1f leash", ra, rad)
@@ -2377,9 +2399,9 @@ local function clearRetreatPoint(body, red, t, mode, S, opts)
                                 diag.open = diag.open + 1
                                 local newRedD = math.sqrt((cx - rx) ^ 2 + (cy - ry) ^ 2)
                                 local newCrowdD = cx0 ~= nil and math.sqrt((cx - cx0) ^ 2 + (cy - cy0) ^ 2) or 0
-                                local sc = math.min(minE, 3.2) * 2.2 + openN * 0.30
-                                    + (newCrowdD - oldCrowdD) * 0.60 + (oldRedD - newRedD) * 0.35 + rad * 0.25
-                                    - frontN * 4.0
+                                local sc = math.min(minE, minCap) * wMin + openN * 0.30
+                                    + (newCrowdD - oldCrowdD) * wCrowd + (oldRedD - newRedD) * wRed
+                                    + rad * wRad - frontN * 4.0
                                 rowScore = sc
                                 local allowPick = rad <= maxStdRad or bestX == nil or (bestRad or 0) > maxStdRad
                                 if allowPick and (bestScore == nil or sc > bestScore) then
@@ -2559,6 +2581,17 @@ local function pinProbe(body, t, gz, bK0)
     end, MEMO_TICK)
     if res == nil then return nil, false, nil, nil, nil end
     return res[1], res[2], res[3], res[4], res[5]
+end
+
+local function surroundDanger(body, S, bK)
+    if body == nil or S == nil or S.enemies == nil then return false end
+    if bK ~= nil and bK ~= -1 then return false end
+    local bz = tonumber(body:getZ()) or 0
+    if bz < -0.5 or bz >= 0.5 then return false end
+    if (S.pressN or 0) < FLEE.ENTER_PRESS then return false end
+    if (S.ringCount or 0) < 3 or (S.ringOctants or 0) < 3 then return false end
+    if (S.ringMaxGap or 8) > 3 then return false end
+    return true
 end
 
 local function fenceCrowdN(S, radius)
@@ -3132,6 +3165,8 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         if bsqT ~= nil then pcall(function() bK0 = BridgeDoors.enclosureKey(bsqT) end) end
     end
     local blocked, confined, pinBlocked, blkKey, pinKey = pinProbe(body, t, gz, bK0)
+    local surround = surroundDanger(body, S, bK0)
+    local redD0 = dist(body, red)
     local pinSig = blkKey .. "|" .. tostring(confined) .. "|" .. pinKey
     if M.pinLogSig ~= pinSig then
         local hadSig = M.pinLogSig ~= nil
@@ -3144,7 +3179,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         end
     end
     if SWMDevTrace ~= nil and M.pinTraceTick ~= (Bridge ~= nil and Bridge.tick or nil)
-            and (pinBlocked ~= nil or confined or M.pinEscapeHeld or blkKey ~= "") then
+            and (pinBlocked ~= nil or confined or blkKey ~= "") then
         M.pinTraceTick = Bridge ~= nil and Bridge.tick or nil
         devTrace("melee.pin", {
             target = traceUnitId(t), body = traceUnitId(body),
@@ -3192,7 +3227,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             })
         end
     end
-    if pinOnly and not confined and pinBlocked == nil then return false end
+    if pinOnly and not confined and pinBlocked == nil and not surround then return false end
     local stairDownCand = nil
     local downActive = M.stairStep ~= nil and M.stairStep.mode == "down"
     if M.stairTop == nil and (M.stairStep == nil or downActive) then
@@ -3625,7 +3660,7 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
     if not exitMode and tryFenceEscape(body, t, S, now, pinBlocked ~= nil or confined) then return true end
     local pinFar = bK0 ~= -1 and S ~= nil and (S.n or 0) >= 2
         and (S.pressN or 0) >= 1 and (confined or pinBlocked ~= nil)
-    if gx == nil and d ~= nil and d > maxGap and not escapeDetour and not pinFar then
+    if gx == nil and d ~= nil and d > maxGap and not escapeDetour and not pinFar and not surround then
         if SWMDevTrace ~= nil and M.navBlockTick ~= (Bridge ~= nil and Bridge.tick or nil) then
             M.navBlockTick = Bridge ~= nil and Bridge.tick or nil
             devTrace("melee.nav_block", {
@@ -3727,12 +3762,23 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
         end
         if rd <= 0.45 then
             log(string.format("route exit arrived body=%.2f,%.2f goal=%.2f,%.2f", bxR, byR, gxR, gyR))
+            if BridgeFight.stepWhy == "route_forward" then
+                M.routeEscapes = (M.routeEscapes or 0) + 1
+            end
             if SWMDevTrace ~= nil then
                 devTrace("melee.route_exit", {
                     kind = "arrived", body = traceUnitId(body), bodyX = bxR, bodyY = byR,
                     goalX = gxR, goalY = gyR, rd = rd, stepWhy = BridgeFight.stepWhy,
+                    via = M.routeVia or "pin", owner = "retreatTick",
+                    crowded = S ~= nil and S.crowded == true,
+                    nearN = S ~= nil and S.nearN or 0, pressN = S ~= nil and S.pressN or 0,
+                    sectorN = S ~= nil and S.sectorN or 0, opposite = S ~= nil and S.opposite or 0,
+                    cx = S ~= nil and S.cx or nil, cy = S ~= nil and S.cy or nil,
+                    centerDist = S ~= nil and S.centerDist or nil,
+                    redD = redD0, escapes = M.routeEscapes or 0,
                 })
             end
+            M.routeVia = nil
             if RS ~= nil then RS.detour = nil end
             detActive = false
             if BridgeFight.stepWhy == "route_forward" then
@@ -3762,6 +3808,14 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
                     kind = "replan", body = traceUnitId(body), bodyX = bxR, bodyY = byR,
                     goalX = gxR, goalY = gyR, rd = rd, why = tostring(midFail),
                     stepWhy = BridgeFight.stepWhy, changedGoal = changedB == true,
+                    via = M.routeVia or (surround and "surround" or "pin"),
+                    reason = "blocked", owner = "retreatTick",
+                    crowded = S ~= nil and S.crowded == true,
+                    pressN = S ~= nil and S.pressN or 0, n = S ~= nil and S.n or 0,
+                    nearN = S ~= nil and S.nearN or 0, sectorN = S ~= nil and S.sectorN or 0,
+                    cx = S ~= nil and S.cx or nil, cy = S ~= nil and S.cy or nil,
+                    centerDist = S ~= nil and S.centerDist or nil,
+                    escapes = M.routeEscapes or 0,
                 })
             end
             if RS ~= nil then RS.detour = nil end
@@ -3785,34 +3839,54 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
             and (not exitMode or (bK0 ~= -1 and (confined or pinBlocked ~= nil)))
             and not routeOn and not detActive
             and ((not M.pinEscapeHeld) or (M.pinEscapeAllow == true and (M.pinEscapeFollow or 0) < 1))
-            and (confined or pinBlocked ~= nil) then
-        if S ~= nil and (S.pressN or 0) >= 1
+            and (confined or pinBlocked ~= nil or surround) then
+        if S ~= nil and ((S.pressN or 0) >= 1 or surround)
                 and BridgeFight.escapePoint ~= nil
                 and BridgeMove ~= nil and type(BridgeFight.footPoint) == "function" then
             M.pinEscapeAllow = false
+            local wasHeld = M.pinEscapeHeld == true
             local bestX, bestY, bestRad, bestMin, bestOpen = clearRetreatPoint(body, red, t, mode, S, {
                 routeExit = true, pinBlocked = pinBlocked, confined = confined, indoor = bK0 ~= -1,
+                surround = surround,
             })
             local diag = M.pinScan or {}
-            local scanKey = string.format("%s|%s|%d|%d|%d|%d|%d|%d|%d|%s", tostring(pinKey), tostring(confined),
-                diag.point or 0, diag.leash or 0, diag.fit or 0, diag.away or 0, diag.path or 0,
-                diag.min or 0, diag.open or 0, tostring(bestX ~= nil))
+            local scanKey = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%s", tostring(pinKey), tostring(confined),
+                tostring(surround), diag.point or 0, diag.leash or 0, diag.fit or 0, diag.away or 0,
+                diag.path or 0, diag.min or 0, diag.open or 0, tostring(bestX ~= nil))
             if SWMDevTrace ~= nil then
                 devTrace("melee.pin_scan", {
                     target = traceUnitId(t), body = traceUnitId(body), bodyX = bxR, bodyY = byR,
                     targetX = t ~= nil and t:getX() or nil, targetY = t ~= nil and t:getY() or nil,
                     d = d, pin = pinKey, blocked = blkKey, confined = confined,
+                    via = surround and "surround" or "pin", surround = surround == true,
+                    reason = surround and "surround" or "pin", owner = "retreatTick",
                     pressN = S.pressN or 0, n = S.n or 0, crowded = S.crowded == true,
+                    nearN = S.nearN or 0, otherNear = S.otherNear or 0,
+                    sectorN = S.sectorN or 0, opposite = S.opposite or 0,
+                    g2 = S.g2 or 0, g25 = S.g25 or 0,
+                    cx = S.cx, cy = S.cy, centerDist = S.centerDist, standD = S.standD,
+                    crowdCx = diag.crowdCx, crowdCy = diag.crowdCy, crowdN = diag.crowdN,
+                    octants = S ~= nil and S.ringOctants or nil,
+                    maxGap = S ~= nil and S.ringMaxGap or nil,
+                    scanLimit = S ~= nil and S.aggLimit or nil,
+                    count = S ~= nil and S.ringCount or nil,
+                    near = S ~= nil and S.ringNearest or nil,
+                    redD = redD0, leash = BridgeFight.footLeash(mode),
                     point = diag.point or 0, leashOK = diag.leash or 0, cand = diag.cand or 0,
                     fit = diag.fit or 0, away = diag.away or 0, path = diag.path or 0,
                     min = diag.min or 0, open = diag.open or 0, safe = diag.safe or 0, minNeed = diag.minNeed,
                     leashMax = diag.leashMax, rawax = diag.rawax, raway = diag.raway, ok = diag.ok == true,
                     bestX = bestX, bestY = bestY, bestRad = bestRad, bestMin = bestMin, bestOpen = bestOpen,
+                    dirX = bestX ~= nil and (bestX - bxR) or nil,
+                    dirY = bestY ~= nil and (bestY - byR) or nil,
+                    bestLen = bestX ~= nil and math.sqrt((bestX - bxR) ^ 2 + (bestY - byR) ^ 2) or nil,
                     bestFront = diag.bestFront, bestScore = diag.bestScore, rows = diag.rows or {},
+                    escapes = M.routeEscapes or 0,
                 })
             end
             if bestX ~= nil then
                 M.pinFailKey = nil
+                M.routeNoneAt = nil
                 gx, gy, how = bestX, bestY, "route"
                 routeOn = true
                 if not M.pinEscapeHeld then
@@ -3822,7 +3896,8 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
                     M.pinEscapeFollow = (M.pinEscapeFollow or 0) + 1
                 end
                 M.pinEscapeAllow = false
-                if confined or pinBlocked ~= nil then
+                M.routeVia = surround and "surround" or "pin"
+                if confined or pinBlocked ~= nil or surround then
                     forwardRoute = true
                 end
                 if RS ~= nil then
@@ -3844,16 +3919,52 @@ function retreatTick(body, red, t, mode, S, range, d, now, ctx, pinOnly)
                             d = d, bestMin = bestMin, open = bestOpen, pin = pinKey, blocked = blkKey,
                             confined = confined, pressN = S.pressN or 0, n = S.n or 0,
                             front = diag.bestFront or 0, safe = diag.safe or 0, score = diag.bestScore,
+                            via = surround and "surround" or "pin", reason = surround and "surround" or "pin",
+                            owner = "retreatTick", motion = "route_forward",
+                            commit = not wasHeld, replan = wasHeld,
+                            crowded = S.crowded == true, nearN = S.nearN or 0,
+                            otherNear = S.otherNear or 0, sectorN = S.sectorN or 0,
+                            opposite = S.opposite or 0, g2 = S.g2 or 0, g25 = S.g25 or 0,
+                            cx = S.cx, cy = S.cy, centerDist = S.centerDist, standD = S.standD,
+                            crowdCx = diag.crowdCx, crowdCy = diag.crowdCy, crowdN = diag.crowdN,
+                            octants = S ~= nil and S.ringOctants or nil,
+                            maxGap = S ~= nil and S.ringMaxGap or nil,
+                            scanLimit = S ~= nil and S.aggLimit or nil,
+                            count = S ~= nil and S.ringCount or nil,
+                            near = S ~= nil and S.ringNearest or nil,
+                            dirX = bestX - bxR, dirY = bestY - byR,
+                            len = math.sqrt((bestX - bxR) ^ 2 + (bestY - byR) ^ 2),
+                            clear = bestMin, leash = BridgeFight.footLeash(mode),
+                            redD = redD0, escapes = M.routeEscapes or 0,
                         })
                     end
                 end
-            elseif M.pinFailKey ~= scanKey then
+            elseif M.pinFailKey ~= scanKey and now - (M.routeNoneAt or -999) >= 30 then
                 M.pinFailKey = scanKey
+                M.routeNoneAt = now
                 log(string.format("route exit none body=%.2f,%.2f pin=%s confined=%s blocked=%s press=%d n=%d point=%d leash=%d cand=%d fit=%d away=%d path=%d min=%d open=%d need=%.2f",
                     bxR, byR, pinKey, tostring(confined), blkKey ~= "" and blkKey or "none",
                     S.pressN or 0, S.n or 0, diag.point or 0, diag.leash or 0, diag.cand or 0,
                     diag.fit or 0, diag.away or 0, diag.path or 0, diag.min or 0, diag.open or 0,
                     diag.minNeed or 0))
+                if SWMDevTrace ~= nil then
+                    devTrace("melee.route_exit", {
+                        kind = "none", body = traceUnitId(body), bodyX = bxR, bodyY = byR,
+                        target = traceUnitId(t), d = d, pin = pinKey, blocked = blkKey,
+                        confined = confined, via = surround and "surround" or "pin",
+                        reason = "no_candidate", owner = "retreatTick",
+                        pressN = S.pressN or 0, n = S.n or 0, crowded = S.crowded == true,
+                        nearN = S.nearN or 0, otherNear = S.otherNear or 0,
+                        sectorN = S.sectorN or 0, opposite = S.opposite or 0,
+                        cx = S.cx, cy = S.cy, centerDist = S.centerDist, standD = S.standD,
+                        octants = S ~= nil and S.ringOctants or nil,
+                        maxGap = S ~= nil and S.ringMaxGap or nil,
+                        point = diag.point or 0, leashOK = diag.leash or 0, cand = diag.cand or 0,
+                        fit = diag.fit or 0, away = diag.away or 0, path = diag.path or 0,
+                        min = diag.min or 0, open = diag.open or 0, need = diag.minNeed,
+                        redD = redD0, leash = BridgeFight.footLeash(mode),
+                    })
+                end
             end
         end
     end
@@ -4831,6 +4942,10 @@ function BridgeMelee.tick(body, red, mode, S)
                 end
             end
         end
+        if bKE == -1 and M.exitGoal == nil and M.escapePathAt == nil and BridgeFight.stepWhy ~= "escape"
+                and surroundDanger(body, S, bKE) then
+            if retreatTick(body, red, t, mode, S, range, d, now, ctx, true) then return true end
+        end
         if meleeStepActive() then
             clearOwnedPose(body, false)
         end
@@ -4851,7 +4966,7 @@ function BridgeMelee.tick(body, red, mode, S)
         local stNow = enemyState(t)
         crossing = stNow == "climbfence" or stNow == "climbwindow"
     end
-    if crossing and d > range + ctx.attackGap then
+    if crossing and d > range + ctx.attackGap and not BridgeFight.reachable(body, t) then
     if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
         BridgeMelee.publishFacade({ info = "target crossing edge" })
         return true
@@ -4875,8 +4990,6 @@ function BridgeMelee.tick(body, red, mode, S)
     local shoveable = danger and T.shoveable == true and T.npc ~= true
     local shoveBlocked = not BridgeMelee.shoveReady(now)
     local SHOVE = BridgeFight.SHOVE or {}
-    local shoveBand = pressing and ctx.shoveCrowdRange or ctx.shoveTrigger
-    local allowEmergency = pressing and d <= ctx.shoveCrowdRange
     local closeN = 0
     if S ~= nil and S.enemies ~= nil then
         for i = 1, #S.enemies do
@@ -4886,6 +4999,9 @@ function BridgeMelee.tick(body, red, mode, S)
             end
         end
     end
+    local crowdPress = S ~= nil and (S.crowded == true or closeN >= 2)
+    local shoveBand = (pressing or crowdPress) and ctx.shoveCrowdRange or ctx.shoveTrigger
+    local allowEmergency = (pressing or (S ~= nil and S.crowded == true)) and d <= ctx.shoveCrowdRange
     local shoveArc = nil
     if BridgeFight ~= nil and type(BridgeFight.weaponReach) == "function" then
         local okArc, gotArc = pcall(BridgeFight.weaponReach, body, item)
@@ -4909,8 +5025,15 @@ function BridgeMelee.tick(body, red, mode, S)
                         and e.dSelf ~= nil and e.dSelf > 0.001 and e.dSelf <= shoveArcReach then
                     local _, proneNow = enemyState(ez)
                     if not proneNow then
-                        local ex, ey = (ez:getX() - bx) / e.dSelf, (ez:getY() - by) / e.dSelf
-                        if ex * tdx + ey * tdy < dotLim then otherUnsafe = true end
+                        local otherThreat = e.pressing == true
+                        if not otherThreat then
+                            local stO = enemyState(ez)
+                            otherThreat = stO == "attack" or stO == "lunge" or stO == "staggerback"
+                        end
+                        if otherThreat then
+                            local ex, ey = (ez:getX() - bx) / e.dSelf, (ez:getY() - by) / e.dSelf
+                            if ex * tdx + ey * tdy < dotLim then otherUnsafe = true end
+                        end
                     end
                 end
             end
@@ -4924,6 +5047,7 @@ function BridgeMelee.tick(body, red, mode, S)
     local retreatActive = M.phase == "retreat_move" and BridgeFight.stepOwner == "melee"
         and BridgeFight.stepWhy ~= "route_forward" and BridgeFight.stepWhy ~= "escape"
     local attackReach = math.min(range, ctx.shoveCrowdRange)
+    if crossing then otherThreatClose = otherThreatDist <= attackReach end
     local shoveOnly = BridgeMelee.testShoveOnly == true
     local attackerNow = (not shoveOnly) and ready and d <= attackReach and targetAttackState
     local strongPressure = danger and (targetAttackState or (S ~= nil and S.crowded == true) or closeN >= 2)
@@ -4931,7 +5055,10 @@ function BridgeMelee.tick(body, red, mode, S)
     local canAttackNow = (not shoveOnly) and ready and d <= attackReach
         and ((not otherThreatClose and not attackerClose) or emergencyAttack)
     if retreatActive and not emergencyAttack then canAttackNow = false end
-    local preferAttack = (not shoveOnly) and ((M.pub.kind == "shove" and canAttackNow) or attackerNow)
+    local preferShove = danger and shoveable and targetAttackState
+        and (closeN >= 2 or (S ~= nil and S.crowded == true))
+    local preferAttack = (not shoveOnly) and not preferShove
+        and ((M.pub.kind == "shove" and canAttackNow) or attackerNow)
     local exitE = M.exitGoal
     local exitPush = exitE ~= nil and exitE.kind == "exit"
         and ((exitE.reached ~= true)
@@ -4948,7 +5075,7 @@ function BridgeMelee.tick(body, red, mode, S)
         if retreatTick(body, red, t, mode, S, range, d, now, ctx) then return true end
     end
     if danger and SHOVE.ON == 1 and not shoveBlocked and shoveable and not crossing
-            and (not retreatActive or targetAttackState)
+            and (not retreatActive or targetAttackState or pressing or crowdPress)
             and (ready or allowEmergency) and d <= shoveBand and d <= range
             and not otherUnsafe and not preferAttack then
         if SWMDevTrace ~= nil then
@@ -4967,12 +5094,44 @@ function BridgeMelee.tick(body, red, mode, S)
             or M.phase == "retreat_move" or BridgeFight.stepOwner == "melee"
         return BridgeMelee.startShove(body, t, pressuredShove and "NA_ShoveBwd" or nil)
     end
+    if SWMDevTrace ~= nil and danger and d <= range + ctx.attackGap
+            and (d <= ctx.shoveCrowdRange or pressing or crowdPress) then
+        local sreason = nil
+        if SHOVE.ON ~= 1 then sreason = "off"
+        elseif shoveBlocked then sreason = "cooldown"
+        elseif not shoveable then sreason = "not_shoveable"
+        elseif crossing then sreason = "crossing"
+        elseif retreatActive and not (targetAttackState or pressing or crowdPress) then sreason = "retreat"
+        elseif not (ready or allowEmergency) then sreason = "not_ready"
+        elseif d > shoveBand or d > range then sreason = "band"
+        elseif otherUnsafe then sreason = "other_unsafe"
+        elseif preferAttack then sreason = "prefer_attack"
+        end
+        if sreason ~= nil then
+            local ssig = tostring(sreason) .. "|" .. tostring(traceUnitId(t)) .. "|"
+                .. tostring(M.phase) .. "|" .. tostring(M.pub.kind)
+            if M.shoveBlockSig ~= ssig then
+                M.shoveBlockSig = ssig
+                devTrace("melee.shove_block", {
+                    reason = sreason, target = traceUnitId(t), body = traceUnitId(body),
+                    d = d, range = range, pressing = pressing, shoveable = shoveable,
+                    crowdPress = crowdPress == true, otherUnsafe = otherUnsafe == true,
+                    preferAttack = preferAttack == true, preferShove = preferShove == true,
+                    shoveBlocked = shoveBlocked, ready = ready, allowEmergency = allowEmergency == true,
+                    closeN = closeN, crowded = S ~= nil and S.crowded == true,
+                    targetState = tostring(t:getActionStateName()), phase = M.phase, kind = M.pub.kind,
+                    bodyX = body:getX(), bodyY = body:getY(),
+                })
+            end
+        end
+    end
 
     local inShoveBand = danger and d <= shoveBand
     local cannotShove = danger and not shoveable
     local crowdGap = danger and closeN >= 2 and d > range and d <= range + ctx.attackGap
-        and (closing or 0) <= 0
-    local defend = (not canAttackNow) and ((inShoveBand and (cannotShove or shoveBlocked or not ready))
+        and (closing or 0) <= 0 and (pressing or targetAttackState)
+    local defend = (not canAttackNow) and ((inShoveBand and (shoveBlocked or not ready
+            or (cannotShove and (pressing or targetAttackState))))
         or (danger and not ready)
         or (danger and attackerClose)
         or crowdGap
@@ -5018,6 +5177,10 @@ function BridgeMelee.tick(body, red, mode, S)
         clearOwnedPose(body, false)
         if M.phase == "retreat_move" then setPhase("hold", "standoff") end
         return startAttack(body, red, t, mode, item, range, d, S, now, closing)
+    end
+    if danger and d > attackReach and BridgeFight.reachable(body, t) then
+        if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end
+        return approachTick(body, red, t, mode, item, range, d, modeName, now, S, ctx, closing) == true
     end
 
     if not routeKeep then pcall(function() BridgeMove.stopPath(body) end) end

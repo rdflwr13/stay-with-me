@@ -20,6 +20,8 @@ elseif mode == "trialindoorstairsbottom" then
     startLoc = { x = 6428, y = 5305, z = 0 }
 elseif mode == "stairsdown" then
     startLoc = { x = 6425, y = 5304, z = 1 }
+elseif mode == "surrounded" then
+    startLoc = { x = 11228, y = 6755, z = 0 }
 elseif mode == "trialwall" then
     startLoc = { x = 6508, y = 5247, z = 0 }
 elseif mode == "trialfence" then

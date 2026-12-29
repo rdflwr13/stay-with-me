@@ -1737,6 +1737,8 @@ local function combatSnapshotBuild()
                   sectorMask = 0, sectorN = 0, opposite = 0,
                   sectorMaskGun = 0, sectorNGun = 0, oppositeGun = 0,
                   sectorMaskCrowd = 0, sectorNCrowd = 0, oppositeCrowd = 0,
+                  ringMask = 0, ringOctants = 0, ringCount = 0, ringNearest = nil, ringMaxGap = 8,
+                  threatN = 0, threatSumX = 0, threatSumY = 0, threatCx = nil, threatCy = nil,
                   tick = tick, body = body, target = target, scanLimit = radius, aggLimit = aggLimit }
     local sumX, sumY, cn = 0, 0, 0
 
@@ -1784,7 +1786,21 @@ local function combatSnapshotBuild()
             climbing = act == "climbfence" or act == "climbwindow",
             thump = act == "thump", getup = string.sub(act, 1, 5) == "getup",
         }
+        if not isNpc and cls.danger and not downed then
+            out.threatN = out.threatN + 1
+            out.threatSumX = out.threatSumX + zx
+            out.threatSumY = out.threatSumY + zy
+        end
         if dSelf > aggLimit then return end
+        if not isNpc and cls.danger and not downed then
+            local ringBit = 2 ^ idx
+            if math.floor(out.ringMask / ringBit) % 2 < 1 then
+                out.ringMask = out.ringMask + ringBit
+                out.ringOctants = out.ringOctants + 1
+            end
+            out.ringCount = out.ringCount + 1
+            if out.ringNearest == nil or dSelf < out.ringNearest then out.ringNearest = dSelf end
+        end
         if cls.danger and not downed and dSelf < out.standD then
             out.standD, out.standThreat = dSelf, z
         end
@@ -1892,6 +1908,28 @@ local function combatSnapshotBuild()
     end
 
     table.sort(out.enemies, enemyThreatLess)
+
+    if out.ringOctants >= 2 then
+        local first, prev, maxGap = nil, nil, 0
+        for i = 0, 7 do
+            if math.floor(out.ringMask / (2 ^ i)) % 2 >= 1 then
+                if first == nil then first = i end
+                if prev ~= nil then
+                    local g = i - prev
+                    if g > maxGap then maxGap = g end
+                end
+                prev = i
+            end
+        end
+        if first ~= nil and prev ~= nil then
+            local wrap = first + 8 - prev
+            if wrap > maxGap then maxGap = wrap end
+        end
+        out.ringMaxGap = maxGap
+    end
+    if out.threatN > 0 then
+        out.threatCx, out.threatCy = out.threatSumX / out.threatN, out.threatSumY / out.threatN
+    end
 
     if cn > 0 then
         out.cx, out.cy = sumX / cn, sumY / cn
