@@ -201,4 +201,36 @@ function BridgeSound.fence(body, sound, high)
     return result
 end
 
+function BridgeSound.defenseFail(roll)
+    if type(roll) ~= "table" or roll.noHit == true then return end
+    local body = Bridge ~= nil and Bridge.body or nil
+    if body == nil then return end
+    local kind = tostring(roll.woundKind or "NONE")
+    local blocked = roll.blocked == true
+    local sfx = nil
+    if kind == "BITE" then
+        sfx = tostring(roll.biteSound or "")
+        if sfx == "" then sfx = nil end
+    elseif kind == "SCRATCH" or kind == "LACERATION" then
+        sfx = "ZombieScratch"
+    end
+    if sfx ~= nil then pcall(BridgeSound.sfx, body, sfx) end
+    if blocked or kind == "NONE" then return end
+    local voice = nil
+    if kind == "BITE" then
+        voice = "PainFromBite"
+    elseif kind == "LACERATION" then
+        voice = "PainFromLacerate"
+    elseif kind == "SCRATCH" then
+        voice = "PainFromScratch"
+    end
+    if voice ~= nil then pcall(BridgeSound.voiceAuto, body, voice, 30) end
+end
+
+function SWMZombieTargetDefenseFail(roll)
+    if BridgeSound ~= nil and type(BridgeSound.defenseFail) == "function" then
+        BridgeSound.defenseFail(roll)
+    end
+end
+
 log("loaded")

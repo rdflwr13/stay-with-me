@@ -1,6 +1,7 @@
 require "PZHarness/Runner"
 require "StayWithMe/BridgeScenario"
 require "StayWithMe/BridgeOutfitBagTrial"
+require "StayWithMe/BridgeTombFitTrial"
 
 -- Keep Stay With Me's startup popups out of harness runs: the changelog/news window and the
 -- "zombies are disabled" warning (the harness test world has no zombie spawns).
@@ -20,6 +21,7 @@ PZHarness.register({
     modes = {
         trial = { run = function(selection, done) BridgeTrial.run(done) end },
         trialcontact = { run = function(selection, done) BridgeTrial.runContact(done) end },
+        trialdefense = { run = function(selection, done) BridgeTrial.runDefense(done, selection) end },
         trial5 = { run = function(selection, done) BridgeTrial.run(done, 5) end },
         trialwall = { run = function(selection, done) BridgeTrial.run(done, 6, true) end },
         trialindoor = { run = function(selection, done) BridgeTrial.run(done, 3, false, true) end },
@@ -35,6 +37,7 @@ PZHarness.register({
         stairsdown = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
         surrounded = { run = function(selection, done) BridgeTrial.run(done, 5, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
         outfitbag = { run = function(selection, done) BridgeOutfitBagTrial.run(done) end },
+        tombfit = { run = function(selection, done) BridgeTombFitTrial.run(done) end },
         trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },
         trialcorneredonewall = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, true) end },
         trialcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, true) end },

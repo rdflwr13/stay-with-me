@@ -881,6 +881,8 @@ end
 
 local PINNED = {
     trial = { bridge = { 10821, 10148 }, player = { 10817, 10148 } },
+    defense = { bridge = { 10821, 10148 }, player = { 10821, 10148 } },
+    defenseback = { bridge = { 10821, 10148 }, player = { 10825, 10148 } },
     contact = { bridge = { 10817, 10148 }, player = { 10825, 10148 }, zombies = { 10821, 10148 } },
     indoor = { bridge = { 5720, 5725 }, player = { 5721, 5722 }, zombies = { 5720, 5730 } },
     wall = { bridge = { 6512, 5249 }, player = { 6508, 5247 }, zombies = { 6512, 5253 } },
@@ -1946,6 +1948,475 @@ function Trial.runContact(done)
     if Bridge.store ~= nil then Bridge.store.want = true end
     Bridge.setMode("follow")
     state.callRes = tostring(Bridge.spawnZombie(state.wx, state.wy, state.pz))
+    state.startMs = getTimestampMs()
+    Events.OnTick.Add(onTick)
+end
+
+function Trial.runDefense(done, selection)
+    local TAG = "BRIDGE_1V1_DEFENSE"
+    local defenseMs = 120000
+    local chanceOverride = 100
+    local backMode = false
+    local sel = selection ~= nil and tostring(selection):match("^%s*(.-)%s*$") or ""
+    if sel ~= "" then
+        local parts = {}
+        for part in sel:gmatch("[^:]+") do parts[#parts + 1] = part end
+        local chancePart, secondsPart, modePart = parts[1], parts[2], parts[3]
+        if chancePart == "off" then
+            chanceOverride = nil
+        else
+            local parsed = tonumber(chancePart)
+            if parsed ~= nil then chanceOverride = parsed end
+        end
+        if secondsPart == "back" then
+            backMode = true
+            secondsPart = nil
+        end
+        if modePart == "back" then backMode = true end
+        local seconds = tonumber(secondsPart)
+        if seconds ~= nil and seconds > 0 then defenseMs = math.floor(seconds * 1000) end
+    end
+    local SPAWN_TIMEOUT_MS = 15000
+    local HIT_DIST = 1.0
+    local POST_GAP = 0.65
+    local BACK_POST_GAP = 0.45
+    local MAX_SUCCESSES = backMode and 1 or 3
+    local SUCCESS_SETTLE_MS = backMode and 2000 or 0
+    local finished = false
+    local onTick
+    local state = {
+        tag = TAG, zombies = {}, spawned = 0, attackStarts = 0, attacksCompleted = 0,
+        frontAttacks = 0, successCount = 0, targetingTicks = 0, swingTicks = 0,
+        positionResets = 0, zHealthDropped = false, phase = "spawn",
+        chanceOverride = chanceOverride, attackerHitReactionSeen = false,
+        attackerStaggerBackSeen = false, companionHitReactionSeen = false,
+        backMode = backMode, playerGap = 0.55, backTicks = 0, backTravel = 0,
+        backAttacks = 0, guardWhileBack = 0, guardBackAtAttack = false,
+        startMs = getTimestampMs(), lastSampleMs = 0,
+    }
+
+    local function log(text)
+        print(TAG .. " " .. tostring(text))
+    end
+
+    local function fmtNum(v)
+        if type(v) == "number" then return string.format("%.2f", v) end
+        return tostring(v)
+    end
+
+    local function aliveOf(z)
+        local alive = true
+        pcall(function()
+            if z:isDead() then alive = false end
+        end)
+        return alive
+    end
+
+    local function report()
+        local checks = {
+            { "defense_chance_setup", state.chanceOverride == nil or state.overrideSet == true,
+                "test_chance=" .. tostring(state.chanceOverride == nil and "production" or state.chanceOverride) },
+            { "passive_mode", state.combatMode == "stayback" and state.passiveMode == true,
+                "combat=" .. tostring(state.combatMode) .. " passive=" .. tostring(state.passiveMode) },
+            { "one_zombie_spawned", (state.spawned or 0) == 1, "spawned=" .. tostring(state.spawned or 0) },
+            { "zombie_targeting", (state.targetingTicks or 0) > 0,
+                "targeting_ticks=" .. tostring(state.targetingTicks or 0) },
+            { "attack_started", (state.attackStarts or 0) >= 1,
+                "attack_starts=" .. tostring(state.attackStarts or 0) },
+            { "front_attack", (state.frontAttacks or 0) >= 1,
+                "front_attacks=" .. tostring(state.frontAttacks or 0) },
+            { "defense_success_seen", (state.successCount or 0) >= 1 or state.chanceOverride ~= 100,
+                "defense_successes=" .. tostring(state.successCount or 0)
+                    .. " required=" .. tostring(state.chanceOverride == 100) },
+            { "attacker_hitreaction_seen",
+                (state.successCount or 0) == 0 or state.attackerHitReactionSeen == true,
+                "seen=" .. tostring(state.attackerHitReactionSeen == true) },
+            { "no_attacker_staggerback", state.attackerStaggerBackSeen ~= true,
+                "seen=" .. tostring(state.attackerStaggerBackSeen == true) },
+            { "companion_hitreaction_seen",
+                (state.successCount or 0) == 0 or state.companionHitReactionSeen == true,
+                "seen=" .. tostring(state.companionHitReactionSeen == true) },
+            { "no_companion_attacks",
+                (state.swingTicks or 0) == 0 and state.zHealthDropped ~= true,
+                "swing_ticks=" .. tostring(state.swingTicks or 0) .. " zombie_health_dropped="
+                    .. tostring(state.zHealthDropped == true) },
+        }
+        if state.backMode then
+            checks[#checks + 1] = { "backstep_started",
+                (state.backTicks or 0) > 0 and (state.backTravel or 0) >= 0.5,
+                string.format("back_ticks=%d travel=%.2f", state.backTicks or 0, state.backTravel or 0) }
+            checks[#checks + 1] = { "attack_while_backward", (state.backAttacks or 0) >= 1,
+                "back_attacks=" .. tostring(state.backAttacks or 0) }
+            checks[#checks + 1] = { "guard_while_backward",
+                (state.guardWhileBack or 0) >= 1 or state.chanceOverride ~= 100,
+                "guard_while_back=" .. tostring(state.guardWhileBack or 0)
+                    .. " required=" .. tostring(state.chanceOverride == 100) }
+        end
+        local failed, passed = 0, 0
+        for _, c in ipairs(checks) do
+            if c[2] then passed = passed + 1 else failed = failed + 1 end
+        end
+        log(string.format(
+            "RESULT verdict=%s spawned=%d alive=%d passive=%s combat=%s test_chance=%s attack_starts=%d attacks_completed=%d defense_successes=%d front_attacks=%d targeting_ticks=%d swings=%d position_resets=%d zombie_health_dropped=%s attacker_hitreaction=%s attacker_staggerback=%s companion_hitreaction=%s back_mode=%s back_ticks=%d back_travel=%.2f back_attacks=%d guard_while_back=%d seconds=%.1f reason=%s",
+            failed == 0 and "PASS" or "FAIL", state.spawned or 0, countAlive(state.zombies),
+            tostring(state.passiveMode == true), tostring(state.combatMode),
+            tostring(state.chanceOverride == nil and "production" or state.chanceOverride),
+            state.attackStarts or 0, state.attacksCompleted or 0, state.successCount or 0,
+            state.frontAttacks or 0, state.targetingTicks or 0, state.swingTicks or 0,
+            state.positionResets or 0, tostring(state.zHealthDropped == true),
+            tostring(state.attackerHitReactionSeen == true), tostring(state.attackerStaggerBackSeen == true),
+            tostring(state.companionHitReactionSeen == true), tostring(state.backMode == true),
+            state.backTicks or 0, state.backTravel or 0, state.backAttacks or 0, state.guardWhileBack or 0,
+            (getTimestampMs() - state.startMs) / 1000, tostring(state.endReason or "not finished")))
+        for _, c in ipairs(checks) do
+            log(string.format("CHECK name=%s pass=%s detail=%s", c[1],
+                c[2] and "true" or "false", tostring(c[3])))
+        end
+        log(string.format("RESULT-CHECKS passed=%d failed=%d total=%d", passed, failed, #checks))
+    end
+
+    local function finish()
+        if finished then return end
+        finished = true
+        if onTick ~= nil then Events.OnTick.Remove(onTick) end
+        for _, z in ipairs(state.zombies) do
+            pcall(function() z:removeFromWorld() end)
+        end
+        SWMZombieTargetTest = nil
+        if state.backMode and BridgeMove ~= nil then
+            if state.oldSteerMode ~= nil then BridgeMove.steerMode = state.oldSteerMode end
+            BridgeMove.backActive = false
+            if Bridge.body ~= nil then
+                pcall(function() Bridge.body:setBumpType("") end)
+                pcall(function() Bridge.body:setAnimatingBackwards(false) end)
+            end
+        end
+        if BridgeMelee ~= nil then BridgeMelee.testShoveOnly = false end
+        if done ~= nil then done() end
+    end
+
+    local function stage()
+        local body = companionBody()
+        if body == nil then
+            state.endReason = "companion gone before staging"
+            report()
+            finish()
+            return
+        end
+        local pinned = state.backMode and PINNED.defenseback or PINNED.defense
+        state.ax, state.ay = pinned.bridge[1], pinned.bridge[2]
+        state.px, state.py = pinned.player[1], pinned.player[2]
+        local p = getSpecificPlayer(0)
+        if p ~= nil then protectPlayer(p) end
+        local bx, by = state.ax + 0.5, state.ay + 0.5
+        pcall(function()
+            body:setX(bx)
+            body:setY(by)
+            body:setZ(state.pz)
+            body:setLastX(bx)
+            body:setLastY(by)
+            body:setLastZ(state.pz)
+        end)
+        state.bx, state.by = bx, by
+        state.lastCx = bx
+        if p ~= nil then
+            pcall(function() PZHarness.Fixtures.teleportToMiddle(p, state.px, state.py, state.pz) end)
+        end
+        state.combatRes = tostring(Bridge.run("0 combat stayback"))
+        state.verboseRes = tostring(Bridge.run("0 verbose on"))
+        pcall(function() if BridgeMove ~= nil and type(BridgeMove.stopPath) == "function" then BridgeMove.stopPath(body) end end)
+        pcall(function() if BridgeRoute ~= nil and type(BridgeRoute.reset) == "function" then BridgeRoute.reset() end end)
+        pcall(function()
+            if BridgeMelee ~= nil and type(BridgeMelee.resetCombat) == "function" then
+                BridgeMelee.resetCombat(body, "defense stage", "none")
+            end
+        end)
+        pcall(function()
+            if BridgeFight ~= nil and type(BridgeFight.clearStepRecord) == "function" then
+                BridgeFight.clearStepRecord()
+            end
+        end)
+        pcall(function() body:getStats():set(CharacterStat.ENDURANCE, 1.0) end)
+        if BridgeData ~= nil and type(BridgeData.combatOf) == "function" then
+            state.combatMode = tostring(BridgeData.combatOf(Bridge.store))
+        else
+            state.combatMode = "?"
+        end
+        local okMode, mode = pcall(function() return BridgeFight.mode() end)
+        state.passiveMode = okMode and type(mode) == "table" and mode.passive == true
+        if state.chanceOverride ~= nil then
+            SWMZombieTargetTest = { defendChance = state.chanceOverride }
+            state.overrideSet = true
+        end
+        if state.backMode and BridgeMove ~= nil then
+            state.oldSteerMode = BridgeMove.steerMode
+            BridgeMove.steerMode = false
+            BridgeMove.backActive = true
+            state.backGoalX = bx - 6.0
+            state.backGoalY = by
+        end
+        local zx, zy = bx + (state.backMode and BACK_POST_GAP or POST_GAP), by
+        local ok, list = pcall(addZombiesInOutfit, math.floor(zx), math.floor(zy), state.pz, 1, "Naked", 0,
+            false, false, false, false, false, false, 1)
+        local z = nil
+        if ok and list ~= nil and list:size() > 0 then z = list:get(0) end
+        if z == nil then
+            state.endReason = "no zombie spawned"
+            report()
+            finish()
+            return
+        end
+        placeZombie(z, zx, zy, state.pz, body)
+        state.zombies[1] = z
+        state.spawned = 1
+        state.zx, state.zy = zx, zy
+        pcall(function() state.zInitHealth = z:getHealth() end)
+        local hand, endur, pp = "none", "?", "?"
+        pcall(function()
+            local item = body:getPrimaryHandItem()
+            if item ~= nil then hand = tostring(item:getFullType()) end
+            endur = tostring(body:getStats():get(CharacterStat.ENDURANCE))
+            pp = string.format("%.2f,%.2f", p:getX(), p:getY())
+        end)
+        log(string.format(
+            "STAGE tag=%s arena=%d,%d body=%.2f,%.2f,%.0f player=%s hand=%s endur=%s combat=%s passive=%s back_mode=%s test_chance=%s zombie=%s at=%.2f,%.2f",
+            TAG, state.ax, state.ay, bx, by, state.pz, pp, hand, endur,
+            tostring(state.combatMode), tostring(state.passiveMode), tostring(state.backMode == true),
+            tostring(state.chanceOverride == nil and "production" or state.chanceOverride),
+            tostring(traceId(z)), zx, zy))
+        state.fightStart = getTimestampMs()
+        state.phase = "fight"
+    end
+
+    onTick = function()
+        if finished then return end
+        local now = getTimestampMs()
+        if state.phase == "spawn" then
+            if companionBody() ~= nil then
+                stage()
+            elseif now - state.startMs > SPAWN_TIMEOUT_MS then
+                state.endReason = "companion did not spawn within 15 s"
+                report()
+                finish()
+            end
+            return
+        end
+        local body = companionBody()
+        if body == nil then
+            state.endReason = "companion gone"
+            report()
+            finish()
+            return
+        end
+        local z = state.zombies[1]
+        if z == nil then
+            state.endReason = "zombie missing"
+            report()
+            finish()
+            return
+        end
+        local zAlive = aliveOf(z)
+        local bx, by = state.bx, state.by
+        local cx, cy = nil, nil
+        pcall(function() cx, cy = body:getX(), body:getY() end)
+        local p = getSpecificPlayer(0)
+        if state.backMode then
+            if BridgeMove ~= nil then
+                pcall(function()
+                    BridgeMove.walkType = "Walk"
+                    BridgeMove.steerMode = false
+                    BridgeMove.backActive = true
+                    if type(BridgeMove.goStraight) == "function" then
+                        BridgeMove.goStraight(body, state.backGoalX, state.backGoalY, state.pz, false, nil, true)
+                    end
+                end)
+            end
+            pcall(function() body:setBumpType("FollowWalkBwd") end)
+            pcall(function() body:setAnimatingBackwards(true) end)
+            if type(cx) == "number" and type(cy) == "number" then
+                local movingBack, bmp = false, ""
+                pcall(function() movingBack = body:isAnimatingBackwards() == true end)
+                pcall(function() bmp = tostring(body:getBumpType() or "") end)
+                if movingBack or bmp == "FollowWalkBwd" then
+                    state.backTicks = (state.backTicks or 0) + 1
+                    if state.lastCx ~= nil then
+                        local dx = math.abs(cx - state.lastCx)
+                        if dx < 2.0 then state.backTravel = (state.backTravel or 0) + dx end
+                    end
+                end
+                state.lastCx = cx
+            end
+            bx, by = (type(cx) == "number" and cx or bx), (type(cy) == "number" and cy or by)
+        else
+            if type(cx) == "number" and type(cy) == "number"
+                and (math.abs(cx - bx) > 0.02 or math.abs(cy - by) > 0.02) then
+                state.positionResets = (state.positionResets or 0) + 1
+                pcall(function()
+                    body:setX(bx)
+                    body:setY(by)
+                    body:setZ(state.pz)
+                    body:setLastX(bx)
+                    body:setLastY(by)
+                    body:setLastZ(state.pz)
+                end)
+            end
+            pcall(function()
+                if BridgeMove ~= nil and type(BridgeMove.stopPath) == "function" then BridgeMove.stopPath(body) end
+            end)
+        end
+        if zAlive then
+            pcall(function() body:faceLocationF(z:getX(), z:getY()) end)
+            local zstBefore = nil
+            pcall(function() zstBefore = tostring(z:getActionStateName()) end)
+            local active = zstBefore == "attack" or zstBefore == "attack-network"
+                or zstBefore == "hitreaction" or zstBefore == "staggerback" or zstBefore == "lunge"
+            if not active and not state.backMode then
+                local zxNow, zyNow = nil, nil
+                pcall(function() zxNow, zyNow = z:getX(), z:getY() end)
+                local postX, postY, tol = state.zx, state.zy, 0.02
+                local offPost = type(zxNow) == "number"
+                    and (math.abs(zxNow - postX) > tol or math.abs(zyNow - postY) > tol)
+                if offPost or zstBefore ~= "idle" then
+                    placeZombie(z, postX, postY, state.pz, body)
+                else
+                    pcall(function() z:faceLocationF(body:getX(), body:getY()) end)
+                end
+            end
+        end
+        local zst, dist, dz, side, surrounding, targ = "?", nil, nil, "?", nil, false
+        if zAlive then
+            pcall(function() zst = tostring(z:getActionStateName()) end)
+            pcall(function() dist = z:DistTo(body) end)
+            pcall(function() dz = math.abs(z:getZ() - body:getZ()) end)
+            pcall(function() side = tostring(body:testDotSide(z)) end)
+            pcall(function() surrounding = body:getSurroundingAttackingZombies() end)
+            pcall(function() targ = z:getTarget() == body end)
+        end
+        local bumpNow, backNow = "", false
+        if type(cx) == "number" then
+            pcall(function()
+                bumpNow = tostring(body:getBumpType() or "")
+                backNow = body:isAnimatingBackwards() == true
+            end)
+        end
+        local attacking = zst == "attack" or zst == "attack-network"
+        if attacking and state.prevAttacking ~= true then
+            state.attackStarts = (state.attackStarts or 0) + 1
+            if side == "FRONT" then state.frontAttacks = (state.frontAttacks or 0) + 1 end
+            if state.backMode then
+                state.guardBackAtAttack = (bumpNow == "FollowWalkBwd" or backNow)
+                if state.guardBackAtAttack then state.backAttacks = (state.backAttacks or 0) + 1 end
+            end
+            log(string.format(
+                "ATTACK_START n=%d t=%.2f dist=%s dz=%s side=%s surrounding=%s target=%s state=%s bump=%s backwards=%s",
+                state.attackStarts, (now - (state.fightStart or now)) / 1000,
+                fmtNum(dist), fmtNum(dz), tostring(side), tostring(surrounding), tostring(targ), tostring(zst),
+                tostring(bumpNow), tostring(backNow)))
+        end
+        if not attacking and state.prevAttacking == true then
+            state.attacksCompleted = (state.attacksCompleted or 0) + 1
+        end
+        state.prevAttacking = attacking
+        local zhr, chr, zout = "", "", ""
+        if zAlive then
+            pcall(function() zhr = tostring(z:getHitReaction() or "") end)
+            pcall(function() chr = tostring(body:getHitReaction() or "") end)
+            pcall(function() zout = tostring(z:getVariableString("AttackOutcome") or "") end)
+        end
+        local defended = zhr == "BiteDefended" or chr == "BiteDefended"
+        if defended and state.prevDefended ~= true then
+            state.successCount = (state.successCount or 0) + 1
+            state.lastSuccessMs = now
+            if state.backMode and state.guardBackAtAttack == true then
+                state.guardWhileBack = (state.guardWhileBack or 0) + 1
+            end
+            log(string.format(
+                "DEFENSE_SUCCESS n=%d t=%.2f attacks=%d dist=%s side=%s surrounding=%s zombie_hr=%s companion_hr=%s zstate=%s bump=%s backwards=%s guard_back=%s",
+                state.successCount, (now - (state.fightStart or now)) / 1000, state.attackStarts or 0,
+                fmtNum(dist), tostring(side), tostring(surrounding), zhr, chr, tostring(zst),
+                tostring(bumpNow), tostring(backNow), tostring(state.guardBackAtAttack == true)))
+        end
+        state.prevDefended = defended
+        if chr == "BiteDefended" then state.companionHitReactionSeen = true end
+        if zst == "hitreaction" and zhr == "BiteDefended" then
+            state.attackerHitReactionSeen = true
+        end
+        if zst == "staggerback" and (state.successCount or 0) > 0 then
+            state.attackerStaggerBackSeen = true
+        end
+        if targ then state.targetingTicks = (state.targetingTicks or 0) + 1 end
+        if BridgeFight ~= nil and tostring(BridgeFight.state) == "swing" then
+            state.swingTicks = (state.swingTicks or 0) + 1
+        end
+        if zAlive then
+            local hp = nil
+            pcall(function() hp = z:getHealth() end)
+            if type(hp) == "number" and type(state.zInitHealth) == "number" and hp < state.zInitHealth - 0.0001 then
+                state.zHealthDropped = true
+            end
+        end
+        if state.phase == "fight" and now - (state.lastSampleMs or 0) >= 1000 then
+            state.lastSampleMs = now
+            log(string.format(
+                "DEFENSE SAMPLE t=%.1f body=%.2f,%.2f dist=%s dz=%s side=%s surrounding=%s target=%s zstate=%s zhr=%s chr=%s bump=%s backwards=%s attacks=%d completed=%d successes=%d back_ticks=%d back_travel=%.2f back_attacks=%d guard_while_back=%d swings=%d target_ticks=%d",
+                (now - (state.fightStart or now)) / 1000, bx, by, fmtNum(dist), fmtNum(dz),
+                tostring(side), tostring(surrounding), tostring(targ), tostring(zst),
+                tostring(zhr), tostring(chr), tostring(bumpNow), tostring(backNow),
+                state.attackStarts or 0, state.attacksCompleted or 0,
+                state.successCount or 0, state.backTicks or 0, state.backTravel or 0,
+                state.backAttacks or 0, state.guardWhileBack or 0,
+                state.swingTicks or 0, state.targetingTicks or 0))
+        end
+        if state.successCount >= MAX_SUCCESSES
+            and now - (state.lastSuccessMs or now) >= SUCCESS_SETTLE_MS then
+            state.endReason = "defense success limit"
+            report()
+            finish()
+            return
+        end
+        if not zAlive then
+            state.endReason = "zombie dead"
+            report()
+            finish()
+            return
+        end
+        if now - (state.fightStart or now) >= defenseMs then
+            state.endReason = "timeout"
+            report()
+            finish()
+        end
+    end
+
+    if Bridge == nil then
+        log("RESULT verdict=FAIL reason=Bridge not loaded")
+        if done ~= nil then done() end
+        return
+    end
+    local p = getSpecificPlayer(0)
+    if p == nil then
+        log("RESULT verdict=FAIL reason=no player")
+        if done ~= nil then done() end
+        return
+    end
+    protectPlayer(p)
+    state.pz = math.floor(p:getZ())
+    local pinned = PINNED.defense
+    state.ax, state.ay = pinned.bridge[1], pinned.bridge[2]
+    state.px, state.py = pinned.player[1], pinned.player[2]
+    PZHarness.Fixtures.teleportToMiddle(p, state.px, state.py, state.pz)
+    if BridgePregame ~= nil then BridgePregame.gaveUp = true end
+    if BridgeNews ~= nil then BridgeNews.DELAY_TICKS = 0 BridgeNews.timer = 0 end
+    if BridgeWarn ~= nil then
+        if type(BridgeWarn.shown) == "table" then BridgeWarn.shown.zombie = true end
+        BridgeWarn.queue = {}
+    end
+    if type(Bridge.store) == "table" then
+        Bridge.store.pregameState = "applied"
+        Bridge.store.zombieWarned = true
+    end
+    if Bridge.store ~= nil then Bridge.store.want = true end
+    Bridge.setMode("follow")
+    state.callRes = tostring(Bridge.spawnZombie(state.ax, state.ay, state.pz))
     state.startMs = getTimestampMs()
     Events.OnTick.Add(onTick)
 end

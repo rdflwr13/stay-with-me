@@ -233,9 +233,30 @@ public final class SwmZombieTarget {
         return 4;
     }
 
+    private static int testDefendChance() {
+        KahluaTable env = LuaManager.env;
+        Object test = env == null ? null : env.rawget("SWMZombieTargetTest");
+        if (!(test instanceof KahluaTable)) {
+            return -1;
+        }
+        Object value = ((KahluaTable) test).rawget("defendChance");
+        if (!(value instanceof Number)) {
+            return -1;
+        }
+        double chance = ((Number) value).doubleValue();
+        if (!(chance >= 0.0)) {
+            return -1;
+        }
+        return chance >= 100.0 ? 100 : (int) chance;
+    }
+
     public static int defendChance(IsoZombie companion, int weaponEff, int fitness, int strength,
             int exhaustionTier, int surrounding) {
-        int chance = 0;
+        int testChance = testDefendChance();
+        if (testChance >= 0) {
+            return testChance;
+        }
+        int chance = 15; // flat companion passive defense bonus
         if (companion != null && "KnifeDeath".equals(companion.getVariableString("ZombieHitReaction"))) {
             chance += 30;
         }

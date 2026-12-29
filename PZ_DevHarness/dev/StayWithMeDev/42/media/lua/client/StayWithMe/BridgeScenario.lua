@@ -24,6 +24,8 @@ elseif mode == "surrounded" then
     startLoc = { x = 11228, y = 6755, z = 0 }
 elseif mode == "trialcontact" then
     startLoc = { x = 10825, y = 10148, z = 0 }
+elseif mode == "trialdefense" then
+    startLoc = { x = 10835, y = 10144, z = 0 }
 elseif mode == "trialwall" then
     startLoc = { x = 6508, y = 5247, z = 0 }
 elseif mode == "trialfence" then
@@ -43,6 +45,8 @@ elseif mode == "trialobstacles" then
 elseif mode == "trialobstacles2" then
     startLoc = { x = 11731, y = 6929, z = 0 }
 elseif mode == "outfitbag" then
+    startLoc = { x = 10817, y = 10148, z = 0 }
+elseif mode == "tombfit" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 end
 debugScenarios.StayWithMeScenario = {

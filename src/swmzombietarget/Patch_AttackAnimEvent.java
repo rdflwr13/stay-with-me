@@ -1,6 +1,9 @@
 package swmzombietarget;
 
 import me.zed_0xff.zombie_buddy.Patch;
+import se.krka.kahlua.vm.KahluaTable;
+import zombie.Lua.LuaManager;
+import zombie.characters.BodyDamage.BodyPartType;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoZombie;
 import zombie.core.math.PZMath;
@@ -117,13 +120,8 @@ public final class Patch_AttackAnimEvent {
 
     public static void applySuccess(IsoZombie companion, IsoZombie z) {
         companion.setAttackedBy(z);
-        if (!companion.hasHitReaction()) {
-            companion.setHitReaction("BiteDefended");
-        }
+        companion.setHitReaction("BiteDefended");
         z.setHitReaction("BiteDefended");
-        z.setHitForce(0.03f);
-        z.setPlayerAttackPosition(null);
-        z.setStaggerBack(true);
         if (GameClient.client) {
             GameClient.sendZombieHit(z, null, false, null, -1);
         }
@@ -137,7 +135,42 @@ public final class Patch_AttackAnimEvent {
             String hitReaction = z.getVariableString("PlayerHitReaction");
             SwmZombieTarget.DamageRoll roll = SwmZombieTarget.rollDamage(companion, z, hitReaction);
             SwmZombieTarget.logDamageRoll(roll);
+            if (!roll.noHit) {
+                companion.setAttackedBy(z);
+                companion.setHitFromBehind("BEHIND".equals(roll.dotSide));
+                companion.setHitReaction(roll.hitReaction);
+            }
+            notifyDefenseFail(z, roll);
         }
+    }
+
+    private static void notifyDefenseFail(IsoZombie z, SwmZombieTarget.DamageRoll roll) {
+        KahluaTable env = LuaManager.env;
+        if (env == null || env.rawget("SWMZombieTargetDefenseFail") == null) {
+            return;
+        }
+        String biteSound = "";
+        if ("BITE".equals(roll.woundKind)) {
+            if (roll.partIndex == BodyPartType.ToIndex(BodyPartType.Neck)) {
+                biteSound = "NeckBite";
+            } else if (z != null) {
+                biteSound = z.getBiteSoundName();
+            }
+            if (biteSound == null) {
+                biteSound = "";
+            }
+        }
+        KahluaTable info = LuaManager.platform.newTable();
+        info.rawset("woundKind", roll.woundKind);
+        info.rawset("blocked", roll.blocked);
+        info.rawset("noHit", roll.noHit);
+        info.rawset("partIndex", roll.partIndex);
+        info.rawset("dotSide", roll.dotSide);
+        info.rawset("hitReaction", roll.hitReaction);
+        info.rawset("biteSound", biteSound);
+        info.rawset("damage", roll.damage);
+        info.rawset("painType", roll.painType);
+        LuaManager.call("SWMZombieTargetDefenseFail", info);
     }
 
     public static void logRoll(boolean success, int chance, int roll, int fitness, int strength, int weaponEff,

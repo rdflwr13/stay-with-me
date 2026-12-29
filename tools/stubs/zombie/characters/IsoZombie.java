@@ -68,4 +68,8 @@ public class IsoZombie extends IsoGameCharacter {
     public short getOnlineID() {
         return 0;
     }
+
+    public String getBiteSoundName() {
+        return "";
+    }
 }
