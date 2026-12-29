@@ -1,5 +1,6 @@
 require "PZHarness/Runner"
 require "StayWithMe/BridgeScenario"
+require "StayWithMe/BridgeOutfitBagTrial"
 
 -- Keep Stay With Me's startup popups out of harness runs: the changelog/news window and the
 -- "zombies are disabled" warning (the harness test world has no zombie spawns).
@@ -32,6 +33,7 @@ PZHarness.register({
         trialindoorstairsbottom = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
         stairsdown = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
         surrounded = { run = function(selection, done) BridgeTrial.run(done, 5, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true) end },
+        outfitbag = { run = function(selection, done) BridgeOutfitBagTrial.run(done) end },
         trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },
         trialcorneredonewall = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, true) end },
         trialcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, true) end },

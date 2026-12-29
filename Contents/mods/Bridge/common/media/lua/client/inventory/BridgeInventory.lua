@@ -4414,6 +4414,66 @@ function BridgeInventory.decode(text) return BridgeItems.decode(text) end
 function BridgeInventory.applyRecord(item, rec) BridgeItems.apply(item, rec) end
 
 
+local function wornDedupe(b, list)
+    if type(list) ~= "table" or #list == 0 then return list, 0 end
+    local group = nil
+    pcall(function() group = b:getWornItems():getBodyLocationGroup() end)
+    if group == nil then return list, 0 end
+    local seen, cache, map, redirect, out, dropped = {}, {}, {}, {}, {}, 0
+    local function slotKey(rec)
+        local t = tostring(rec.t)
+        local key = cache[t]
+        if key == nil then
+            local item = nil
+            pcall(function() item = instanceItem(t) end)
+            if item ~= nil then
+                local loc = nil
+                pcall(function() if item:IsClothing() then loc = item:getBodyLocation() end end)
+                if loc == nil then pcall(function() loc = item:canBeEquipped() end) end
+                if loc ~= nil then
+                    local multi = false
+                    pcall(function() multi = group:isMultiItem(loc) == true end)
+                    if not multi then key = tostring(loc) end
+                end
+            end
+            if key == nil then key = false end
+            cache[t] = key
+        end
+        return key or nil
+    end
+    for i, rec in ipairs(list) do
+        local drop = false
+        if type(rec) == "table" and rec.p == nil and rec.w and rec.t ~= nil then
+            local key = slotKey(rec)
+            local first = key ~= nil and seen[key] or nil
+            if first ~= nil then
+                if first.rec.t == rec.t then
+                    drop = true
+                    dropped = dropped + 1
+                    redirect[i] = first.i
+                    if (rec.h or 0) > 0 and (first.rec.h or 0) == 0 then first.rec.h = rec.h end
+                    if rec.as and not first.rec.as then first.rec.as = true end
+                end
+            elseif key ~= nil then
+                seen[key] = { rec = rec, i = i }
+            end
+        end
+        if not drop then
+            out[#out + 1] = rec
+            map[i] = #out
+        end
+    end
+    if dropped == 0 then return list, 0 end
+    for _, rec in ipairs(out) do
+        if rec.p ~= nil then
+            local old = redirect[rec.p] or rec.p
+            rec.p = map[old] or rec.p
+        end
+    end
+    return out, dropped
+end
+
+
 function BridgeInventory.restore(b, list)
     if type(BridgeInventory.resetWornBags) == "function" then pcall(BridgeInventory.resetWornBags, b) end
     note("restore " .. tostring(#list))
@@ -4422,6 +4482,9 @@ function BridgeInventory.restore(b, list)
         if type(Bridge.itemsChanged) == "function" then Bridge.itemsChanged() else Bridge.itemsDirty = true end
     end
     BridgeInventory.restoring = true
+    local dropped = 0
+    list, dropped = wornDedupe(b, list)
+    if dropped > 0 then log("restore: dropped " .. tostring(dropped) .. " duplicate worn record(s)") end
     local worn, hands, bag = 0, 0, 0
     local inv = b:getInventory()
     pcall(function() b:setPrimaryHandItem(nil) end)

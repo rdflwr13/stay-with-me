@@ -132,10 +132,12 @@ Domain manuals live in `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\S
 | Domain | File | Load when the message concerns |
 |---|---|---|
 | Plan and audit gate | `rules/plan-audit.md` | A plan/design request, plan audit/review/validation, absence claim, or external-plan validation; not executing a supplied/approved plan |
+| Refactor contract | `rules/refactor-contract.md` | A cleanup, simplify, unify, consolidate, deduplicate, dead-code deletion, or reduce-duplicate-ownership plan; load with `rules/plan-audit.md`, never for edit execution |
 | Edit gate | `rules/edit-gate.md` | Any authorized change request or code edit; executing a supplied or approved plan |
 | Shared tick memo | `rules/memo.md` | A `BridgeMemo` namespace, `memo`/`memo status`/`memo selftest` command, `invalidateGeom`/`clearMeleeMemo`, `move.*`/`melee.*`/`fight.snapshot` cache behavior, per-tick cache invalidation, or "why is this recomputed every tick" invariant |
 | Jobs and kinds | `rules/jobs.md` | A `BridgeTask.kind`, job surface list, pending/result pair, multi-action job preflight or refusal, client actor proximity, or integrated job simulation |
-| Movement | `rules/movement.md` | A movement, follow, pathing, door, window, climb, stairs, stuck, route, navigation, backstep, step-back, follow-back, fallback, swing-drift, combat footwork, escape, or flee-motion invariant |
+| Movement | `rules/movement.md` | A movement, follow, pathing, climb, stairs, stuck, route, navigation, backstep, step-back, follow-back, fallback, swing-drift, combat footwork, escape, or flee-motion invariant |
+| Doors and windows | `rules/doors.md` | A door, window, closeBehind, rememberDoor, doorCloseMode, doorSealsHerIn, followDoorMode, workDoorMode, openDoor, closeDoors, closeWindows, or door/window tracking or closing invariant |
 | Console log | `rules/console-log.md` | A pasted log, stack trace, or "why" diagnosis. Not a request to produce a log or package file; that is the diagnostic-package row. |
 | Water and gardening | `rules/water-gardening.md` | A water, fluid, container, fill, drain, bath, shower, sink, trough, bucket, watering, garden, plant, crop, sow, dig, furrow, compost, or fertilizer invariant |
 | Items, inventory, fetch | `rules/items-ammo.md` | An inventory, item, loot, fetch, deposit, storage, `BridgeFetch`, `NEEDS`, `primeJob`, `BridgeDeposit`, `storable`, or mark invariant |
@@ -164,6 +166,7 @@ Domain manuals live in `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\S
 | LLM awareness | `rules/awareness.md` | An `LLMAwareness`, awareness block, `[AWARENESS]` text, `PLACE` line or legend, awareness category, awareness size or character cap, "she doesn't mention X" or "the awareness text says" invariant |
 | LLM reasoning | `rules/llm-reasoning.md` | A `reasoning` option, `LLMConfig.reasoning`/`reasoningDialect`/`REASONING_LEVELS`, reasoning combo/tooltip/translations, `reasoning_effort`, `max_completion_tokens`, reasoning request body, Test Connection reasoning, or `lastprompt` `reasoning`/`reasoningDialect` metadata; not awareness output (`rules/awareness.md`). |
 | PZ_DevHarness / in-game test runs | `rules/dev-harness.md` | A `PZ_DevHarness`, `harness.conf`, `run-debug-client.sh`, `static-check.sh`, `--trial`, `--test`, `BridgeTrial`, `BridgeDev`, `StayWithMeDev`, `HarnessProbe`, `BridgeScenario`, `PzHarnessBridge`, or harness run/log/mode question |
+| PZ_DevHarness trace and tools | `rules/dev-harness-trace.md` | A `parse_bridge_log`, `melee_decision_test.lua`, `run_trial_repeat.py`, `compare_runs.py`, `SWMDevTrace`, trial trace schema, mode `PINNED` reference, `CHECK`/`DEVCHECK`, or archived harness evidence question; load with `rules/dev-harness.md` as needed |
 | Git and changelog | `rules/git-changelog.md` | A commit, PR, release, or changelog format rule |
 | Diagnostic package — zombie target | `rules/diagnostic-package-zombietarget.md` | Any request to produce a log or package artifact for the StayWithMeZombieTarget mod (`BridgeZombieTarget`) or zombies not targeting/attacking the companion. Load with `rules/diagnostic-package.md`. |
 | Diagnostic package | `rules/diagnostic-package.md` | Any request to produce a log, log file, log extract, diagnostic log, diagnostic package, zip, or handoff, including "require a diagnostic log", "give me the log", "where is the zip" — except StayWithMeZombieTarget/BridgeZombieTarget requests, which load the zombie-target row and this file. A request for an artifact is never answered with a diagnosis. |
@@ -171,7 +174,7 @@ Domain manuals live in `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\S
 | File I/O and mod storage | `rules/file-io.md` | A `getModStorage`, `ModStorage`, `sharedReader`/`sharedWriter`/`sharedAppender`, `in.txt`/`out.txt`/`chat.txt`/`results.txt`, `mod_storage`, `SWMSharedFile`, or a bridge file written to the wrong folder |
 
 Rules for the lookup:
-- `rules/movement.md` is the single movement manual; never create a second.
+- `rules/movement.md` is the single movement manual; never create a second. Door/window behavior lives in `rules/doors.md`; door/window edits load both files for the movement Mode A/B/C contract and edit blacklist.
 - A StayWithMeZombieTarget/BridgeZombieTarget artifact request loads both `rules/diagnostic-package.md` and `rules/diagnostic-package-zombietarget.md`; the target variant overrides only the target-specific items it names.
 - A message involving companion skills/weapon stats plus gun formulas, gear attachment, movement, or melee targeting loads `rules/skills.md` and the named domain file.
 - A backstep question loads `rules/movement.md`, plus `rules/guns.md` for gun standoff policy and `rules/animation.md` for bump/clip selection or the backwards flag.

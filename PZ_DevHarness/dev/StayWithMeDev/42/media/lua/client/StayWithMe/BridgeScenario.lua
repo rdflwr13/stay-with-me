@@ -40,6 +40,8 @@ elseif mode == "trialobstacles" then
     startLoc = { x = 6480, y = 5204, z = 0 }
 elseif mode == "trialobstacles2" then
     startLoc = { x = 11731, y = 6929, z = 0 }
+elseif mode == "outfitbag" then
+    startLoc = { x = 10817, y = 10148, z = 0 }
 end
 debugScenarios.StayWithMeScenario = {
     name = "Stay With Me Harness",
