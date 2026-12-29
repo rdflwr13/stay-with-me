@@ -50,6 +50,8 @@ elseif mode == "tombfit" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 elseif mode == "scanexclude" then
     startLoc = { x = 10817, y = 10148, z = 0 }
+elseif mode == "perftrial" then
+    startLoc = { x = 10817, y = 10148, z = 0 }
 end
 debugScenarios.StayWithMeScenario = {
     name = "Stay With Me Harness",

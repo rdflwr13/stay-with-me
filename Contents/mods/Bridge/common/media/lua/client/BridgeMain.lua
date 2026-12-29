@@ -3769,7 +3769,9 @@ end
 
 
 function Bridge.onTick()
+    local tickProbe = nil
     if Bridge == nil then Bridge = BridgeKeep end
+    if Bridge.probe then tickProbe = probeT() end
     Bridge.tick = Bridge.tick + 1
     local dt = 1
     pcall(function() dt = getGameTime():getRealworldSecondsSinceLastUpdate() * 60 end)
@@ -4140,6 +4142,7 @@ function Bridge.onTick()
     if Bridge.kind == "player" and Bridge.alive() then
         updatePlayerBody()
     end
+    if tickProbe ~= nil then probeAdd("ontick", tickProbe, probeT()) end
 end
 
 

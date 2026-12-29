@@ -1,0 +1,10 @@
+name=Stay With Me - Perf Dev (Dev Only)
+id=BridgePerfDev
+author=Albrecht
+description=Dev-only profiling plugin for the dev harness; prints live top Lua and Java call costs. Not for publication.
+modversion=1.0
+versionMin=42.23
+require=\ZombieBuddy,\Bridge
+ZBVersionMin=2.3.0
+javaJarFile=media/java/client/StayWithMePerfDev.jar
+javaPkgName=swmperfdev
