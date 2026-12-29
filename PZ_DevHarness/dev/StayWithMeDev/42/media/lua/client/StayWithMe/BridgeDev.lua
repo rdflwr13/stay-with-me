@@ -19,6 +19,7 @@ PZHarness.register({
     prefix = "bridge_",
     modes = {
         trial = { run = function(selection, done) BridgeTrial.run(done) end },
+        trialcontact = { run = function(selection, done) BridgeTrial.runContact(done) end },
         trial5 = { run = function(selection, done) BridgeTrial.run(done, 5) end },
         trialwall = { run = function(selection, done) BridgeTrial.run(done, 6, true) end },
         trialindoor = { run = function(selection, done) BridgeTrial.run(done, 3, false, true) end },

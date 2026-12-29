@@ -17,6 +17,14 @@ public class IsoMovingObject {
         return null;
     }
 
+    public IsoGridSquare getSquare() {
+        return null;
+    }
+
+    public float DistTo(IsoMovingObject other) {
+        return 0f;
+    }
+
     public IsoCell getCell() {
         return null;
     }

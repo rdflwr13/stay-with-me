@@ -881,6 +881,7 @@ end
 
 local PINNED = {
     trial = { bridge = { 10821, 10148 }, player = { 10817, 10148 } },
+    contact = { bridge = { 10817, 10148 }, player = { 10825, 10148 }, zombies = { 10821, 10148 } },
     indoor = { bridge = { 5720, 5725 }, player = { 5721, 5722 }, zombies = { 5720, 5730 } },
     wall = { bridge = { 6512, 5249 }, player = { 6508, 5247 }, zombies = { 6512, 5253 } },
     fence = { bridge = { 6393, 5504 }, player = { 6391, 5508 }, zombies = { 6388, 5502 } },
@@ -1547,6 +1548,405 @@ function Trial.run(done, count, wall, indoor, fence, cornered, obstacles, obstac
     })
     Bridge.setMode("follow")
     state.callRes = tostring(Bridge.spawnZombie(state.ax, state.ay, state.pz))
+    Events.OnTick.Add(onTick)
+end
+
+function Trial.runContact(done)
+    local TAG = "BRIDGE_1V3_CONTACT"
+    local MOVE_MS = 4000
+    local HOLD_MS = 4000
+    local SPAWN_TIMEOUT_MS = 15000
+    local HIT_DIST = 1.0
+    local finished = false
+    local onTick
+    local state = {
+        tag = TAG, zombies = {}, zPrev = {}, zOut = {}, zInitHealth = {},
+        attackStarts = 0, farAttackTicks = 0, maxAttackDist = 0,
+        hits = 0, inContactHits = 0, outOfRangeHits = 0,
+        travel = 0, swingTicks = 0, zHealthDropped = false,
+        holdContactSeen = false, phase = "spawn",
+        startMs = getTimestampMs(), sampleMs = 0,
+    }
+
+    local function log(text)
+        print(TAG .. " " .. tostring(text))
+    end
+
+    local function fmtNum(v)
+        if type(v) == "number" then return string.format("%.2f", v) end
+        return tostring(v)
+    end
+
+    local function aliveOf(z)
+        local alive = true
+        pcall(function()
+            if z:isDead() then alive = false end
+        end)
+        return alive
+    end
+
+    local function nearestZombieDist(body)
+        local nd, nz = nil, nil
+        for _, z in ipairs(state.zombies) do
+            if aliveOf(z) then
+                local d = nil
+                pcall(function() d = z:DistTo(body) end)
+                if type(d) == "number" and (nd == nil or d < nd) then nd, nz = d, z end
+            end
+        end
+        return nd, nz
+    end
+
+    local function report()
+        local checks = {
+            { "passive_mode", state.combatMode == "stayback" and state.passiveMode == true,
+                "combat=" .. tostring(state.combatMode) .. " passive=" .. tostring(state.passiveMode) },
+            { "companion_moved", (state.travel or 0) >= 4.0,
+                string.format("travel=%.2f min=4.0", state.travel or 0) },
+            { "zombie_attack_started", (state.attackStarts or 0) >= 1,
+                "attack_starts=" .. tostring(state.attackStarts or 0) },
+            { "far_attack_seen", (state.farAttackTicks or 0) >= 1,
+                string.format("far_attack_ticks=%d max_attack_dist=%.2f", state.farAttackTicks or 0,
+                    state.maxAttackDist or 0) },
+            { "no_out_of_range_hit", (state.outOfRangeHits or 0) == 0,
+                string.format("out_of_range_hits=%d in_contact_hits=%d hits=%d",
+                    state.outOfRangeHits or 0, state.inContactHits or 0, state.hits or 0) },
+            { "no_companion_attacks", (state.swingTicks or 0) == 0 and state.zHealthDropped ~= true,
+                "swing_ticks=" .. tostring(state.swingTicks or 0) .. " zombie_health_dropped="
+                    .. tostring(state.zHealthDropped == true) },
+            { "contact_attack_seen", state.holdContactSeen == true,
+                "hold_contact_attack=" .. tostring(state.holdContactSeen == true) },
+        }
+        local failed, passed = 0, 0
+        for _, c in ipairs(checks) do
+            if c[2] then passed = passed + 1 else failed = failed + 1 end
+        end
+        print(string.format(
+            "%s RESULT verdict=%s spawned=%d alive=%d passive=%s combat=%s travel=%.2f attack_starts=%d far_attack_ticks=%d max_attack_dist=%.2f hits=%d in_contact_hits=%d out_of_range_hits=%d hold_contact=%s seconds=%.1f reason=%s",
+            TAG, failed == 0 and "PASS" or "FAIL", state.spawned or 0, countAlive(state.zombies),
+            tostring(state.passiveMode == true), tostring(state.combatMode),
+            state.travel or 0, state.attackStarts or 0, state.farAttackTicks or 0,
+            state.maxAttackDist or 0, state.hits or 0, state.inContactHits or 0,
+            state.outOfRangeHits or 0, tostring(state.holdContactSeen == true),
+            (getTimestampMs() - state.startMs) / 1000, tostring(state.endReason or "not finished")))
+        for _, c in ipairs(checks) do
+            print(string.format("%s CHECK name=%s pass=%s detail=%s", TAG, c[1],
+                c[2] and "true" or "false", tostring(c[3])))
+        end
+        print(string.format("%s RESULT-CHECKS passed=%d failed=%d total=%d", TAG, passed, failed, #checks))
+    end
+
+    local function finish()
+        if finished then return end
+        finished = true
+        if onTick ~= nil then Events.OnTick.Remove(onTick) end
+        for _, z in ipairs(state.zombies) do
+            pcall(function() z:removeFromWorld() end)
+        end
+        if BridgeMelee ~= nil then BridgeMelee.testShoveOnly = false end
+        if done ~= nil then done() end
+    end
+
+    local function beginHold(now)
+        state.phase = "hold"
+        state.holdStartMs = now
+        local body = companionBody()
+        local placed = 0
+        if body ~= nil then
+            local bx, by = nil, nil
+            pcall(function() bx, by = body:getX(), body:getY() end)
+            if type(bx) == "number" and type(by) == "number" then
+                local p = getSpecificPlayer(0)
+                if p ~= nil then
+                    protectPlayer(p)
+                    PZHarness.Fixtures.teleportToMiddle(p, math.floor(bx), math.floor(by), state.pz)
+                end
+                local around = { { -0.5, 0.0 }, { 0.0, 0.5 }, { 0.0, -0.5 } }
+                for i, z in ipairs(state.zombies) do
+                    if aliveOf(z) then
+                        local off = around[(placed % #around) + 1]
+                        placeZombie(z, bx + off[1], by + off[2], state.pz, body)
+                        placed = placed + 1
+                    end
+                end
+            end
+        end
+        log(string.format("CONTACT phase=hold_start t=%.2f travel=%.2f attack_starts=%d far_attack_ticks=%d zombies_repositioned=%d",
+            (now - (state.moveStartMs or now)) / 1000, state.travel or 0,
+            state.attackStarts or 0, state.farAttackTicks or 0, placed))
+    end
+
+    local function stage()
+        local body = companionBody()
+        if body == nil then
+            state.endReason = "companion gone before staging"
+            report()
+            finish()
+            return
+        end
+        local pinned = PINNED.contact
+        state.wx, state.wy = pinned.bridge[1], pinned.bridge[2]
+        state.ex, state.ey = pinned.player[1], pinned.player[2]
+        state.mx, state.my = pinned.zombies[1], pinned.zombies[2]
+        local p = getSpecificPlayer(0)
+        if p ~= nil then
+            protectPlayer(p)
+            PZHarness.Fixtures.teleportToMiddle(p, state.ex, state.ey, state.pz)
+        end
+        pcall(function()
+            body:setX(state.wx + 0.5)
+            body:setY(state.wy + 0.5)
+            body:setZ(state.pz)
+            body:setLastX(state.wx + 0.5)
+            body:setLastY(state.wy + 0.5)
+            body:setLastZ(state.pz)
+        end)
+        state.combatRes = tostring(Bridge.run("0 combat stayback"))
+        state.verboseRes = tostring(Bridge.run("0 verbose on"))
+        pcall(function() if BridgeMove ~= nil and type(BridgeMove.stopPath) == "function" then BridgeMove.stopPath(body) end end)
+        pcall(function() if BridgeRoute ~= nil and type(BridgeRoute.reset) == "function" then BridgeRoute.reset() end end)
+        pcall(function()
+            if BridgeMelee ~= nil and type(BridgeMelee.resetCombat) == "function" then
+                BridgeMelee.resetCombat(body, "contact stage", "none")
+            end
+        end)
+        pcall(function()
+            if BridgeFight ~= nil and type(BridgeFight.clearStepRecord) == "function" then
+                BridgeFight.clearStepRecord()
+            end
+        end)
+        pcall(function() body:getStats():set(CharacterStat.ENDURANCE, 1.0) end)
+        if BridgeData ~= nil and type(BridgeData.combatOf) == "function" then
+            state.combatMode = tostring(BridgeData.combatOf(Bridge.store))
+        else
+            state.combatMode = "?"
+        end
+        local okMode, mode = pcall(function() return BridgeFight.mode() end)
+        state.passiveMode = okMode and type(mode) == "table" and mode.passive == true
+        local bodyX, bodyY = state.wx + 0.5, state.wy + 0.5
+        local offsets = { { 3.0, 1.2 }, { 4.0, 1.4 }, { 5.0, 1.2 } }
+        for i, off in ipairs(offsets) do
+            local zx, zy = bodyX + off[1], bodyY + off[2]
+            local ok, list = pcall(addZombiesInOutfit, math.floor(zx), math.floor(zy), state.pz, 1, "Naked", 0,
+                false, false, false, false, false, false, 1)
+            if ok and list ~= nil and list:size() > 0 then
+                local z = list:get(0)
+                placeZombie(z, zx, zy, state.pz, body)
+                state.zombies[#state.zombies + 1] = z
+                local hp = nil
+                pcall(function() hp = z:getHealth() end)
+                state.zInitHealth[#state.zombies] = hp
+            end
+        end
+        state.spawned = #state.zombies
+        if state.spawned == 0 then
+            state.endReason = "no zombies spawned"
+            report()
+            finish()
+            return
+        end
+        local zombieInfo = {}
+        for _, z in ipairs(state.zombies) do zombieInfo[#zombieInfo + 1] = stageZombieInfo(z) end
+        local bx, by = -1, -1
+        pcall(function() bx, by = body:getX(), body:getY() end)
+        local ppx, ppy = state.ex + 0.5, state.ey + 0.5
+        if p ~= nil then pcall(function() ppx, ppy = p:getX(), p:getY() end) end
+        log(string.format("STAGE body=%.2f,%.2f,%.0f player=%.2f,%.2f,%.0f zombies=%s",
+            bx, by, state.pz, ppx, ppy, state.pz, table.concat(zombieInfo, ";")))
+        log(string.format("CONTACT phase=move_start t=0.00 combat=%s passive=%s laneW=%d,%d laneE=%d,%d",
+            tostring(state.combatMode), tostring(state.passiveMode), state.wx, state.wy, state.ex, state.ey))
+        state.moveStartMs = getTimestampMs()
+        state.lastSampleMs = 0
+        state.phase = "move"
+    end
+
+    onTick = function()
+        if finished then return end
+        local now = getTimestampMs()
+        if state.phase == "spawn" then
+            if companionBody() ~= nil then
+                stage()
+            elseif now - state.startMs > SPAWN_TIMEOUT_MS then
+                state.endReason = "companion did not spawn within 15 s"
+                report()
+                finish()
+            end
+            return
+        end
+        local body = companionBody()
+        if body == nil then
+            state.endReason = "companion gone"
+            report()
+            finish()
+            return
+        end
+        local bx, by = nil, nil
+        pcall(function() bx, by = body:getX(), body:getY() end)
+        if type(bx) ~= "number" or type(by) ~= "number" then return end
+        if state.prevX ~= nil and state.prevY ~= nil then
+            local mdx, mdy = bx - state.prevX, by - state.prevY
+            local md = math.sqrt(mdx * mdx + mdy * mdy)
+            if md > 0.0005 and md < 2.0 then state.travel = (state.travel or 0) + md end
+        end
+        state.prevX, state.prevY = bx, by
+
+        if state.phase == "move" then
+            if now - state.moveStartMs >= MOVE_MS then beginHold(now) end
+        elseif state.phase == "hold" then
+            if now - state.holdStartMs >= HOLD_MS then
+                state.endReason = "complete"
+                report()
+                finish()
+                return
+            end
+        end
+
+        local hr = nil
+        pcall(function() hr = body:getHitReaction() end)
+        hr = hr ~= nil and tostring(hr) or ""
+        local basn = nil
+        pcall(function() basn = tostring(body:getActionStateName()) end)
+        local hrActive = hr ~= "" or basn == "hitreaction"
+        local newHit = hrActive and (state.prevHrActive ~= true or hr ~= (state.prevHr or ""))
+        if newHit then
+            local att = nil
+            pcall(function() att = body:getAttackedBy() end)
+            local attDist = nil
+            if att ~= nil and att ~= body then
+                pcall(function() attDist = att:DistTo(body) end)
+            end
+            local near = nearestZombieDist(body)
+            local attackMin, attacker = nil, nil
+            for _, z in ipairs(state.zombies) do
+                if aliveOf(z) then
+                    local zs, zd = nil, nil
+                    pcall(function() zs = tostring(z:getActionStateName()) end)
+                    if zs == "attack" or zs == "attack-network" then
+                        pcall(function() zd = z:DistTo(body) end)
+                        if type(zd) == "number" and (attackMin == nil or zd < attackMin) then
+                            attackMin, attacker = zd, z
+                        end
+                    end
+                end
+            end
+            local checkDist = attackMin
+            if checkDist == nil then checkDist = near end
+            if type(attDist) == "number" and (checkDist == nil or attDist > checkDist) then
+                checkDist = attDist
+            end
+            local outRange = type(checkDist) == "number" and checkDist > HIT_DIST
+            state.hits = (state.hits or 0) + 1
+            if outRange then
+                state.outOfRangeHits = (state.outOfRangeHits or 0) + 1
+            else
+                state.inContactHits = (state.inContactHits or 0) + 1
+            end
+            log(string.format(
+                "CONTACT HIT t=%.2f phase=%s reaction=%s body_state=%s attacker=%s att_dist=%s attack_z=%s attack_dist=%s nearest=%s out_of_range=%s",
+                (now - (state.moveStartMs or now)) / 1000, state.phase, hr, tostring(basn),
+                tostring(traceId(att)), fmtNum(attDist), tostring(traceId(attacker)), fmtNum(attackMin),
+                fmtNum(near), tostring(outRange)))
+        end
+        state.prevHrActive = hrActive
+        state.prevHr = hr
+
+        local fs = BridgeFight ~= nil and tostring(BridgeFight.state) or "?"
+        if fs == "swing" then state.swingTicks = (state.swingTicks or 0) + 1 end
+
+        for i, z in ipairs(state.zombies) do
+            local alive = aliveOf(z)
+            local zst, dist, targ = nil, nil, nil
+            pcall(function() zst = tostring(z:getActionStateName()) end)
+            pcall(function() dist = z:DistTo(body) end)
+            pcall(function() targ = z:getTarget() end)
+            local aout = nil
+            pcall(function() aout = tostring(z:getVariableString("AttackOutcome")) end)
+            if state.zOut[i] ~= aout then
+                log(string.format("CONTACT zout t=%.2f zombie=%s state=%s outcome=%s dist=%s",
+                    (now - (state.moveStartMs or now)) / 1000, tostring(traceId(z)),
+                    tostring(zst), tostring(aout), fmtNum(dist)))
+                state.zOut[i] = aout
+            end
+            local attacking = zst == "attack" or zst == "attack-network"
+            local prev = state.zPrev[i]
+            local prevAttacking = prev == "attack" or prev == "attack-network"
+            if alive and attacking and not prevAttacking then
+                state.attackStarts = (state.attackStarts or 0) + 1
+                log(string.format("CONTACT attack_start n=%d t=%.2f zombie=%s state=%s dist=%s targeting=%s",
+                    state.attackStarts, (now - (state.moveStartMs or now)) / 1000, tostring(traceId(z)),
+                    tostring(zst), fmtNum(dist), tostring(targ == body)))
+            end
+            if alive and attacking and type(dist) == "number" then
+                if dist > HIT_DIST then
+                    state.farAttackTicks = (state.farAttackTicks or 0) + 1
+                    if dist > (state.maxAttackDist or 0) then state.maxAttackDist = dist end
+                end
+                if state.phase == "hold" and dist <= HIT_DIST then state.holdContactSeen = true end
+            end
+            if alive then
+                local hp = nil
+                pcall(function() hp = z:getHealth() end)
+                local initHp = state.zInitHealth[i]
+                if type(hp) == "number" and type(initHp) == "number" and hp < initHp - 0.0001 then
+                    state.zHealthDropped = true
+                end
+            end
+            state.zPrev[i] = zst
+        end
+
+        if now - (state.lastSampleMs or 0) >= 1000 then
+            state.lastSampleMs = now
+            local alive = countAlive(state.zombies)
+            local tg = countTargeting(state.zombies, body)
+            local walkType = BridgeMove ~= nil and tostring(BridgeMove.walkType) or "?"
+            log(string.format(
+                "CONTACT SAMPLE t=%.1f phase=%s body=%.2f,%.2f walk=%s fight_state=%s fight_target=%s alive=%d targeting=%d attack_starts=%d far_ticks=%d hits=%d out_range=%d hold_contact=%s",
+                (now - (state.moveStartMs or now)) / 1000, state.phase, bx, by, walkType, fs,
+                tostring(BridgeFight ~= nil and BridgeFight.target ~= nil),
+                alive, tg, state.attackStarts or 0, state.farAttackTicks or 0, state.hits or 0,
+                state.outOfRangeHits or 0, tostring(state.holdContactSeen == true)))
+        end
+        if countAlive(state.zombies) == 0 then
+            state.endReason = "no zombies alive"
+            report()
+            finish()
+        end
+    end
+
+    if Bridge == nil then
+        state.endReason = "Bridge not loaded"
+        report()
+        if done ~= nil then done() end
+        return
+    end
+    local p = getSpecificPlayer(0)
+    if p == nil then
+        state.endReason = "no player"
+        report()
+        if done ~= nil then done() end
+        return
+    end
+    protectPlayer(p)
+    state.pz = math.floor(p:getZ())
+    local pinned = PINNED.contact
+    state.wx, state.wy = pinned.bridge[1], pinned.bridge[2]
+    state.ex, state.ey = pinned.player[1], pinned.player[2]
+    state.mx, state.my = pinned.zombies[1], pinned.zombies[2]
+    PZHarness.Fixtures.teleportToMiddle(p, state.ex, state.ey, state.pz)
+    if BridgePregame ~= nil then BridgePregame.gaveUp = true end
+    if BridgeNews ~= nil then BridgeNews.DELAY_TICKS = 0 BridgeNews.timer = 0 end
+    if BridgeWarn ~= nil then
+        if type(BridgeWarn.shown) == "table" then BridgeWarn.shown.zombie = true end
+        BridgeWarn.queue = {}
+    end
+    if type(Bridge.store) == "table" then
+        Bridge.store.pregameState = "applied"
+        Bridge.store.zombieWarned = true
+    end
+    if Bridge.store ~= nil then Bridge.store.want = true end
+    Bridge.setMode("follow")
+    state.callRes = tostring(Bridge.spawnZombie(state.wx, state.wy, state.pz))
+    state.startMs = getTimestampMs()
     Events.OnTick.Add(onTick)
 end
 

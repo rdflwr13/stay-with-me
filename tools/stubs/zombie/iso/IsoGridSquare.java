@@ -18,4 +18,8 @@ public class IsoGridSquare {
     public IsoRoom getRoom() {
         return null;
     }
+
+    public boolean isSomethingTo(IsoGridSquare other) {
+        return false;
+    }
 }

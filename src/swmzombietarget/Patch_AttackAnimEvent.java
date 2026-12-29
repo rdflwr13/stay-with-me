@@ -3,8 +3,11 @@ package swmzombietarget;
 import me.zed_0xff.zombie_buddy.Patch;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoZombie;
+import zombie.core.math.PZMath;
 import zombie.core.random.Rand;
 import zombie.core.skinnedmodel.advancedanimation.AnimEvent;
+import zombie.iso.IsoGridSquare;
+import zombie.iso.LosUtil;
 import zombie.network.GameClient;
 
 @Patch(className = "zombie.ai.states.AttackState", methodName = "animEvent", isAdvice = true)
@@ -14,8 +17,59 @@ public final class Patch_AttackAnimEvent {
     public static volatile int successCount;
     public static volatile int failCount;
     public static volatile long lastRollLog;
+    public static volatile int rejectCount;
+    public static volatile long lastRejectLog;
 
     private Patch_AttackAnimEvent() {
+    }
+
+    public static String contactRejectReason(IsoZombie z, IsoZombie companion) {
+        if (companion == null || companion.isDead() || companion.isOnFloor()) {
+            return "target_state";
+        }
+        IsoGridSquare zSquare = z.getCurrentSquare();
+        IsoGridSquare cSquare = companion.getSquare();
+        if (zSquare == null || cSquare == null) {
+            return "no_square";
+        }
+        float maxDist = z.crawling ? 1.3f : 1.0f;
+        if (z.DistTo(companion) > maxDist) {
+            return "distance";
+        }
+        if (Math.abs(z.getZ() - companion.getZ()) >= 0.2f) {
+            return "z";
+        }
+        LosUtil.TestResults los = LosUtil.lineClear(
+            z.getCell(),
+            PZMath.fastfloor(z.getX()),
+            PZMath.fastfloor(z.getY()),
+            PZMath.fastfloor(z.getZ()),
+            PZMath.fastfloor(companion.getX()),
+            PZMath.fastfloor(companion.getY()),
+            PZMath.fastfloor(companion.getZ()),
+            false);
+        if (los == LosUtil.TestResults.Blocked || los == LosUtil.TestResults.ClearThroughClosedDoor) {
+            return "los";
+        }
+        if (cSquare.isSomethingTo(zSquare)) {
+            return "square";
+        }
+        return null;
+    }
+
+    public static void logContactReject(IsoZombie z, IsoZombie companion, String reason) {
+        rejectCount++;
+        long now = System.currentTimeMillis();
+        if (rejectCount > 5 && now - lastRejectLog < 5000L) {
+            return;
+        }
+        lastRejectLog = now;
+        float dist = z.DistTo(companion);
+        float dz = Math.abs(z.getZ() - companion.getZ());
+        System.out.println(SwmZombieTarget.PREFIX + "contact reject: reason=" + reason
+            + " dist=" + String.format("%.2f", dist)
+            + " dz=" + String.format("%.2f", dz)
+            + " (rejects=" + rejectCount + ")");
     }
 
     @Patch.OnEnter
@@ -34,6 +88,11 @@ public final class Patch_AttackAnimEvent {
         if (!bound) {
             bound = true;
             System.out.println(SwmZombieTarget.PREFIX + "patch active on zombie.ai.states.AttackState.animEvent (defense roll)");
+        }
+        String reject = contactRejectReason(z, companion);
+        if (reject != null) {
+            logContactReject(z, companion, reject);
+            return;
         }
         int surrounding = companion.getSurroundingAttackingZombies();
         boolean front = "FRONT".equals(companion.testDotSide(z));
@@ -73,9 +132,6 @@ public final class Patch_AttackAnimEvent {
     public static void applyFailure(IsoZombie companion, IsoZombie z) {
         if (companion == null) {
             return;
-        }
-        if (!companion.hasHitReaction()) {
-            companion.setHitReaction("BiteDefended");
         }
         if (z != null) {
             String hitReaction = z.getVariableString("PlayerHitReaction");
