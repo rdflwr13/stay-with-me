@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$src = Join-Path $Root "Contents\mods\src\swmsleepfix"
+$src = Join-Path $Root "src\swmsleepfix"
 $stubs = Join-Path $Root "tools\stubs"
 $out = Join-Path $Root "Contents\mods\StayWithMeSleepFix\common\media\java\client\StayWithMeSleepFix.jar"
 $tmp = Join-Path $env:TEMP ("swmsleepfix-" + [guid]::NewGuid().ToString("N"))
@@ -61,8 +61,11 @@ try {
     if ($entries -notcontains "swmsleepfix/SwmSleepCounts.class") {
         throw "Jar is missing swmsleepfix/SwmSleepCounts.class"
     }
+    if ($entries -notcontains "swmsleepfix/SwmScanTest.class") {
+        throw "Jar is missing swmsleepfix/SwmScanTest.class"
+    }
     foreach ($entry in $entries) {
-        if ($entry -like "swmviewpointfix/*" -or $entry -like "swmflashlight/*" -or $entry -like "swmllm/*") {
+        if ($entry -like "swmviewpointfix/*" -or $entry -like "swmflashlight/*" -or $entry -like "swmllm/*" -or $entry -like "swmscantest/*" -or $entry -like "swmzombietest/*" -or $entry -like "swmzombietarget/*") {
             throw "Jar contains a foreign package entry: $entry"
         }
     }

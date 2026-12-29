@@ -102,7 +102,7 @@ function BridgeGun.shieldBlast(body, boom, sq, info)
     pcall(function()
         local square = body:getCurrentSquare()
         if square == nil then return end
-        list = square:getMovingObjects()
+        list = BridgeZScan.rawMovingObjects(square)
         if list == nil then return end
         local index = list:indexOf(body)
         if index ~= nil and index >= 0 then
@@ -113,11 +113,11 @@ function BridgeGun.shieldBlast(body, boom, sq, info)
     local ok, err = pcall(boom, sq, info)
     if removed then
         local listed = false
-        pcall(function() listed = getCell():getZombieList():contains(body) end)
+        pcall(function() listed = BridgeZScan.rawZombieList(getCell()):contains(body) end)
         if listed then
             pcall(function()
                 local live = body:getCurrentSquare()
-                local dest = (live ~= nil and live:getMovingObjects()) or list
+                local dest = (live ~= nil and BridgeZScan.rawMovingObjects(live)) or list
                 if dest ~= nil and dest:indexOf(body) < 0 then dest:add(body) end
             end)
         else

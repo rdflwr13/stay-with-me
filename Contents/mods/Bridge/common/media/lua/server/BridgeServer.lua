@@ -71,7 +71,7 @@ local function tripwire(event, body, reason, caller)
         pcall(function() ex = body:isExistInTheWorld() end)
         pcall(function() asn = body:getActionStateName() end)
         pcall(function()
-            local list = getCell():getZombieList()
+            local list = BridgeZScan.rawZombieList(getCell())
             inList = list ~= nil and list:contains(body) == true
         end)
     end
@@ -127,7 +127,7 @@ local function findBody(id, onlineId)
     if id == nil then return nil end
     local found = nil
     pcall(function()
-        local list = getCell():getZombieList()
+        local list = BridgeZScan.rawZombieList(getCell())
         for i = 0, list:size() - 1 do
             local z = list:get(i)
             if z ~= nil and z:getPersistentOutfitID() == id and not z:isDead()
@@ -250,7 +250,7 @@ local function outfitIdTaken(body, pid)
     end
     local taken = false
     pcall(function()
-        local list = getCell():getZombieList()
+        local list = BridgeZScan.rawZombieList(getCell())
         for i = 0, list:size() - 1 do
             local z = list:get(i)
             if z ~= nil and z ~= body and not z:isDead() and z:getPersistentOutfitID() == pid then taken = true break end
@@ -1423,7 +1423,7 @@ function BridgeServer.removeStray(id, by, x1, y1, x2, y2, oid, x, y, z)
     if id ~= nil then target = findBody(id, oid) end
     if target == nil and oid ~= nil then
         pcall(function()
-            local list = getCell():getZombieList()
+            local list = BridgeZScan.rawZombieList(getCell())
             if list == nil then return end
             for i = 0, list:size() - 1 do
                 local b = list:get(i)
@@ -1436,7 +1436,7 @@ function BridgeServer.removeStray(id, by, x1, y1, x2, y2, oid, x, y, z)
     if target == nil and x ~= nil and y ~= nil then
         local best, bestD = nil, nil
         pcall(function()
-            local list = getCell():getZombieList()
+            local list = BridgeZScan.rawZombieList(getCell())
             if list == nil then return end
             for i = 0, list:size() - 1 do
                 local b = list:get(i)
@@ -1628,10 +1628,13 @@ local function gunExtraCandidates(body, player, primary, modeRange)
     end
     if list == nil then list = cell:getZombieList() end
     if list == nil then return out end
-    for i = 0, list:size() - 1 do
-        local z = list:get(i)
-        if z ~= nil and z ~= body and BridgeServer.isCompanionBody(z) then
-            friendlies[#friendlies + 1] = z
+    local every = BridgeZScan.rawZombieList(cell)
+    if every ~= nil then
+        for i = 0, every:size() - 1 do
+            local z = every:get(i)
+            if z ~= nil and z ~= body and BridgeServer.isCompanionBody(z) then
+                friendlies[#friendlies + 1] = z
+            end
         end
     end
     local allowedFor = function(z) return gunPeaceful(z, player) end
@@ -2150,7 +2153,7 @@ local function removeLost()
 
 
         local listed = false
-        pcall(function() listed = getCell():getZombieList():contains(z) end)
+        pcall(function() listed = BridgeZScan.rawZombieList(getCell()):contains(z) end)
         local where = ""
         pcall(function() where = string.format(" at %.1f %.1f %.0f", z:getX(), z:getY(), z:getZ()) end)
         local e = issuedMap()[pid]
@@ -2634,7 +2637,7 @@ function BridgeServer.sweepStaleBodies(reason)
     local issued = nil
     pcall(function() issued = issuedMap() end)
     local list = nil
-    pcall(function() list = getCell():getZombieList() end)
+    pcall(function() list = BridgeZScan.rawZombieList(getCell()) end)
     if list == nil then return 0 end
     for i = 0, list:size() - 1 do
         local z = list:get(i)
@@ -2735,7 +2738,7 @@ function BridgeServer.restartPass()
     local best, bestD = {}, {}
     if #active > 0 then
         pcall(function()
-            local list = getCell():getZombieList()
+            local list = BridgeZScan.rawZombieList(getCell())
             if list == nil then return end
             for i = 0, list:size() - 1 do
                 local z = list:get(i)

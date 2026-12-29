@@ -42,7 +42,7 @@ To test:
 
 ### Commit Allowlist and No Unsolicited Files (from core)
 
-Staging and commit steps apply only when the project has a `.git` repository; it does not now — do not create one.
+Staging and commit steps apply only when the project has a `.git` repository; the stay-with-me project is the git repo for `rdflwr13/stay-with-me` branch `0.7.X.X-Experimental`.
 - Write the exact file allowlist from the user request before staging; stage explicit paths, not `git add -A`, unless the user asked to commit everything.
 - After staging, run `git diff --cached --name-status` and compare every path to the allowlist.
 - Never add a new file the user did not name or the named change does not strictly require.

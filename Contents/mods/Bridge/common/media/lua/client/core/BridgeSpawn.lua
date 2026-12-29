@@ -406,7 +406,7 @@ function Bridge.goneCheck()
         Bridge.goneFarLogged = nil
     end
     local inList, square = true, nil
-    pcall(function() inList = getCell():getZombieList():contains(Bridge.body) end)
+    pcall(function() inList = BridgeZScan.rawZombieList(getCell()):contains(Bridge.body) end)
     pcall(function() square = Bridge.body:getCurrentSquare() end)
     if inList then
         Bridge.goneChecks = nil
@@ -931,7 +931,7 @@ function Bridge.dropStale(id, oid, x, y, z)
     local n = 0
     if id == nil and oid == nil and x == nil then return 0 end
     pcall(function()
-        local list = getCell():getZombieList()
+        local list = BridgeZScan.rawZombieList(getCell())
         if list == nil then return end
         local byId, byOid = {}, {}
         local best, bestD = nil, nil
@@ -1009,7 +1009,7 @@ function Bridge.bodyInClientList(id)
     if id == nil then return false end
     local found = false
     pcall(function()
-        local list = getCell():getZombieList()
+        local list = BridgeZScan.rawZombieList(getCell())
         for i = 0, list:size() - 1 do
             local z = list:get(i)
             if z ~= nil and z:getPersistentOutfitID() == id then found = true break end
@@ -1021,7 +1021,7 @@ end
 function Bridge.companionBodies()
     local out = {}
     pcall(function()
-        local list = getCell():getZombieList()
+        local list = BridgeZScan.rawZombieList(getCell())
         if list == nil then return end
         for i = 0, list:size() - 1 do
             local z = list:get(i)

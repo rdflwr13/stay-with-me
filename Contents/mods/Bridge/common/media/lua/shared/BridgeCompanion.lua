@@ -95,7 +95,7 @@ function C.bodies()
                 return
             end
             local cell = getCell()
-            local list = cell ~= nil and cell:getZombieList() or nil
+            local list = cell ~= nil and BridgeZScan.rawZombieList(cell) or nil
             if list == nil then return end
             for index = 0, list:size() - 1 do
                 local z = list:get(index)

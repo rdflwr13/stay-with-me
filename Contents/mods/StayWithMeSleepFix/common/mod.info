@@ -1,7 +1,7 @@
-name=Stay With Me - Sleep Scan Fix (Optional)
+name=Stay With Me - Sleep & Scan Fix (Optional)
 id=BridgeSleepFix
 author=Albrecht
-description=Optional ZombieBuddy patch that keeps the companion out of the player's zombie counters so sleep mods do not refuse sleep while she is nearby. Requires ZombieBuddy and Stay With Me.
+description=Optional ZombieBuddy patch that keeps the companion out of the player's zombie counters so sleep mods do not refuse sleep while she is nearby, and hides her from third-party Lua zombie and moving-object scans. Requires ZombieBuddy and Stay With Me.
 modversion=1.0
 versionMin=42.23
 require=\ZombieBuddy,\Bridge

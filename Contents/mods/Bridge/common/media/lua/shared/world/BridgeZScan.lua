@@ -820,6 +820,35 @@ local function filterOf(f)
     return nil
 end
 
+local function scanTestModule()
+    local scan = rawget(_G, "SwmScanTest")
+    if type(scan) == "table" then return scan end
+    local pkg = rawget(_G, "swmsleepfix")
+    if type(pkg) == "table" then return pkg.SwmScanTest end
+    return nil
+end
+
+function S.rawZombieList(cell)
+    cell = cell or getCell()
+    if cell == nil then return nil end
+    local scan = scanTestModule()
+    if type(scan) == "table" and type(scan.rawZombieList) == "function" then
+        local ok, list = pcall(scan.rawZombieList, cell)
+        if ok and list ~= nil then return list end
+    end
+    return cell:getZombieList()
+end
+
+function S.rawMovingObjects(sq)
+    if sq == nil then return nil end
+    local scan = scanTestModule()
+    if type(scan) == "table" and type(scan.rawMovingObjects) == "function" then
+        local ok, list = pcall(scan.rawMovingObjects, sq)
+        if ok and list ~= nil then return list end
+    end
+    return sq:getMovingObjects()
+end
+
 local rawTick, rawList = nil, nil
 
 local function readRawList()
@@ -827,7 +856,7 @@ local function readRawList()
     if rawTick == tick and rawList ~= nil then return rawList end
     local cell = cellNow()
     if cell == nil then return nil end
-    local list = cell:getZombieList()
+    local list = S.rawZombieList(cell)
     if list ~= nil then rawTick, rawList = tick, list end
     return list
 end

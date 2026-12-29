@@ -1,8 +1,14 @@
 package zombie.iso;
 
+import java.util.ArrayList;
+
 import zombie.iso.areas.IsoRoom;
 
 public class IsoGridSquare {
+    public ArrayList<IsoMovingObject> getMovingObjects() {
+        return null;
+    }
+
     public int getX() {
         return 0;
     }

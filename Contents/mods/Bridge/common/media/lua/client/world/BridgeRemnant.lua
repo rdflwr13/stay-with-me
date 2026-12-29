@@ -131,7 +131,7 @@ end
 
 local function listed(z)
     local found = false
-    pcall(function() found = getCell():getZombieList():contains(z) end)
+    pcall(function() found = BridgeZScan.rawZombieList(getCell()):contains(z) end)
     return found
 end
 
