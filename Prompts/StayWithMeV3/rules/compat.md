@@ -1,8 +1,8 @@
 # Optional-Mod Compatibility Guards (`BridgeCompatClient.lua`)
 
-<!-- Loaded on demand by system-prompt.md from C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\StayWithMeV3\rules\. Owner of optional-mod compatibility guards in Contents\mods\Bridge\common\media\lua\client\compat\BridgeCompatClient.lua; currently covers EFZ isLocalPlayer injection and the TchernoLib don't-attack guard. Other shims stay with their domain owners. -->
+<!-- Loaded on demand by system-prompt.md from C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\StayWithMeV3\rules\. Owner of optional-mod compatibility guards in Contents\mods\Bridge\common\media\lua\client\compat\BridgeCompatClient.lua; currently covers EFZ isLocalPlayer injection, the TchernoLib don't-attack guard, and the SixthSense companion exclusion. Other shims stay with their domain owners. -->
 
-This manual owns the optional-mod shims in `Contents/mods/Bridge/common/media/lua/client/compat/BridgeCompatClient.lua` that have no domain owner. The current entries cover EFZ and TchernoLib; other shims in the same file are not restated here.
+This manual owns the optional-mod shims in `Contents/mods/Bridge/common/media/lua/client/compat/BridgeCompatClient.lua` that have no domain owner. The current entries cover EFZ, TchernoLib and SixthSense; other shims in the same file are not restated here.
 
 ## EFZ compatibility (`Escape From Zomboid Firearms`)
 
@@ -20,6 +20,14 @@ This manual owns the optional-mod shims in `Contents/mods/Bridge/common/media/lu
 - It is called from `Events.OnGameStart` and retried every 30 ticks from `Events.OnTick` until it succeeds or TchernoLib is confirmed absent (no `PlaVar` table and neither `TchernoLib` nor `\TchernoLib` in `getActivatedMods()`).
 - On first wrap it logs once: `[BridgeCompat] guarded TchernoLib don't-attack target type`.
 - Why: EFZ supplies `isLocalPlayer` on the companion `IsoZombie`; the wrapper keeps `PlaVar.onZombieUpdateDontAttack` from receiving a non-player target. The exact TchernoLib `PlaVar.getIsoPlayerKey` error path is not re-verified here.
+
+## SixthSense companion exclusion (`BridgeCompatSixthSense`)
+
+- SixthSense (workshop 2863908612, mod id `SixthSenseMoodle`) scans `getMovingObjects` and measures every candidate with `SixthSense.getDistance(ownPlayer, target)` from `SixthSense.SquareUpdate`.
+- `BridgeCompatSixthSense.install()` wraps `SixthSense.getDistance` only when the `SixthSense` table and function exist: a target where `BridgeCompanion.isBody(target)` is true returns `math.huge`; every other target delegates to the original function.
+- Wrapping is idempotent through `SixthSense._swmDistanceWrapped`. It is installed from `Events.OnGameStart` and retried every 30 ticks from `Events.OnTick` while the mod is active (`SixthSenseMoodle` in `getActivatedMods()`, or the `SixthSense` table present); retries stop once the mod is confirmed absent.
+- On first install it logs once: `[BridgeCompat] excluded companion from SixthSense scan`.
+- Why: the SWM companion is an `IsoZombie` created by `Bridge.spawnZombie` (`addZombiesInOutfit`, marked `NotAloneBody`); SixthSense treats every `IsoZombie` as a threat and its default `SandboxVars.Moodles.SixthSenseWorksOnZombies` is true, so the follower would otherwise register as the nearest target and mask real threats.
 
 ## New-Mod Integration Edit Rules
 

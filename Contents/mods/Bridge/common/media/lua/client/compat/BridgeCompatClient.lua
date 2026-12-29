@@ -2467,3 +2467,66 @@ Events.OnTick.Add(function()
     pcall(function() patch(Bridge ~= nil and Bridge.body or nil) end)
 end)
 end
+
+do
+BridgeCompatSixthSense = BridgeCompatSixthSense or {}
+
+local RETRY_EVERY = 30
+local retryTick = 0
+local installed = false
+
+local function active()
+    if type(SixthSense) == "table" and type(SixthSense.getDistance) == "function" then return true end
+    if getActivatedMods == nil then return true end
+    local ok, on = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("SixthSenseMoodle") or mods:contains("\\SixthSenseMoodle")
+    end)
+    if not ok or on == nil then return true end
+    return on == true
+end
+
+local function isCompanion(target)
+    if target == nil then return false end
+    if BridgeCompanion == nil or type(BridgeCompanion.isBody) ~= "function" then return false end
+    local ok, yes = pcall(BridgeCompanion.isBody, target)
+    return ok and yes == true
+end
+
+function BridgeCompatSixthSense.install()
+    if type(SixthSense) ~= "table" or type(SixthSense.getDistance) ~= "function" then return false end
+    if SixthSense._swmDistanceWrapped == SixthSense.getDistance then return true end
+    local orig = SixthSense.getDistance
+    local function wrapper(ownPlayer, target)
+        if isCompanion(target) then return math.huge end
+        return orig(ownPlayer, target)
+    end
+    SixthSense.getDistance = wrapper
+    SixthSense._swmDistanceWrapped = wrapper
+    print("[BridgeCompat] excluded companion from SixthSense scan")
+    return true
+end
+
+Events.OnGameStart.Add(function()
+    retryTick = 0
+    installed = false
+    pcall(function()
+        if BridgeCompatSixthSense.install() then installed = true end
+    end)
+end)
+
+Events.OnTick.Add(function()
+    if installed then return end
+    retryTick = retryTick + 1
+    if retryTick < RETRY_EVERY then return end
+    retryTick = 0
+    if not active() then
+        installed = true
+        return
+    end
+    pcall(function()
+        if BridgeCompatSixthSense.install() then installed = true end
+    end)
+end)
+end
