@@ -15,6 +15,10 @@ Shared code is grouped by concern: `shared/inventory/` holds the one inventory t
 
 The blank lines in the Lua files are intentional: comments are stripped at build time and replaced with empty lines, so line numbers match error logs and the development source.
 
+## Cooking
+
+She can cook, reheat and open canned food at stoves, microwaves, barbecues and fireplaces. The menu, commands, appliances, animation/sound, dialog, Cooking skill and harness mode are documented in [`Contents/mods/Bridge/COOKING.md`](Contents/mods/Bridge/COOKING.md).
+
 ## AI agents
 
 The mod can be driven by an AI agent through a few text files in `Zomboid/mod_storage/bridge/bridge/`. How it works and every command are in [`Contents/mods/Bridge/AI_AGENTS.md`](Contents/mods/Bridge/AI_AGENTS.md).

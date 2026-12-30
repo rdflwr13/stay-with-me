@@ -3569,6 +3569,7 @@ function BridgeTask.speakMissing(kind, missingOverride)
     elseif missing == "smokeItem" then key = "SmokeNoCigarette"
     elseif missing == "lighter" then key = "SmokeNoLighter"
     elseif missing == "eatItem" then key = "EatNoFood"
+    elseif missing == "cookItem" then key = "CookNotFood"
     elseif missing == "crowbar" then key = "JobNeedCrowbar"
     elseif missing == "weapon" then key = "Need_Weapon" end
     Bridge.speak(key)
@@ -4049,6 +4050,15 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
 
     if kind == "tendCrops" then BridgeTask.tendHave = nil end
 
+    if kind == "cook" and type(targets[1]) == "table" and targets[1].item ~= nil
+            and type(BridgeTask.cookRefusal) == "function" then
+        local why = BridgeTask.cookRefusal(targets[1].item, Bridge.body)
+        if why ~= nil then
+            if BridgeTask.chore ~= true then Bridge.speak(why) end
+            return "unavailable"
+        end
+    end
+
     local availScope = nil
     if kind == "washSink" then availScope = opts ~= nil and opts.scope or "self" end
     local availOk, availWhy = true, nil
@@ -4448,6 +4458,42 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
         local t = targets[1]
         if type(t) == "table" and t.item ~= nil then BridgeTask.eat.want = t.item end
     end
+    if kind == "cook" then
+        BridgeTask.cook = {
+            want = nil,
+            item = nil,
+            itemId = nil,
+            phase = nil,
+            source = nil,
+            turnedOn = nil,
+            pending = nil,
+            opener = nil,
+            openerItemId = nil,
+            since = 0,
+            deadline = nil,
+            replaced = false,
+            thawed = false,
+            mode = nil,
+            xp = nil,
+            needOpener = false,
+            opened = false,
+            fetchWhat = nil,
+            fetchItem = nil,
+            fetchTarget = nil,
+            fetchTries = 0,
+            lastResult = nil,
+            outcome = nil,
+            seq = 0,
+            openSince = nil,
+            appliance = nil,
+        }
+        local t = targets[1]
+        if type(t) == "table" and t.item ~= nil then BridgeTask.cook.want = t.item end
+        if opts ~= nil and opts.item ~= nil then BridgeTask.cook.want = opts.item end
+        if opts ~= nil and opts.appliance ~= nil then BridgeTask.cook.appliance = opts.appliance end
+        BridgeTask.cook.since = Bridge.time
+        BridgeTask.cookDoneKey = nil
+    end
     if kind == "fillWater" then
         BridgeTask.fillSink = opts ~= nil and opts.sink or nil
         BridgeTask.fillSource = opts ~= nil and opts.source or nil
@@ -4735,6 +4781,8 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
             Bridge.speakAck("SmokeStart")
         elseif kind == "eat" then
             Bridge.speakAck("EatStart")
+        elseif kind == "cook" then
+            Bridge.speakAck("CookStart")
         elseif kind == "fillWater" then
         elseif kind == "refuelGenerator" then
         elseif kind == "emptyFluid" then
@@ -5163,6 +5211,16 @@ function BridgeTask.finish()
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakPick("SmokeDone", 2) end
         elseif finishKind == "eat" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakPick("EatDone", 2) end
+        elseif finishKind == "cook" then
+            local doneKey = BridgeTask.cookDoneKey or "CookDone"
+            BridgeTask.cookDoneKey = nil
+            if (BridgeTask.doneCount or 0) > 0 then
+                if doneKey == "CookOpened" then
+                    Bridge.speak("CookOpened")
+                else
+                    Bridge.speakPick("CookDone", 3)
+                end
+            end
         elseif finishKind == "petAnimals" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("JobPetDone") end
         elseif finishKind == "tendAnimals" then
@@ -5538,7 +5596,7 @@ function BridgeTask.watchdog(body, def)
     if kind == "roam" and BridgeTask.phase == "dwell" then return end
     if kind == "sit" or kind == "lay" or kind == "sleep" or kind == "exercise"
         or kind == "anim" or kind == "hug" or kind == "shower" or kind == "bath" or kind == "wash"
-        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat"
+        or kind == "climbLadder" or kind == "smoke" or kind == "read" or kind == "eat" or kind == "cook"
         or ((kind == "petAnimals" or kind == "tendAnimals") and BridgeTask.phase == "pose") then
         return
     end

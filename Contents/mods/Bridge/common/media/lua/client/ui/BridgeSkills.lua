@@ -160,6 +160,21 @@ end
 
 
 
+function BridgeSkills.applyEnginePerks(explicitBody)
+    local body = explicitBody or Bridge.body
+    if body == nil then return end
+    local keys = BridgeData ~= nil and BridgeData.SKILL_KEYS or nil
+    if type(keys) ~= "table" then return end
+    for i = 1, #keys do
+        local key = keys[i]
+        local perk = perkOf(key)
+        if perk ~= nil then
+            local lvl = BridgeSkills.level(key)
+            pcall(function() body:setPerkLevelDebug(perk, lvl) end)
+        end
+    end
+end
+
 function BridgeSkills.applyCarry(explicitBody)
     local body = explicitBody or Bridge.body
     if body == nil then return end
@@ -171,6 +186,7 @@ function BridgeSkills.applyCarry(explicitBody)
     pcall(function() setw = body.setMaxWeight end)
     if setw ~= nil then pcall(function() body:setMaxWeight(cap) end) end
     pcall(function() body:getInventory():setCapacity(cap) end)
+    pcall(function() BridgeSkills.applyEnginePerks(body) end)
 end
 
 
@@ -630,6 +646,7 @@ function BridgeSkills.add(perk, amount, reason, skipMultiplier, force)
         pcall(function() BridgeSkills.onLevel(perk, newLvl) end)
         BridgeSkills.flush()
         if perk == "Strength" then pcall(BridgeSkills.applyCarry) end
+        pcall(BridgeSkills.applyEnginePerks)
     else
         BridgeSkills.dirty = true
     end

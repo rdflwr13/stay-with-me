@@ -163,6 +163,93 @@ end
 
 
 
+BridgeServer.Commands.cook = function(player, args)
+    args = args or {}
+    local body, sq = BridgeServer.companionAtRelaxed(player, args, 6)
+    local result = { id = args.id, action = args.action, ok = false, why = nil,
+        itemId = args.itemId, itemType = nil, x = args.x, y = args.y, z = args.z }
+    local function reply(why, ok, itemId, itemType)
+        result.why = why
+        result.ok = ok == true
+        if itemId ~= nil then result.itemId = itemId end
+        if itemType ~= nil then result.itemType = itemType end
+        if body ~= nil then pcall(function() result.actorId = body:getOnlineID() end) end
+        sendServerCommand(player, "Bridge", "cookResult", result)
+    end
+    if body == nil or sq == nil then return reply("CookNoPath", false) end
+    if BridgeCooking == nil then return reply("CookNoPath", false) end
+    local action = tostring(args.action or "")
+    local obj, kind = nil, nil
+    pcall(function()
+        local objects = sq:getObjects()
+        for i = 0, objects:size() - 1 do
+            local o = objects:get(i)
+            local k = nil
+            if o ~= nil then pcall(function() k = BridgeCooking.objectKind(o) end) end
+            if k ~= nil and (args.kind == nil or k == args.kind) then
+                obj = o
+                kind = k
+                break
+            end
+        end
+    end)
+    if obj == nil then return reply("CookNoHeat", false) end
+    if action == "off" then
+        local ok = BridgeCooking.turnOff(obj, kind)
+        return reply(nil, ok)
+    end
+    if action == "heat" then
+        if kind == "stove" or kind == "microwave" then
+            local ok, why = BridgeCooking.applyHeat(body, obj, kind, {})
+            return reply(why, ok, args.itemId)
+        end
+        local plan = {
+            starter = BridgeCooking.invItemById(body, args.starterId),
+            tinder = BridgeCooking.invItemById(body, args.tinderId),
+            petrol = BridgeCooking.invItemById(body, args.petrolId),
+            fuelItem = BridgeCooking.invItemById(body, args.fuelItemId),
+            tank = BridgeCooking.invItemById(body, args.tankId),
+            tinderFuels = args.tinderFuels == true,
+        }
+        local ok, why = BridgeCooking.applyHeat(body, obj, kind, plan)
+        return reply(why, ok, args.itemId)
+    end
+    if action == "place" then
+        local item = BridgeCooking.invItemById(body, args.itemId)
+        if item == nil then return reply("CookNoPath", false) end
+        local ok = BridgeCooking.placeItem(body, obj, item)
+        local full = nil
+        pcall(function() full = item:getFullType() end)
+        return reply(ok and nil or "CookNoPath", ok, item:getID(), full)
+    end
+    if action == "take" then
+        local cont = nil
+        pcall(function() cont = obj:getContainer() end)
+        local item = nil
+        if cont ~= nil then pcall(function() item = cont:getItemById(args.itemId) end) end
+        if item == nil then item = BridgeCooking.invItemById(body, args.itemId) end
+        if item == nil then return reply("CookNoPath", false) end
+        local ok = BridgeCooking.takeItem(body, obj, item)
+        local full = nil
+        pcall(function() full = item:getFullType() end)
+        return reply(ok and nil or "CookNoPath", ok, item:getID(), full)
+    end
+    if action == "openCan" then
+        local item = BridgeCooking.invItemById(body, args.itemId)
+        if item == nil then return reply("CookNoPath", false) end
+        local opener = BridgeCooking.invItemById(body, args.openerItemId)
+        if opener == nil then return reply("CookNoCanOpener", false) end
+        local newItem = BridgeCooking.openCan(body, item, opener)
+        if newItem == nil then return reply("CookCantOpen", false) end
+        pcall(function() sendItemStats(opener) end)
+        local full = nil
+        pcall(function() full = newItem:getFullType() end)
+        return reply(nil, true, newItem:getID(), full)
+    end
+    reply("CookNoPath", false)
+end
+
+
 BridgeServer.Commands.cleanSquare = function(player, args)
     local _body, sq = BridgeServer.companionAtRelaxed(player, args, 6)
     if sq == nil then

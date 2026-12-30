@@ -7,6 +7,7 @@ require "StayWithMe/BridgePerfTrial"
 require "StayWithMe/BridgeGunTrial"
 require "StayWithMe/BridgeInjuryTrial"
 require "StayWithMe/BridgePlushieHugTrial"
+require "StayWithMe/BridgeCookTrial"
 require "StayWithMe/BridgeLLMTrial"
 
 -- Keep Stay With Me's startup popups out of harness runs: the changelog/news window and the
@@ -52,6 +53,7 @@ PZHarness.register({
         selftreat = { run = function(selection, done) BridgeInjuryTrial.runSelfTreat(done) end },
         selfcare = { run = function(selection, done) BridgeInjuryTrial.runSelfCare(done) end },
         plushiehug = { run = function(selection, done) BridgePlushieHugTrial.run(done) end },
+        cooktrial = { run = function(selection, done) BridgeCookTrial.run(done) end },
         llmorders = { run = function(selection, done) BridgeLLMTrial.run(done) end },
         llmlive = { run = function(selection, done) BridgeLLMTrial.runLive(done) end },
         trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },

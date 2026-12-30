@@ -4161,6 +4161,34 @@ function BridgeInventory.onFill(playerNum, context, items)
         end
     end
 
+    local cookAdded = false
+    if #list == 1 and BridgeTask ~= nil and BridgeTask.COOK_ENABLED == 1 then
+        local item = list[1]
+        local isFood = false
+        pcall(function() isFood = item:IsFood() == true end)
+        local canOpen = false
+        pcall(function() canOpen = BridgeCooking ~= nil and BridgeCooking.canRecipeFor(item) ~= nil end)
+        if isFood or canOpen then
+            local why = nil
+            pcall(function() why = BridgeTask.cookRefusal(item) end)
+            local reheat = false
+            pcall(function() reheat = BridgeTask.cookReheat(item) == true end)
+            local opt = rin:addOption(label(reheat and "MenuReheat" or "MenuCook"), item, BridgeInventory.cookOnHer)
+            cookAdded = true
+            if why ~= nil then
+                opt.notAvailable = true
+                local t = ISInventoryPaneContextMenu.addToolTip()
+                t.description = getText("IGUI_NotAlone_Say_" .. why)
+                opt.toolTip = t
+            elseif BridgeTask.active == true then
+                opt.notAvailable = true
+                local t = ISInventoryPaneContextMenu.addToolTip()
+                t.description = getText("IGUI_NotAlone_Say_Busy")
+                opt.toolTip = t
+            end
+        end
+    end
+
     if #list == 1 and BridgeTask ~= nil and BridgeSkills ~= nil
             and (type(BridgeSkills.readInfo) == "function" or type(BridgeSkills.bookInfo) == "function") then
         local item = list[1]
@@ -4215,7 +4243,7 @@ function BridgeInventory.onFill(playerNum, context, items)
         pcall(BridgeAnim.plushieMenu, rin, b, player, list)
     end
 
-    if rin.numOptions <= 1 and not smokeAdded and not eatAdded then return end
+    if rin.numOptions <= 1 and not smokeAdded and not eatAdded and not cookAdded then return end
     local eatName = nil
     if #list == 1 then
         pcall(function()
@@ -4733,6 +4761,43 @@ function BridgeInventory.eatOnHer(item)
         end
     end
     BridgeTask.start("eat", { { item = item } })
+end
+
+
+function BridgeInventory.cookOnHer(item)
+    if BridgeTask == nil or type(BridgeTask.start) ~= "function" then return end
+    if item == nil then return end
+    local body = Bridge.body
+    local owned = false
+    pcall(function() owned = BridgeTask.U ~= nil and BridgeTask.U.ownedByBody(body, item) == true end)
+    if not owned then
+        local appliance = nil
+        pcall(function()
+            local cont = item:getContainer()
+            local parent = cont ~= nil and cont:getParent() or nil
+            if parent ~= nil and (instanceof(parent, "IsoStove") or instanceof(parent, "IsoBarbecue")
+                    or instanceof(parent, "IsoFireplace")) then
+                appliance = parent
+            end
+        end)
+        if appliance ~= nil then
+            BridgeTask.start("cook", { { item = item } }, nil, { appliance = appliance, item = item })
+            return
+        end
+    end
+    if not owned and BridgeWorkSelect ~= nil and type(BridgeWorkSelect.lootTargetForContainer) == "function" then
+        local cont = nil
+        pcall(function() cont = item:getContainer() end)
+        local target = nil
+        if cont ~= nil then pcall(function() target = BridgeWorkSelect.lootTargetForContainer(cont, { item }) end) end
+        if target ~= nil then
+            BridgeTask.nextJob = { kind = "cook", targets = { { item = item } } }
+            local res = BridgeTask.start("lootArea", { target }, nil, { quiet = true })
+            if res == "started" then return end
+            BridgeTask.nextJob = nil
+        end
+    end
+    BridgeTask.start("cook", { { item = item } })
 end
 
 

@@ -22,6 +22,7 @@ BridgeOrders.USAGE = {
     getup = "getup",
     smash = "smash <x> <y> [z]",
     eat = "eat [Type]",
+    cook = "cook [Type]",
     smoke = "smoke",
     fuel = "fuel",
     generator = "generator",
@@ -402,6 +403,29 @@ function BridgeOrders.eat(parts)
         return "eat: refused (" .. tostring(why) .. ")"
     end
     return "eat: " .. tostring(BridgeTask.start("eat", { { item = item } }))
+end
+
+function BridgeOrders.cook(parts)
+    local b = body()
+    if b == nil or BridgeTask == nil then return "cook: no body" end
+    if BridgeTask.COOK_ENABLED ~= 1 then return "cook: disabled" end
+    if BridgeTask.active then return "cook: busy" end
+    if parts[3] == nil then
+        local pick = BridgeTask.cookPick(b)
+        if pick == nil then
+            Bridge.speak("CookNotFood")
+            return "cook: she has nothing to cook"
+        end
+        return "cook: " .. tostring(BridgeTask.start("cook", { pick }))
+    end
+    local item = herItem(b, parts[3])
+    if item == nil then return "cook: no " .. parts[3] .. " with her" end
+    local why = BridgeTask.cookRefusal(item, b)
+    if why ~= nil then
+        Bridge.speak(why)
+        return "cook: refused (" .. tostring(why) .. ")"
+    end
+    return "cook: " .. tostring(BridgeTask.start("cook", { { item = item } }))
 end
 
 function BridgeOrders.smoke()
