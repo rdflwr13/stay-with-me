@@ -99,6 +99,7 @@ LLMConfig.defaults = {
     talkNoise = 1,
     talkWhisper = false,
     llmBondEnabled = true,
+    llmOrdersEnabled = true,
     ttsLines = 1,
     ttsProvider = 1,
     ttsHost = "",
@@ -403,6 +404,8 @@ function LLMConfig.ttsCacheDays()
     return math.floor(v)
 end
 
+local TONE_TAG_MAX = 60
+
 function LLMConfig.stripTone(text)
     if type(text) ~= "string" then return "", nil end
     local s = text
@@ -412,14 +415,15 @@ function LLMConfig.stripTone(text)
         tag = string.gsub(tag, "^%s+", "")
         tag = string.gsub(tag, "%s+$", "")
         tag = string.lower(tag)
-        if #tag > 0 and #tag <= 24 then tone = tag end
+        if #tag > 0 and #tag <= 24 and string.match(tag, "^[%a][%a%-_']*$") ~= nil then tone = tag end
     end
-    local lead, rest = string.match(s, "^%s*%[([%a][%a%d%s%-_']*)%]%s*(.*)$")
+    local lead, rest = string.match(s, "^%s*%[([^%[%]]*)%]%s*(.*)$")
     if lead ~= nil then
         take(lead)
         s = rest
     end
-    s = string.gsub(s, "%[([%a][%a%d%s%-_']*)%]", function(tag)
+    s = string.gsub(s, "%[([^%[%]]*)%]", function(tag)
+        if #tag > TONE_TAG_MAX then return nil end
         take(tag)
         return ""
     end)

@@ -388,16 +388,30 @@ function BridgeExercise.start(mirror, force, chore)
     if BridgeTask == nil or BridgeTask.start == nil then return "no task" end
     if BridgeTask.active then
         if BridgeTask.kind == "exercise" then return "already" end
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
         return "busy"
     end
     if Bridge == nil or not Bridge.alive() then return "no body" end
     if Bridge.drivable ~= nil and not Bridge.drivable() then return "not drivable" end
-    if hardBusy() then return "busy" end
+    if hardBusy() then
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
+        return "busy"
+    end
     if force ~= true then
         local ok, why = BridgeExercise.ready(Bridge.store)
-        if not ok then return why end
+        if not ok then
+            if chore ~= true then
+                if why == "cooldown" then Bridge.speakPick("CooldownExercise", 2)
+                elseif why == "tired" then Bridge.speak("JobNeedRest")
+                elseif why == "combat" then Bridge.speakPick("Busy", 2) end
+            end
+            return why
+        end
     end
-    if BridgeTask.dangerNear ~= nil and BridgeTask.dangerNear(Bridge.body) then return "danger" end
+    if BridgeTask.dangerNear ~= nil and BridgeTask.dangerNear(Bridge.body) then
+        if chore ~= true then Bridge.speak("JobDanger") end
+        return "danger"
+    end
     local def = BridgeTask.kinds ~= nil and BridgeTask.kinds.exercise or nil
     if def == nil or (def.available ~= nil and not def.available(Bridge.body)) then return "unavailable" end
     local res = BridgeTask.start("exercise", {}, nil, { chore = chore == true, choreRow = "exercise" })

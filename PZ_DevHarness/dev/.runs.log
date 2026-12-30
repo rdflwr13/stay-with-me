@@ -878,3 +878,15 @@
 2026-12-30T13:26:41-0500 mode=plushiehug selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=3.9 boot=13.5 world=17.5 run=6.9 quit=2.0 total=44.3
 2026-12-30T13:32:45-0500 mode=plushiehug selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=4.9 boot=14.3 world=16.9 run=0.9 quit=1.9 total=39.5
 2026-12-30T13:33:56-0500 mode=plushiehug selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=4.0 boot=14.4 world=15.8 run=6.8 quit=1.9 total=43.4
+2026-12-30T13:44:25-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=1 wait=0.0 setup=4.1 boot=14.4 world=16.1 stopped=18.2 total=56.2
+2026-12-30T13:48:08-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=3.9 boot=14.1 world=16.0 run=33.2 quit=1.9 total=69.6
+2026-12-30T13:50:03-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=4.0 boot=14.3 world=17.0 run=42.2 quit=1.9 total=79.8
+2026-12-30T13:52:05-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=3.6 boot=14.3 world=15.2 run=31.6 quit=1.3 total=66.5
+2026-12-30T13:52:55-0500 mode=trial selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=3.8 boot=14.5 world=17.6 run=2.5 quit=1.9 total=40.8
+2026-12-30T14:09:47-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=5.0 boot=18.0 world=19.5 run=29.7 quit=1.9 total=74.8
+2026-12-30T14:11:15-0500 mode=trial selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=12.5 boot=26.7 world=30.3 run=4.9 quit=1.3 total=76.3
+2026-12-30T14:16:22-0500 mode=llmlive selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=4.6 boot=14.4 world=16.7 run=16.9 quit=1.9 total=55.0
+2026-12-30T14:17:41-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=4.3 boot=13.1 world=16.5 run=30.2 quit=1.9 total=66.5
+2026-12-30T14:22:20-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=3.6 boot=12.5 world=15.8 run=31.7 quit=1.2 total=65.3
+2026-12-30T14:28:15-0500 mode=llmorders selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=4.0 boot=13.4 world=16.9 run=30.4 quit=1.3 total=66.4
+2026-12-30T14:29:24-0500 mode=llmlive selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=3.9 boot=13.4 world=18.7 run=22.8 quit=2.0 total=61.2

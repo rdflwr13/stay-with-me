@@ -4122,8 +4122,16 @@ function BridgeInventory.onFill(playerNum, context, items)
             smokeable = (t == "CigaretteSingle" or t == "CigaretteRolled" or t == "CigarettePack")
         end)
         if smokeable then
-            rin:addOption(label("MenuSmoke"), item, BridgeInventory.smokeOnHer)
+            local opt = rin:addOption(label("MenuSmoke"), item, BridgeInventory.smokeOnHer)
             smokeAdded = true
+            local cd = 0
+            pcall(function() cd = BridgeTask.smokeCooldownLeft(nil) end)
+            if cd > 0 then
+                opt.notAvailable = true
+                local t = ISInventoryPaneContextMenu.addToolTip()
+                t.description = getText("IGUI_NotAlone_SmokeCooldownTip", string.format("%.0fh", cd))
+                opt.toolTip = t
+            end
         end
     end
 

@@ -524,6 +524,7 @@ function BridgeShower.findNearest(centre, radius, rect)
     local isoOk, showerFn, checked = false, false, 0
     pcall(function()
         local iso = require("TABAS_Iso")
+        if iso == nil then return end
         isoOk = true
         showerFn = type(iso.getShowerObjectOnSquare) == "function"
         local cell = getCell()
@@ -605,7 +606,10 @@ function BridgeShower.startAtNearest()
     local red = owner()
     if red == nil then return "no player" end
     local best = BridgeShower.findNearest()
-    if best == nil then return "no shower nearby" end
+    if best == nil then
+        Bridge.speakPick("NoShowerNearby", 2)
+        return "no shower nearby"
+    end
     return BridgeShower.start(best)
 end
 
@@ -714,11 +718,22 @@ function BridgeShower.start(showerObj, sq, force, chore)
     if BridgeTask == nil or BridgeTask.start == nil then return "no task" end
     if BridgeTask.active then
         if BridgeTask.kind == "shower" then return "already" end
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
         return "busy"
     end
     if Bridge == nil or not Bridge.alive() or Bridge.kind ~= "zombie" then return "no body" end
     if Bridge.drivable ~= nil and not Bridge.drivable() then return "not drivable" end
-    if not BridgeShower.isTabas() then return "no tabas" end
+    if force ~= true then
+        local ok, why = BridgeShower.ready(Bridge.store)
+        if not ok then
+            if why == "cooldown" and chore ~= true then Bridge.speakPick("CooldownShower", 2) end
+            return why
+        end
+    end
+    if not BridgeShower.isTabas() then
+        if chore ~= true then Bridge.speakPick("NoTabas", 2) end
+        return "no tabas"
+    end
     if BridgeBath ~= nil and BridgeBath.showerUsable ~= nil
             and not BridgeBath.showerUsable(showerObj) then
         return "no shower fixture"
@@ -727,27 +742,35 @@ function BridgeShower.start(showerObj, sq, force, chore)
     if BridgeExercise ~= nil and BridgeExercise.hardBusy ~= nil then
         pcall(function() busy = BridgeExercise.hardBusy() == true end)
     end
-    if busy then return "busy" end
+    if busy then
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
+        return "busy"
+    end
     if BridgeTask.dangerNear ~= nil then
         local danger = false
         pcall(function() danger = BridgeTask.dangerNear(Bridge.body) == true end)
-        if danger then return "danger" end
+        if danger then
+            if chore ~= true then Bridge.speak("JobDanger") end
+            return "danger"
+        end
     end
-    if BridgeShower.occupied(showerObj) then return "occupied" end
+    if BridgeShower.occupied(showerObj) then
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
+        return "occupied"
+    end
     BridgeShower.guardTabas()
     local sink = nil
     pcall(function() sink = BridgeShower.waterSink(showerObj) end)
-    if sink ~= nil and BridgeShower.waterAvailable(sink) < 1 then return "nowater" end
+    if sink ~= nil and BridgeShower.waterAvailable(sink) < 1 then
+        if chore ~= true then Bridge.speak("NoWaterHere") end
+        return "nowater"
+    end
     local waterSq = nil
     if sink ~= nil then
         pcall(function()
             local s = sink:getSquare()
             if s ~= nil then waterSq = { x = s:getX(), y = s:getY(), z = s:getZ() } end
         end)
-    end
-    if force ~= true then
-        local ok, why = BridgeShower.ready(Bridge.store)
-        if not ok then return why end
     end
     local def = BridgeTask.kinds ~= nil and BridgeTask.kinds.shower or nil
     if def == nil or (def.available ~= nil and not def.available(Bridge.body)) then return "unavailable" end

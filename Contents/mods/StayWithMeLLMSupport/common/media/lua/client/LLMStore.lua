@@ -6,6 +6,9 @@ LLMStore.MAX_TURNS = 200
 LLMStore.KEEP_TURNS = 100
 LLMStore.INJECT_MEMORIES = 12
 LLMStore.INJECT_TURNS = 10
+LLMStore.TONE_TAGS = { "sassy", "angry", "calm", "tired", "worried", "happy", "sad", "urgent", "whisper",
+    "flirty", "cold", "scared", "relieved", "playful", "proud", "determined", "annoyed", "amused",
+    "surprised", "nervous", "grateful", "guilty", "hopeful", "stern" }
 
 LLMStore.dir = nil
 LLMStore.nextMem = 1
@@ -559,6 +562,11 @@ end
 function LLMStore.injectBlock()
     local parts = {}
     parts[#parts + 1] = "[OUTPUT FORMAT]\nWrite only the words she says. Never wrap the reply in quotation marks and never put quotation marks around the whole line."
+    if type(LLMOrders) == "table" and type(LLMOrders.block) == "function" then
+        local orders = nil
+        pcall(function() orders = LLMOrders.block() end)
+        if type(orders) == "string" and orders ~= "" then parts[#parts + 1] = orders end
+    end
     local bond = LLMStore.bondLine()
     if bond ~= nil then parts[#parts + 1] = bond end
     if LLMConfig == nil or type(LLMConfig.get) ~= "function" or LLMConfig.get("llmBondEnabled") ~= false then
@@ -568,9 +576,14 @@ function LLMStore.injectBlock()
     if LLMConfig ~= nil and type(LLMConfig.ttsLines) == "function" then
         pcall(function() ttsOn = LLMConfig.ttsLines() ~= "off" end)
     end
-    if ttsOn then
-        parts[#parts + 1] = "[VOICE TONE]\nStart every reply with one bracketed tone tag from this list: [sassy], [angry], [calm], [tired], [worried], [happy], [sad], [urgent], [whisper], [flirty], [cold], [scared], [relieved], [playful].\nUse only one tag, put it before the words you say, and never use any other brackets. The tag is removed before display and sets how the line is voiced."
-    end
+    local toneList = {}
+    for i = 1, #LLMStore.TONE_TAGS do toneList[i] = "[" .. LLMStore.TONE_TAGS[i] .. "]" end
+    local voiceTail = ttsOn and " The tag is removed before display and sets how the line is voiced."
+        or " The tag is removed before display."
+    parts[#parts + 1] = "[VOICE TONE]\nStart every reply with one bracketed tone tag from this list: "
+        .. table.concat(toneList, ", ")
+        .. ".\nUse only one tag, put it before the words you say, and never use any other brackets. Use exactly one listed tag; never explain or annotate a tag and never write notes inside brackets."
+        .. voiceTail
     local mems = LLMStore.topMemoryRecords(LLMStore.memoryInject())
     if #mems > 0 then
         local lines = {}

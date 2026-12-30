@@ -658,7 +658,10 @@ function Bridge.run(line)
         end
         if sub == "start" then
             local faucet, tub, sq, facing = BridgeBath.findNearest()
-            if faucet == nil then return "no bath nearby" end
+            if faucet == nil then
+                Bridge.speakPick("NoBathNearby", 2)
+                return "no bath nearby"
+            end
             return "bath " .. tostring(BridgeBath.startBath(faucet, tub, nil, sq, facing))
         end
         local cd = 0

@@ -1,6 +1,6 @@
 # Prompt Set Manifest
 
-Prompt set root: `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\StayWithMeV3\`. Generated 2026-12-29 (rev 90). Every count below is measured from the file, not estimated.
+Prompt set root: `C:\Users\Michael\Zomboid\Workshop\stay-with-me\Prompts\StayWithMeV3\`. Generated 2026-12-30 (rev 91). Every count below is measured from the file, not estimated. (Rev 91 remeasured `system-prompt.md` and added `rules\llm-orders.md`; other rows are from rev 90 and may lag later edits.)
 
 Regenerated after the prior copy was lost to a bad write; wording follows the current tree.
 
@@ -41,6 +41,7 @@ Mod layout note: per-kind job code was split out of `client/work/BridgeTask.lua`
 | Cleaning | core + edit-gate + cleaning.md | 11100 |
 | LLM awareness output | core + edit-gate + awareness.md | 9793 |
 | LLM reasoning option and request body | core + edit-gate + llm-reasoning.md | 9631 |
+| LLM orders | core + edit-gate + llm-orders.md | 11355 |
 | Git / changelog | core + edit-gate + git-changelog.md | 9637 |
 | PZ_DevHarness / in-game test runs | core + edit-gate + dev-harness.md | 11076 |
 | PZ_DevHarness trace/tools | core + edit-gate + dev-harness.md + dev-harness-trace.md | 14477 |
@@ -55,7 +56,7 @@ Mod layout note: per-kind job code was split out of `client/work/BridgeTask.lua`
 
 | File | Words |
 |---|---|
-| `system-prompt.md` | 6749 |
+| `system-prompt.md` | 6817 |
 | `rules\edit-gate.md` | 2453 |
 | `rules\plan-audit.md` | 3923 |
 | `rules\refactor-contract.md` | 748 |
@@ -89,6 +90,7 @@ Mod layout note: per-kind job code was split out of `client/work/BridgeTask.lua`
 | `rules\zscan.md` | 1094 |
 | `rules\awareness.md` | 591 |
 | `rules\llm-reasoning.md` | 429 |
+| `rules\llm-orders.md` | 2085 |
 | `rules\inventory-scan.md` | 500 |
 | `rules\viewpoint-java.md` | 1260 |
 | `rules\npc-stats.md` | 2204 |
@@ -104,4 +106,4 @@ Mod layout note: per-kind job code was split out of `client/work/BridgeTask.lua`
 | `reference\b42-zombie-targeting.md` | 10119 |
 | `reference\b42-injury-system.md` | 4172 |
 
-**Always-loaded cost: ~6749 words instead of ~77365 (a ~91.3% cut).**
+**Always-loaded cost: ~6817 words instead of ~79518 (a ~91.4% cut).**

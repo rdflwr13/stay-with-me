@@ -659,6 +659,15 @@ prepare_cache() {
     # tests too.
     link_dev_mods
     mkdir -p "$CACHE/Lua"
+    # SEED_MOD_OPTIONS names a ModOptions.ini to copy verbatim over the cache's own before launch:
+    # a mode that needs the player's mod options seeds them here, in the disposable cache only.
+    if [ -n "${SEED_MOD_OPTIONS:-}" ]; then
+        if [ ! -f "$SEED_MOD_OPTIONS" ]; then
+            echo "SEED_MOD_OPTIONS names $SEED_MOD_OPTIONS, which does not exist" >&2
+            exit 2
+        fi
+        cp "$SEED_MOD_OPTIONS" "$CACHE/Lua/ModOptions.ini"
+    fi
     rm -f "$REQUEST_FILE" "$CONNECT_FILE" "$TRACE_FILE" "$TEST_FILES_FILE"
     write_telemetry_switch
     # Written when playing by hand too: the tests take their console tag from it. A --test world

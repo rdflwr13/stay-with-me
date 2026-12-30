@@ -388,13 +388,19 @@ function BridgeOrders.eat(parts)
     if BridgeTask.active then return "eat: busy" end
     if parts[3] == nil then
         local pick = BridgeTask.eatPick(b)
-        if pick == nil then return "eat: she has nothing to eat" end
+        if pick == nil then
+            Bridge.speak("EatNoFood")
+            return "eat: she has nothing to eat"
+        end
         return "eat: " .. tostring(BridgeTask.start("eat", { pick }))
     end
     local item = herItem(b, parts[3])
     if item == nil then return "eat: no " .. parts[3] .. " with her" end
     local why = BridgeTask.eatRefusal(item)
-    if why ~= nil then return "eat: refused (" .. tostring(why) .. ")" end
+    if why ~= nil then
+        Bridge.speak(why)
+        return "eat: refused (" .. tostring(why) .. ")"
+    end
     return "eat: " .. tostring(BridgeTask.start("eat", { { item = item } }))
 end
 
@@ -403,7 +409,10 @@ function BridgeOrders.smoke()
     if b == nil or BridgeTask == nil then return "smoke: no body" end
     if BridgeTask.active then return "smoke: busy" end
     local pick = BridgeTask.smokePick(b)
-    if pick == nil then return "smoke: she has no cigarettes" end
+    if pick == nil then
+        Bridge.speak("SmokeNoCigarette")
+        return "smoke: she has no cigarettes"
+    end
     return "smoke: " .. tostring(BridgeTask.start("smoke", { pick }))
 end
 

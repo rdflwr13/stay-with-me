@@ -38,6 +38,10 @@ options:addTickBox("llmBondEnabled", "IGUI_StayWithMeLLM_OptBond",
     LLMConfig.defaults.llmBondEnabled,
     "IGUI_StayWithMeLLM_OptBondTip")
 
+options:addTickBox("llmOrdersEnabled", "IGUI_StayWithMeLLM_OptOrders",
+    LLMConfig.defaults.llmOrdersEnabled,
+    "IGUI_StayWithMeLLM_OptOrdersTip")
+
 options:addSeparator()
 options:addTitle("IGUI_StayWithMeLLM_TitleMemory")
 

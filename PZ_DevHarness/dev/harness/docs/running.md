@@ -45,6 +45,11 @@ a `42*` version folder with its `mod.info`), copied into the cache like the mod.
 alongside a mod the published one doesn't require, so the static check and `validate-server.sh`
 leave it out, and a stack trace through it doesn't fail the run. A test whose spec sets
 `needsMod = "<id>"` is skipped in a game without that mod.
+`SEED_MOD_OPTIONS=<file>` copies that file verbatim over `<cache>/Lua/ModOptions.ini` before the
+game starts, so a mode that needs the player's mod options can seed them in the disposable cache
+only (the player's own profile is never touched; a missing file fails the run with status 2). The
+mod's wrapper sets it for `--llmorders`, where `SWM_LLM_OPTIONS=<file>` names another copy and the
+mode also loads `StayWithMeLLMSupport` through `SWM_EXTRA_MODS`.
 
 Console lines, in `<cache>/console.txt`: `<TAG> START <n>`, `<TAG> ORDER <order>` and
 `<TAG> REPEAT <n> rounds` when set, `<TAG> LEAKS <mode>`, `TEST: <name>`, `<TAG> LEAK <name>: <what>`

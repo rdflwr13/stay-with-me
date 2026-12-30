@@ -37,6 +37,10 @@ local function cleanReply(text)
     if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
         text = LLMConfig.stripBond(text)
     end
+    if type(LLMOrders) == "table" and type(LLMOrders.strip) == "function" then
+        local cleaned = LLMOrders.strip(text)
+        if type(cleaned) == "string" then text = cleaned end
+    end
     if type(LLMConfig) == "table" and type(LLMConfig.stripQuotes) == "function" then
         text = LLMConfig.stripQuotes(text)
     end

@@ -12,6 +12,8 @@ Sections in fixed order, joined into one block under `[AWARENESS]`:
 
 `PLACE` is one line per fact: location line, distance from the player, room line, objects grouped by category, `Nearby` (water, vehicles, animals), then `Nearby loot`. `Nearby loot` excludes containers and bodies by kind; containers appear under `Objects` with `(c)`, and bodies feed the `THREAT` count instead.
 
+`[COMPANION STATUS]` (`selfLine`, built by `LLMAwareness.availabilityLine`) carries the action availability bullet: `Not yet: shower (23.4h), eat (2.5h), exercise (tired), smoke (no cigarettes).` It reads the cooldown owners (`BridgeShower.cooldownLeft`/`bathCooldownLeft`, `BridgeExercise.cooldownLeft`/`fatigue`/`combatRecent`, `BridgeTask.eatCooldownLeft`/`smokeCooldownLeft`, `BridgeTask.active` for busy) plus supply reasons (`BridgeTask.eatPick` nil → `no food`; `BridgeTask.smokePick` nil → `no cigarettes`; `BridgeTask.smokeFireSource` nil → `no lighter`) and is omitted when nothing is blocked. Cooldown wins over busy, busy over supply. It is the single formatter for that list; `LLMOrders.block` repeats it as an order rule only when `LLMAwareness.enabled()` is false (awareness mode `off`), so the two prompt blocks never duplicate it.
+
 ## The legend
 
 `PLACE` carries the legend on its second line:

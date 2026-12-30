@@ -4,6 +4,7 @@ LLMAgent.pendingText = nil
 LLMAgent.pendingKind = nil
 LLMAgent.pendingAt = nil
 LLMAgent.pendingTalk = nil
+LLMAgent.pendingOwner = false
 LLMAgent.lastSeq = 0
 LLMAgent.lastAt = 0
 LLMAgent.count = 0
@@ -142,6 +143,7 @@ function LLMAgent.enable()
     LLMAgent.pendingKind = nil
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
+    LLMAgent.pendingOwner = false
     LLMAgent.count = 0
     gateAllows, gateSkips, gateLast = 0, 0, nil
     LLMStore.init()
@@ -168,6 +170,7 @@ function LLMAgent.disable()
     LLMAgent.pendingKind = nil
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
+    LLMAgent.pendingOwner = false
     LLMAgent.quietApplied = nil
     gateAllows, gateSkips, gateLast = 0, 0, nil
     if type(LLMVoice) == "table" and type(LLMVoice.stopAll) == "function" then pcall(LLMVoice.stopAll) end
@@ -192,19 +195,23 @@ function LLMAgent.onResult(id, ok, text)
         LLMAgent.pendingKind = nil
         LLMAgent.pendingAt = nil
         LLMAgent.pendingTalk = nil
+        LLMAgent.pendingOwner = false
         if failed then LLMAgent.speakError("request failed: " .. tostring(text)) end
         return
     end
     if LLMAgent.pendingKind == "talk" and type(LLMTalk) == "table" and type(LLMTalk.onResult) == "function" then
+        LLMAgent.pendingOwner = false
         LLMTalk.onResult(id, ok, text)
         return
     end
+    local ownerOk = LLMAgent.pendingOwner == true
     local asked = LLMAgent.pendingText
     LLMAgent.pending = nil
     LLMAgent.pendingText = nil
     LLMAgent.pendingKind = nil
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
+    LLMAgent.pendingOwner = false
     if ok == "1" and type(text) == "string" and text ~= "" then
         text = string.gsub(text, "[\r\n]+", " ")
         text = string.gsub(text, "^%s+", "")
@@ -226,12 +233,23 @@ function LLMAgent.onResult(id, ok, text)
         if type(LLMConfig) == "table" and type(LLMConfig.stripBond) == "function" then
             text, df, dr = LLMConfig.stripBond(text)
         end
+        local orderToken = nil
+        if type(LLMOrders) == "table" then
+            if ownerOk and type(LLMOrders.take) == "function" then
+                text, orderToken = LLMOrders.take(text)
+            elseif type(LLMOrders.strip) == "function" then
+                local cleaned = LLMOrders.strip(text)
+                if type(cleaned) == "string" then text = cleaned end
+            end
+        end
         if type(LLMConfig) == "table" and type(LLMConfig.stripQuotes) == "function" then
             text = LLMConfig.stripQuotes(text)
         end
         if #text > 300 then text = string.sub(text, 1, 300) end
-        if text ~= "" then
-            if df ~= nil or dr ~= nil then
+        local runOrder = ownerOk and orderToken ~= nil and type(LLMOrders) == "table"
+            and type(LLMOrders.execute) == "function"
+        if text ~= "" or runOrder then
+            if text ~= "" and (df ~= nil or dr ~= nil) then
                 df, dr = tonumber(df), tonumber(dr)
                 if df ~= nil then
                     if df > 2 then df = 2 elseif df < -2 then df = -2 end
@@ -244,20 +262,25 @@ function LLMAgent.onResult(id, ok, text)
                     pcall(BridgeSocial.llmAward, df or 0, dr or 0)
                 end
             end
-            local released = false
-            local function release()
-                if released then return end
-                released = true
-                if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
-                LLMBridge.say(text)
-            end
-            if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
-                LLMVoice.say("chat", text, release, tone)
-            else
-                release()
-            end
-            if asked ~= nil and LLMStore.dir ~= nil then
-                pcall(LLMStore.addTurn, asked, text)
+            if text ~= "" then
+                local released = false
+                local function release()
+                    if released then return end
+                    released = true
+                    if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
+                    LLMBridge.say(text)
+                    if runOrder then pcall(LLMOrders.execute, orderToken) end
+                end
+                if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
+                    LLMVoice.say("chat", text, release, tone)
+                else
+                    release()
+                end
+                if asked ~= nil and LLMStore.dir ~= nil then
+                    pcall(LLMStore.addTurn, asked, text)
+                end
+            elseif runOrder then
+                pcall(LLMOrders.execute, orderToken)
             end
         end
     else
@@ -333,6 +356,7 @@ function LLMAgent.tick()
             LLMAgent.pendingText = nil
             LLMAgent.pendingKind = nil
             LLMAgent.pendingAt = nil
+            LLMAgent.pendingOwner = false
             LLMAgent.speakError("chat request timed out")
         end
     end
@@ -402,6 +426,8 @@ function LLMAgent.tick()
             LLMAgent.pendingKind = "chat"
             LLMAgent.pendingAt = now
             LLMAgent.pendingText = m.text
+            LLMAgent.pendingOwner = type(LLMOrders) == "table" and type(LLMOrders.isOwner) == "function"
+                and LLMOrders.isOwner(m.author) == true or false
             LLMAgent.lastAt = now
             LLMAgent.count = LLMAgent.count + 1
             break
@@ -418,6 +444,7 @@ Events.OnGameStart.Add(function()
     LLMAgent.pendingKind = nil
     LLMAgent.pendingAt = nil
     LLMAgent.pendingTalk = nil
+    LLMAgent.pendingOwner = false
     LLMAgent.quietApplied = nil
     LLMAgent.errorAt = 0
     LLMAgent.lastSeq = 0

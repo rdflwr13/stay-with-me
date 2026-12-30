@@ -39,6 +39,7 @@ Three files own the audio **layer**. Name the layer before you touch anything; `
 | Job text | `Bridge.speakJobText(text, opts)` | Same three gates (`speechAllowed`, distance, `T.jobSay`), `opts.kind = "job"`, then `speakText`. |
 | Ack speech | `Bridge.speakAck(key, a, b)` | `Bridge.speak(key, a, b, { ack = true })`. Skips only the quiet branch; still resolves `getSay`. |
 | Ack text | `Bridge.speakAckText(text)` | `Bridge.speakText(text, { ack = true })`. Skips only the quiet branch. |
+| Variant speech | `Bridge.speakPick(base, count, a, b)` | Picks `base .. n` (1..`count`, `ZombRand`) when `BridgeSpeech.exists("IGUI_NotAlone_Say_" .. base .. n)` is true, otherwise falls back to `base`; calls `Bridge.speak`. Used for numbered Say lines such as `CooldownEat2`. |
 | Quiet predicate | `Bridge.quiet()` | True when `Bridge.muteLines` or `Bridge.quietLines` is set by `quiet on`. |
 | Event kind | `opts.kind` | `"line"` for direct `speakText`, the key for `speak`/`speakJob`, `"job"` for `speakJobText`. Used only on the quiet path's `Bridge.bridgeEvent`. |
 

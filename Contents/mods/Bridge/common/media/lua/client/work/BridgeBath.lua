@@ -284,12 +284,24 @@ function BridgeBath.startBath(faucetObj, tubObj, sink, sq, facing, chore)
     if BridgeTask == nil or BridgeTask.start == nil then return "no task" end
     if BridgeTask.active then
         if BridgeTask.kind == "bath" then return "already" end
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
         return "busy"
     end
     if Bridge == nil or not Bridge.alive() or Bridge.kind ~= "zombie" then return "no body" end
     if Bridge.drivable ~= nil and not Bridge.drivable() then return "not drivable" end
-    if not BridgeBath.active() then return "no tabas" end
-    if not BridgeBath.bathUsable(faucetObj) then return "nowater" end
+    local ok, why = BridgeShower.bathReady(Bridge.store)
+    if not ok then
+        if why == "cooldown" and chore ~= true then Bridge.speakPick("CooldownBath", 2) end
+        return why
+    end
+    if not BridgeBath.active() then
+        if chore ~= true then Bridge.speakPick("NoTabas", 2) end
+        return "no tabas"
+    end
+    if not BridgeBath.bathUsable(faucetObj) then
+        if chore ~= true then Bridge.speak("NoWaterHere") end
+        return "nowater"
+    end
     if sink == nil then pcall(function() sink = BridgeBath.sinkProxy(faucetObj) end) end
     if facing == nil then
         local iso = tabas()
@@ -298,18 +310,23 @@ function BridgeBath.startBath(faucetObj, tubObj, sink, sq, facing, chore)
     if BridgeExercise ~= nil and BridgeExercise.hardBusy ~= nil then
         local busy = false
         pcall(function() busy = BridgeExercise.hardBusy() == true end)
-        if busy then return "busy" end
+        if busy then
+            if chore ~= true then Bridge.speakPick("Busy", 2) end
+            return "busy"
+        end
     end
     if BridgeTask.dangerNear ~= nil then
         local danger = false
         pcall(function() danger = BridgeTask.dangerNear(Bridge.body) == true end)
-        if danger then return "danger" end
+        if danger then
+            if chore ~= true then Bridge.speak("JobDanger") end
+            return "danger"
+        end
     end
     if BridgeShower ~= nil and BridgeShower.occupied ~= nil and BridgeShower.occupied(tubObj or faucetObj) then
+        if chore ~= true then Bridge.speakPick("Busy", 2) end
         return "occupied"
     end
-    local ok, why = BridgeShower.bathReady(Bridge.store)
-    if not ok then return why end
     local target = sq
     if target ~= nil and (type(target) ~= "table" or tonumber(target.x) == nil) then
         local sx, sy, sz = nil, nil, nil

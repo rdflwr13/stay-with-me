@@ -45,6 +45,18 @@ function Bridge.speakAckText(text)
     return Bridge.speakText(text, { ack = true })
 end
 
+function Bridge.speakPick(base, count, a, b)
+    if type(base) ~= "string" or base == "" then return nil end
+    local n = tonumber(count) or 1
+    if n < 2 then return Bridge.speak(base, a, b) end
+    local idx = 1
+    pcall(function() idx = ZombRand(n) + 1 end)
+    if idx > 1 and BridgeSpeech.exists("IGUI_NotAlone_Say_" .. base .. tostring(idx)) then
+        return Bridge.speak(base .. tostring(idx), a, b)
+    end
+    return Bridge.speak(base, a, b)
+end
+
 function Bridge.speakJob(key, a, b, opts)
     if Bridge ~= nil and type(Bridge.speechAllowed) == "function"
         and not Bridge.speechAllowed(key, "ambient") then return false end

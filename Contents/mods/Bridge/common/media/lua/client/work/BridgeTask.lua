@@ -3780,6 +3780,14 @@ function BridgeTask.start(kind, targets, corpseDest, opts)
     BridgeTask.chore = opts ~= nil and opts.chore == true
     BridgeTask.choreRow = opts ~= nil and opts.choreRow or nil
     BridgeTask.roamOpts = opts ~= nil and opts.roam or nil
+    if kind == "eat" and BridgeTask.eatCooldownLeft(Bridge.store) > 0 then
+        if BridgeTask.chore ~= true then Bridge.speakPick("CooldownEat", 2) end
+        return "cooldown"
+    end
+    if kind == "smoke" and BridgeTask.smokeCooldownLeft(Bridge.store) > 0 then
+        if BridgeTask.chore ~= true then Bridge.speakPick("CooldownSmoke", 2) end
+        return "cooldown"
+    end
     if #targets == 0 and def.noTargets ~= true then
         U.log("job reject kind=" .. tostring(kind) .. " reason=no-targets")
         return "no targets"
@@ -5152,9 +5160,9 @@ function BridgeTask.finish()
         elseif finishKind == "brushTeeth" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speakText(U.sayGet("MintyFresh")) end
         elseif finishKind == "smoke" then
-            if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("SmokeDone") end
+            if (BridgeTask.doneCount or 0) > 0 then Bridge.speakPick("SmokeDone", 2) end
         elseif finishKind == "eat" then
-            if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("EatDone") end
+            if (BridgeTask.doneCount or 0) > 0 then Bridge.speakPick("EatDone", 2) end
         elseif finishKind == "petAnimals" then
             if (BridgeTask.doneCount or 0) > 0 then Bridge.speak("JobPetDone") end
         elseif finishKind == "tendAnimals" then

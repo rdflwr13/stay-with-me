@@ -1141,6 +1141,91 @@ local function weaponText(body)
     return table.concat(bits, ", ")
 end
 
+function LLMAwareness.availabilityLine()
+    local st = nil
+    pcall(function()
+        if type(Bridge) == "table" and type(Bridge.store) == "table" then st = Bridge.store end
+    end)
+    local busy = false
+    pcall(function() busy = type(BridgeTask) == "table" and BridgeTask.active == true end)
+    local body = nil
+    pcall(function() body = Bridge.body end)
+    local noEat, noSmoke, noLighter = false, false, false
+    if type(BridgeTask) == "table" and body ~= nil then
+        pcall(function()
+            if type(BridgeTask.eatPick) == "function" then noEat = BridgeTask.eatPick(body) == nil end
+        end)
+        pcall(function()
+            if type(BridgeTask.smokePick) == "function" then
+                local pick = BridgeTask.smokePick(body)
+                if pick == nil then
+                    noSmoke = true
+                elseif type(BridgeTask.smokeFireSource) == "function" then
+                    noLighter = BridgeTask.smokeFireSource(body, pick.item) == nil
+                end
+            end
+        end)
+    end
+    local parts = {}
+    local function add(token, reason)
+        if type(reason) == "string" and reason ~= "" then
+            parts[#parts + 1] = token .. " (" .. reason .. ")"
+        end
+    end
+    local function hours(fn)
+        local left = nil
+        pcall(function() if type(fn) == "function" then left = tonumber(fn(st)) end end)
+        if left ~= nil and left > 0 then return string.format("%.1fh", left) end
+        return nil
+    end
+    if type(BridgeShower) == "table" then
+        add("shower", hours(BridgeShower.cooldownLeft) or (busy and "busy" or nil))
+        add("bath", hours(BridgeShower.bathCooldownLeft) or (busy and "busy" or nil))
+    end
+    if type(BridgeExercise) == "table" then
+        local why = hours(BridgeExercise.cooldownLeft)
+        if why == nil then
+            local tired = false
+            pcall(function()
+                if type(BridgeExercise.fatigue) == "function" then
+                    local f = tonumber(BridgeExercise.fatigue()) or 0
+                    local max = tonumber(BridgeExercise.START_MAX_FATIGUE) or 0.01
+                    tired = f > max
+                end
+            end)
+            if tired then
+                why = "tired"
+            else
+                local fought = false
+                pcall(function()
+                    if type(BridgeExercise.combatRecent) == "function" then
+                        fought = BridgeExercise.combatRecent() == true
+                    end
+                end)
+                if fought then why = "just fought" elseif busy then why = "busy" end
+            end
+        end
+        add("exercise", why)
+    end
+    if type(BridgeTask) == "table" then
+        local eatWhy = hours(BridgeTask.eatCooldownLeft)
+        if eatWhy == nil then
+            if busy then eatWhy = "busy"
+            elseif noEat then eatWhy = "no food" end
+        end
+        add("eat", eatWhy)
+        local smokeWhy = hours(BridgeTask.smokeCooldownLeft)
+        if smokeWhy == nil then
+            if busy then smokeWhy = "busy"
+            elseif noSmoke then smokeWhy = "no cigarettes"
+            elseif noLighter then smokeWhy = "no lighter" end
+        end
+        add("smoke", smokeWhy)
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, ", ")
+end
+
 local function selfLine(body)
     if body == nil then return nil end
     local bullets = {}
@@ -1193,6 +1278,12 @@ local function selfLine(body)
             if type(f) == "number" and f >= 0.5 then bullets[#bullets + 1] = "Tired." end
         end
     end)
+
+    local avail = nil
+    pcall(function() avail = LLMAwareness.availabilityLine() end)
+    if type(avail) == "string" and avail ~= "" then
+        bullets[#bullets + 1] = "Not yet: " .. avail .. "."
+    end
 
     local weapon = weaponText(body)
     if weapon ~= nil then bullets[#bullets + 1] = "Weapon: " .. weapon .. "." end
@@ -1460,6 +1551,16 @@ end
 
 function LLMAwareness.fit(block, entries)
     return block
+end
+
+function LLMAwareness.enabled()
+    local mode = nil
+    if LLMConfig ~= nil and type(LLMConfig.awarenessMode) == "function" then
+        pcall(function() mode = LLMConfig.awarenessMode() end)
+    end
+    if mode == nil or mode.id == "off" then return false end
+    local red, body = playerBody()
+    return red ~= nil and body ~= nil
 end
 
 function LLMAwareness.build()
