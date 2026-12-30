@@ -8,4 +8,8 @@ public class GameTime {
     public float getRealworldSecondsSinceLastUpdate() {
         return 0.016666668f;
     }
+
+    public double getWorldAgeHours() {
+        return 0.0;
+    }
 }

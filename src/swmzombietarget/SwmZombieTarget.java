@@ -250,6 +250,85 @@ public final class SwmZombieTarget {
         return chance >= 100.0 ? 100 : (int) chance;
     }
 
+    private static KahluaTable testTable() {
+        KahluaTable env = LuaManager.env;
+        Object test = env == null ? null : env.rawget("SWMZombieTargetTest");
+        return test instanceof KahluaTable ? (KahluaTable) test : null;
+    }
+
+    private static int testPartOverride() {
+        KahluaTable test = testTable();
+        if (test == null) {
+            return -1;
+        }
+        Object value = test.rawget("partIndex");
+        if (!(value instanceof Number)) {
+            value = test.rawget("part");
+        }
+        if (value instanceof Number) {
+            int index = (int) ((Number) value).doubleValue();
+            return index >= 0 && index < BodyPartType.ToIndex(BodyPartType.MAX) ? index : -1;
+        }
+        if (value instanceof String) {
+            BodyPartType type = BodyPartType.FromString(((String) value).trim());
+            return type == BodyPartType.MAX ? -1 : BodyPartType.ToIndex(type);
+        }
+        return -1;
+    }
+
+    private static String testWoundKind() {
+        KahluaTable test = testTable();
+        if (test == null) {
+            return null;
+        }
+        Object value = test.rawget("woundKind");
+        if (!(value instanceof String)) {
+            return null;
+        }
+        String kind = ((String) value).trim().toUpperCase();
+        if ("SCRATCH".equals(kind) || "LACERATION".equals(kind) || "BITE".equals(kind) || "NONE".equals(kind)) {
+            return kind;
+        }
+        return null;
+    }
+
+    private static int testBlocked() {
+        KahluaTable test = testTable();
+        if (test == null) {
+            return -1;
+        }
+        Object value = test.rawget("blocked");
+        if (value instanceof Boolean) {
+            return (Boolean) value ? 1 : 0;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue() != 0.0 ? 1 : 0;
+        }
+        return -1;
+    }
+
+    private static void applyTestOverrides(DamageRoll result) {
+        int part = testPartOverride();
+        if (part >= 0) {
+            result.partIndex = part;
+        }
+        String kind = testWoundKind();
+        if (kind != null) {
+            result.woundKind = kind;
+            if ("BITE".equals(kind)) {
+                result.painType = 2;
+            } else if ("SCRATCH".equals(kind) || "LACERATION".equals(kind)) {
+                result.painType = 1;
+            } else {
+                result.painType = 0;
+            }
+        }
+        int blocked = testBlocked();
+        if (blocked >= 0) {
+            result.blocked = blocked == 1;
+        }
+    }
+
     public static int defendChance(IsoZombie companion, int weaponEff, int fitness, int strength,
             int exhaustionTier, int surrounding) {
         int testChance = testDefendChance();
@@ -456,6 +535,7 @@ public final class SwmZombieTarget {
                 result.noHit = true;
                 result.woundKind = "NONE";
                 result.partIndex = -1;
+                applyTestOverrides(result);
                 return result;
             }
             if (Rand.Next(10) == 0) {
@@ -495,39 +575,25 @@ public final class SwmZombieTarget {
             }
             if (scratch) {
                 float defense = companion.getBodyPartClothingDefense(partIndex, false, false);
-                if (Rand.Next(100) < defense) {
-                    result.blocked = true;
-                    result.woundKind = "SCRATCH";
-                    result.painType = 0;
-                    return result;
-                }
                 result.woundKind = "SCRATCH";
-                result.painType = 1;
+                result.painType = Rand.Next(100) < defense ? 0 : 1;
+                result.blocked = result.painType == 0;
             } else if (laceration) {
                 float defense = companion.getBodyPartClothingDefense(partIndex, false, false);
-                if (Rand.Next(100) < defense) {
-                    result.blocked = true;
-                    result.woundKind = "LACERATION";
-                    result.painType = 0;
-                    return result;
-                }
                 result.woundKind = "LACERATION";
-                result.painType = 1;
+                result.painType = Rand.Next(100) < defense ? 0 : 1;
+                result.blocked = result.painType == 0;
             } else {
                 float defense = companion.getBodyPartClothingDefense(partIndex, true, false);
-                if (Rand.Next(100) < defense) {
-                    result.blocked = true;
-                    result.woundKind = "BITE";
-                    result.painType = 0;
-                    return result;
-                }
                 result.woundKind = "BITE";
-                result.painType = 2;
+                result.painType = Rand.Next(100) < defense ? 0 : 2;
+                result.blocked = result.painType == 0;
             }
         } else {
             result.woundKind = "NONE";
             result.painType = 0;
         }
+        applyTestOverrides(result);
         return result;
     }
 

@@ -20,4 +20,16 @@ public class InventoryItem {
     public String getSwingAnim() {
         return "";
     }
+
+    public String getFullType() {
+        return "";
+    }
+
+    public String getType() {
+        return "";
+    }
+
+    public int getCondition() {
+        return 0;
+    }
 }

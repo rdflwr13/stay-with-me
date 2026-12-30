@@ -600,6 +600,11 @@ function Bridge.run(line)
     if cmd == "set" then return BridgeMove.set(parts[3], parts[4]) end
     if cmd == "heal" then
         if not Bridge.alive() or Bridge.kind ~= "zombie" then return "no body" end
+        if parts[3] == "self" then
+            if not Bridge.drivable() then return "body driven by another client, heal later" end
+            if BridgeHeal == nil or type(BridgeHeal.selfStart) ~= "function" then return "heal self unavailable" end
+            return "heal self: " .. tostring(BridgeHeal.selfStart(Bridge.body, true))
+        end
         if parts[3] == "stop" then BridgeHeal.stop("command") return "heal stopped" end
         if not Bridge.drivable() then return "body driven by another client, heal later" end
         local red = BridgeData.owner()
@@ -607,6 +612,10 @@ function Bridge.run(line)
         return "heal: " .. tostring(BridgeHeal.start(Bridge.body, red, true))
     end
     if cmd == "wounds" then
+        if parts[3] == "self" then
+            if Bridge.body == nil then return "no body" end
+            return BridgeHeal.describe(BridgeHeal.scan(Bridge.body))
+        end
         local red = BridgeData.owner()
         if red == nil then return "no player" end
         return BridgeHeal.describe(BridgeHeal.scan(red))

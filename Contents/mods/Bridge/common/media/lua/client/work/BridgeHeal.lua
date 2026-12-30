@@ -41,6 +41,11 @@ BridgeHeal.nextAt = 0
 BridgeHeal.missing = {}
 BridgeHeal.done = 0
 BridgeHeal.pass = 0
+BridgeHeal.self = BridgeHeal.self or {
+    active = false, queue = {}, current = nil, done = 0, missing = {}, info = "idle", pass = 0, nextAt = 0,
+}
+BridgeHeal.selfDone = BridgeHeal.selfDone or 0
+BridgeHeal.selfMissing = BridgeHeal.selfMissing or {}
 BridgeHeal.xpAt = BridgeHeal.xpAt or {}
 BridgeHeal.weSaid = BridgeHeal.weSaid or {}
 
@@ -115,6 +120,15 @@ local PART_ANIM = {
     UpperArm_R = "TreatMid", ForeArm_R = "TreatMid", Hand_R = "TreatMid",
     UpperLeg_L = "TreatLow", LowerLeg_L = "TreatLow", Foot_L = "TreatLow",
     UpperLeg_R = "TreatLow", LowerLeg_R = "TreatLow", Foot_R = "TreatLow",
+}
+
+local SELF_ANIM = {
+    Head = "BandageHead", Neck = "BandageUpperBody", Torso_Upper = "BandageUpperBody",
+    Torso_Lower = "BandageLowerBody", Groin = "BandageLowerBody",
+    UpperArm_L = "BandageLeftArm", ForeArm_L = "BandageLeftArm", Hand_L = "BandageLeftArm",
+    UpperArm_R = "BandageRightArm", ForeArm_R = "BandageRightArm", Hand_R = "BandageRightArm",
+    UpperLeg_L = "BandageLeftLeg", LowerLeg_L = "BandageLeftLeg", Foot_L = "BandageLeftLeg",
+    UpperLeg_R = "BandageRightLeg", LowerLeg_R = "BandageRightLeg", Foot_R = "BandageRightLeg",
 }
 
 
@@ -864,7 +878,7 @@ local function startSounds(body, red, step)
     if name ~= nil then
         pcall(function() step.soundId = BridgeSound.sfx(body, name) end)
     end
-    if step.kind == "bandage" or (step.kind == "unbandage" and step.w.injury) then
+    if red ~= body and (step.kind == "bandage" or (step.kind == "unbandage" and step.w.injury)) then
         pcall(function() step.voiceId = red:playerVoiceSound("ApplyBandage") end)
     end
 end
@@ -1163,6 +1177,9 @@ end
 
 function BridgeHeal.stop(reason)
     pcall(function() stopSounds(Bridge.body, BridgeData.owner(), BridgeHeal.current) end)
+    if BridgeHeal.self ~= nil and (BridgeHeal.self.active or BridgeHeal.self.current ~= nil) then
+        pcall(function() BridgeHeal.selfStop(reason) end)
+    end
     if Bridge.body ~= nil and BridgeMove ~= nil and Bridge.drivable() then
         pcall(BridgeMove.releaseBump, Bridge.body)
     end
@@ -1201,6 +1218,125 @@ local function finish(body, red)
     log(BridgeHeal.info)
 
     pcall(function() if Bridge.saveOutfit ~= nil then Bridge.saveOutfit() end end)
+end
+
+function BridgeHeal.selfStart(body, byRequest)
+    local s = BridgeHeal.self
+    if s == nil then return "no self state" end
+    if body == nil then return "no body" end
+    if s.active then return "already" end
+    scanAt, scanRed, scanVal = nil, nil, nil
+    local queue, missing, wounds = BridgeHeal.plan(body, body)
+    s.queue = queue or {}
+    s.current = nil
+    s.done = 0
+    s.missing = missing or {}
+    s.pass = 0
+    s.nextAt = 0
+    s.byRequest = byRequest == true
+    BridgeHeal.selfMissing = s.missing
+    BridgeHeal.selfDone = 0
+    if #wounds == 0 then
+        s.active = false
+        s.info = "clean"
+        return "clean"
+    end
+    if #s.queue == 0 then
+        s.active = false
+        s.info = "nothing to do: " .. table.concat(s.missing, ", ")
+        return s.info
+    end
+    s.active = true
+    s.info = "started " .. tostring(#s.queue) .. (byRequest and " by request" or " by herself")
+    log("self " .. s.info .. ": " .. BridgeHeal.describe(wounds))
+    return s.info
+end
+
+local function selfFinish(body)
+    local s = BridgeHeal.self
+    if s == nil then return end
+    if s.pass < 2 then
+        s.pass = s.pass + 1
+        scanAt, scanRed, scanVal = nil, nil, nil
+        local queue, missing = BridgeHeal.plan(body, body)
+        if #queue > 0 then
+            s.queue = queue
+            s.missing = missing or {}
+            BridgeHeal.selfMissing = s.missing
+            s.info = "pass " .. tostring(s.pass + 1) .. " " .. tostring(#queue)
+            return
+        end
+    end
+    BridgeHeal.selfMissing = s.missing or {}
+    BridgeHeal.selfDone = s.done or 0
+    s.active = false
+    s.current = nil
+    s.info = "done " .. tostring(s.done)
+    if body ~= nil then pcall(function() body:setBumpType("") end) end
+    log("self " .. s.info)
+end
+
+function BridgeHeal.selfUpdate(body)
+    local s = BridgeHeal.self
+    if s == nil or not s.active then return false end
+    if body == nil then
+        BridgeHeal.selfStop("no body")
+        return false
+    end
+    if s.current == nil then
+        if Bridge.time < (s.nextAt or 0) then return true end
+        local step = table.remove(s.queue, 1)
+        if step == nil then
+            selfFinish(body)
+            return s.active
+        end
+        step.startTick = nil
+        s.current = step
+    end
+    local step = s.current
+    if step.startTick == nil then
+        step.startTick = Bridge.time
+        s.info = step.kind .. " " .. step.w.key
+        local stepKey = step.kind
+        if step.kind == "unbandage" and not step.w.dirty then stepKey = "unbandage_clean" end
+        say("Heal_Step", tr("Heal_" .. stepKey), step.w.name)
+        startSounds(body, body, step)
+    end
+    local anim = SELF_ANIM[step.w.key] or "BandageUpperBody"
+    pcall(function() if body:getBumpType() ~= anim then body:setBumpType(anim) end end)
+    if (Bridge.time - step.startTick) >= stepFrames(step) then
+        stopSounds(body, body, step)
+        pcall(function() body:setBumpType("") end)
+        local ok, err = pcall(function() return apply(body, body, step) end)
+        if ok and err ~= nil then ok = false end
+        if not ok then
+            warn("self apply failed: " .. tostring(err))
+            s.info = "apply error: " .. tostring(err)
+        else
+            s.done = s.done + 1
+            BridgeHeal.selfDone = s.done
+            grantHealXp(step)
+        end
+        s.current = nil
+        s.nextAt = Bridge.time + GAP_FRAMES
+    end
+    return true
+end
+
+function BridgeHeal.selfStop(reason)
+    local s = BridgeHeal.self
+    if s == nil then return end
+    local body = Bridge.body
+    if s.current ~= nil then
+        pcall(function() stopSounds(body, body, s.current) end)
+    end
+    if body ~= nil then pcall(function() body:setBumpType("") end) end
+    s.queue = {}
+    s.current = nil
+    s.active = false
+    s.info = "stopped: " .. tostring(reason)
+    BridgeHeal.selfMissing = s.missing or {}
+    BridgeHeal.selfDone = s.done or 0
 end
 
 
@@ -1769,6 +1905,16 @@ function BridgeHeal.update(body)
     if redInCar then
         if BridgeHeal.active then BridgeHeal.stop("player in car") end
         return false
+    end
+
+    if not BridgeHeal.active and BridgeHeal.self ~= nil and BridgeHeal.self.active then
+        local okSelf, busySelf = pcall(BridgeHeal.selfUpdate, body)
+        if not okSelf then
+            warn("self update error: " .. tostring(busySelf))
+            BridgeHeal.selfStop("error")
+        elseif busySelf then
+            return true
+        end
     end
 
     if not BridgeHeal.active then

@@ -2,7 +2,10 @@ package zombie.characters;
 
 import zombie.ai.StateMachine;
 import zombie.ai.astar.AStarPathFinderResult;
+import zombie.characterTextures.BloodBodyPartType;
+import zombie.characters.BodyDamage.BodyDamage;
 import zombie.core.skinnedmodel.advancedanimation.IAnimationVariableSlot;
+import zombie.core.skinnedmodel.visual.ItemVisuals;
 import zombie.inventory.InventoryItem;
 import zombie.iso.IsoMovingObject;
 import zombie.iso.Vector2;
@@ -14,6 +17,27 @@ public class IsoGameCharacter extends IsoMovingObject {
     private boolean updateModelTextures;
 
     public void checkUpdateModelTextures() {
+    }
+
+    public BodyDamage getBodyDamage() {
+        return null;
+    }
+
+    public void getItemVisuals(ItemVisuals itemVisuals) {
+    }
+
+    public boolean addHole(BloodBodyPartType part) {
+        return false;
+    }
+
+    public boolean addHole(BloodBodyPartType part, boolean allLayers) {
+        return false;
+    }
+
+    public void addBlood(BloodBodyPartType part, boolean scratched, boolean bitten, boolean allLayers) {
+    }
+
+    public void splatBloodFloorBig() {
     }
 
     public void pathToCharacter(IsoGameCharacter target) {

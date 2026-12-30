@@ -135,10 +135,13 @@ public final class Patch_AttackAnimEvent {
             String hitReaction = z.getVariableString("PlayerHitReaction");
             SwmZombieTarget.DamageRoll roll = SwmZombieTarget.rollDamage(companion, z, hitReaction);
             SwmZombieTarget.logDamageRoll(roll);
+            CompanionInjury.recordRoll(roll);
             if (!roll.noHit) {
                 companion.setAttackedBy(z);
                 companion.setHitFromBehind("BEHIND".equals(roll.dotSide));
                 companion.setHitReaction(roll.hitReaction);
+                CompanionInjury.applyClothing(companion, roll);
+                CompanionInjury.applyWound(companion, roll);
             }
             notifyDefenseFail(z, roll);
         }

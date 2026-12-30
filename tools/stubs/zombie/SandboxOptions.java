@@ -8,6 +8,7 @@ public class SandboxOptions {
 
     public static class ZombieLore {
         public final EnumSandboxOption strength = new EnumSandboxOption();
+        public final EnumSandboxOption mortality = new EnumSandboxOption();
         public final BooleanSandboxOption zombiesDragDown = new BooleanSandboxOption();
         public final BooleanSandboxOption zombiesCrawlersDragDown = new BooleanSandboxOption();
     }

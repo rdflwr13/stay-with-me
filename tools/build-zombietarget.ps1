@@ -72,7 +72,13 @@ try {
         "swmzombietarget/Patch_HitPacketPlayerId.class",
         "swmzombietarget/Patch_AntiCheatTarget.class",
         "swmzombietarget/Patch_PathToCharacter.class",
-        "swmzombietarget/Patch_FenceLunge.class"
+        "swmzombietarget/Patch_FenceLunge.class",
+        "swmzombietarget/CompanionInjury.class",
+        "swmzombietarget/Patch_GetBodyDamage.class",
+        "swmzombietarget/Patch_BodyDamageUpdate.class",
+        "swmzombietarget/Patch_CombatDamage.class",
+        "swmzombietarget/Patch_BodyDamageHealth.class",
+        "swmzombietarget/Patch_UpdateBandages.class"
     )) {
         if ($entries -notcontains $required) {
             throw "Jar is missing $required"

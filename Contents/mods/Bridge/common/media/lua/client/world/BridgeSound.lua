@@ -10,6 +10,7 @@
 BridgeSound = BridgeSound or {}
 BridgeSound.last = {}
 BridgeSound.logged = {}
+BridgeSound.history = {}
 BridgeSound.info = "none"
 
 
@@ -113,6 +114,8 @@ function BridgeSound.sfx(body, sound)
     pcall(function() id = body:getEmitter():playSound(sound) end)
     if id == 0 then id = nil end
     BridgeSound.info = string.format("%s id=%s", tostring(sound), tostring(id))
+    BridgeSound.history[#BridgeSound.history + 1] = tostring(sound)
+    if #BridgeSound.history > 128 then table.remove(BridgeSound.history, 1) end
     if not BridgeSound.logged[sound] then
         BridgeSound.logged[sound] = true
         log("sfx " .. BridgeSound.info)
@@ -230,6 +233,15 @@ end
 function SWMZombieTargetDefenseFail(roll)
     if BridgeSound ~= nil and type(BridgeSound.defenseFail) == "function" then
         BridgeSound.defenseFail(roll)
+    end
+end
+
+function SWMZombieTargetSfx(name)
+    if BridgeSound ~= nil and type(BridgeSound.sfx) == "function" then
+        local body = Bridge ~= nil and Bridge.body or nil
+        if body ~= nil then
+            return BridgeSound.sfx(body, name)
+        end
     end
 end
 

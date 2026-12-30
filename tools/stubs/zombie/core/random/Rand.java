@@ -8,4 +8,8 @@ public class Rand {
     public static int Next(int min, int max) {
         return min;
     }
+
+    public static float Next(float min, float max) {
+        return min;
+    }
 }

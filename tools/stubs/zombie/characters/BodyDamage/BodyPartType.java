@@ -23,4 +23,20 @@ public enum BodyPartType {
     public static int ToIndex(BodyPartType bpt) {
         return bpt != null ? bpt.ordinal() : 0;
     }
+
+    public static BodyPartType FromIndex(int index) {
+        return index >= 0 && index < values().length ? values()[index] : MAX;
+    }
+
+    public static BodyPartType FromString(String str) {
+        if (str == null) {
+            return MAX;
+        }
+        for (BodyPartType value : values()) {
+            if (value.name().equalsIgnoreCase(str)) {
+                return value;
+            }
+        }
+        return MAX;
+    }
 }
