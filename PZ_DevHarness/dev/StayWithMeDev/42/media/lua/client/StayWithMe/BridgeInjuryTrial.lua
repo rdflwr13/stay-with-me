@@ -315,6 +315,39 @@ local function partNameOf(index)
     return name
 end
 
+local function selfHurtPool()
+    local pool = {}
+    if BridgeSpeech == nil or type(BridgeSpeech.get) ~= "function" then return pool end
+    for i = 1, 20 do
+        local key = "IGUI_NotAlone_Soc_EvSelfHurt_Near_" .. i
+        local text = nil
+        pcall(function() text = BridgeSpeech.get(key) end)
+        if text == nil then break end
+        pool[#pool + 1] = tostring(text)
+    end
+    return pool
+end
+
+local function selfHurtInPool(pool, text)
+    if text == nil then return false end
+    for _, line in ipairs(pool) do
+        if line == tostring(text) then return true end
+    end
+    return false
+end
+
+local function resetCrySpeech()
+    if Bridge ~= nil then
+        Bridge.speakGraceUntil = 0
+        Bridge.lastSpokeText = nil
+        Bridge.lastSpokeWhere = nil
+    end
+    if BridgeMoments ~= nil then
+        if type(BridgeMoments.cool) == "table" then BridgeMoments.cool["SelfHurt"] = 0 end
+        BridgeMoments.info = "none"
+    end
+end
+
 local function reportResult(finish, state)
     local failed = 0
     for _, c in ipairs(state.checks) do if not c.pass then failed = failed + 1 end end
@@ -467,6 +500,7 @@ local function tickRoll(state, now, api)
         state.cur = c
         state.beforeSeq = seq
         state.untilAt = nil
+        resetCrySpeech()
         if c.natural then
             SWMZombieTargetTest = { defendChance = 0 }
             state.before = { hist = historyStart() }
@@ -566,6 +600,29 @@ local function tickRoll(state, now, api)
                 api.addCheck(c.id .. "_single_part_hole", single,
                     string.format("part=%s holes=%d", c.part, tholes))
             end
+        end
+        local cryExpected = false
+        if c.natural then
+            local nk = tostring(roll.kind)
+            cryExpected = (nk == "SCRATCH" or nk == "LACERATION" or nk == "BITE")
+                and roll.blocked ~= true and roll.noHit ~= true
+        else
+            cryExpected = (c.kind == "SCRATCH" or c.kind == "LACERATION" or c.kind == "BITE")
+                and c.blocked ~= true
+        end
+        local spokeText = Bridge ~= nil and Bridge.lastSpokeText or nil
+        local spokeWhere = Bridge ~= nil and Bridge.lastSpokeWhere or nil
+        local cryInfo = BridgeMoments ~= nil and tostring(BridgeMoments.info) or "nil"
+        local cryPool = selfHurtPool()
+        if cryExpected then
+            local cryOk = spokeWhere == "overhead" and selfHurtInPool(cryPool, spokeText)
+                and cryInfo == "EvSelfHurt"
+            api.addCheck(c.id .. "_cry", cryOk, string.format("where=%s text=%s info=%s pool=%d",
+                tostring(spokeWhere), tostring(spokeText), cryInfo, #cryPool))
+        else
+            local cryOk = spokeText == nil and cryInfo ~= "EvSelfHurt"
+            api.addCheck(c.id .. "_no_cry", cryOk, string.format("where=%s text=%s info=%s",
+                tostring(spokeWhere), tostring(spokeText), cryInfo))
         end
         state.caseIndex = state.caseIndex + 1
         state.substep = "prep"

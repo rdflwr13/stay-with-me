@@ -234,6 +234,13 @@ function SWMZombieTargetDefenseFail(roll)
     if BridgeSound ~= nil and type(BridgeSound.defenseFail) == "function" then
         BridgeSound.defenseFail(roll)
     end
+    if type(roll) == "table" and roll.noHit ~= true and roll.blocked ~= true then
+        local kind = tostring(roll.woundKind or "NONE")
+        if (kind == "BITE" or kind == "SCRATCH" or kind == "LACERATION")
+                and BridgeMoments ~= nil and type(BridgeMoments.say) == "function" then
+            pcall(BridgeMoments.say, "EvSelfHurt", 20 * 60, true, "SelfHurt")
+        end
+    end
 end
 
 function SWMZombieTargetSfx(name)

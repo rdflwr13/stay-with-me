@@ -769,6 +769,7 @@ CFG.SPEECH.HEALTH_EVENTS = {
     EvFracture = true, EvFractureNoSplint = true, EvBurn = true, EvCut = true,
     EvScratch = true, EvBleed = true, EvBleedNoBandage = true, EvHurtAsk = true,
     EvFightBite = true, EvFightHurt = true, EvPlayerHit = true,
+    EvSelfHurt = true,
 }
 
 function Bridge.speechContext()
