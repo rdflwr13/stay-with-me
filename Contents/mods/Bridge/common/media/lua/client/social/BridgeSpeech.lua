@@ -782,6 +782,10 @@ CFG.SPEECH.HEALTH_EVENTS = {
     EvScratch = true, EvBleed = true, EvBleedNoBandage = true, EvHurtAsk = true,
     EvFightBite = true, EvFightHurt = true, EvPlayerHit = true,
     EvSelfHurt = true,
+    EvSelfTreatStart = true, EvSelfTreatDone = true, EvSelfTreatInterrupted = true, EvSelfTreatStep = true,
+    EvSelfNeedBandage = true, EvSelfNeedTweezers = true, EvSelfNeedDisinfectant = true, EvSelfNeedSuture = true,
+    EvSelfNeedSplint = true, EvSelfNeedBurnBandage = true, EvSelfNeedWater = true, EvSelfNeedSoap = true,
+    EvSelfNeedDebrisTool = true, EvSelfNeedMaggotsTool = true,
 }
 
 function Bridge.speechContext()

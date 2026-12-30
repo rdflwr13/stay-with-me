@@ -24,6 +24,8 @@ local QUIET = 300
 local CHECK_EVERY = 15
 local RETRY_EMPTY = 1800
 local SENT_HOLD = 180
+local SAY_SECOND = 60
+local SAY_MINUTE = 3600
 
 BridgeHeal.queue = {}
 BridgeHeal.current = nil
@@ -43,6 +45,7 @@ BridgeHeal.done = 0
 BridgeHeal.pass = 0
 BridgeHeal.self = BridgeHeal.self or {
     active = false, queue = {}, current = nil, done = 0, missing = {}, info = "idle", pass = 0, nextAt = 0,
+    quietSince = nil, emptySig = nil, emptyUntil = 0, lacking = {},
 }
 BridgeHeal.selfDone = BridgeHeal.selfDone or 0
 BridgeHeal.selfMissing = BridgeHeal.selfMissing or {}
@@ -992,6 +995,32 @@ local function apply(body, red, step)
 end
 
 
+local NEED_EVENT = {
+    Bandage = "EvSelfNeedBandage", Tweezers = "EvSelfNeedTweezers", Disinfectant = "EvSelfNeedDisinfectant",
+    Suture = "EvSelfNeedSuture", Splint = "EvSelfNeedSplint", BurnBandage = "EvSelfNeedBurnBandage",
+    Water = "EvSelfNeedWater", Soap = "EvSelfNeedSoap", DebrisTool = "EvSelfNeedDebrisTool",
+    MaggotsTool = "EvSelfNeedMaggotsTool",
+}
+local NEED_ORDER = { "Bandage", "Tweezers", "Disinfectant", "Suture", "Splint", "BurnBandage",
+    "Water", "Soap", "DebrisTool", "MaggotsTool" }
+
+local function selfSay(event, cooldown, slot)
+    if BridgeMoments == nil or type(BridgeMoments.say) ~= "function" then return false end
+    local ok, res = pcall(BridgeMoments.say, event, cooldown, true, slot or event, "health")
+    return ok and res == true
+end
+
+local function selfNeedSay(lacking)
+    if type(lacking) ~= "table" then return false end
+    for _, key in ipairs(NEED_ORDER) do
+        if lacking[key] then
+            local ev = NEED_EVENT[key]
+            if ev ~= nil then return selfSay(ev, 2 * SAY_MINUTE, ev) end
+        end
+    end
+    return false
+end
+
 local function say(key, a, b)
     if Bridge ~= nil and Bridge.speakText ~= nil then
         if type(Bridge.speechAllowed) == "function" and not Bridge.speechAllowed(key, "health") then return end
@@ -1226,11 +1255,12 @@ function BridgeHeal.selfStart(body, byRequest)
     if body == nil then return "no body" end
     if s.active then return "already" end
     scanAt, scanRed, scanVal = nil, nil, nil
-    local queue, missing, wounds = BridgeHeal.plan(body, body)
+    local queue, missing, wounds, lacking = BridgeHeal.plan(body, body)
     s.queue = queue or {}
     s.current = nil
     s.done = 0
     s.missing = missing or {}
+    s.lacking = lacking or {}
     s.pass = 0
     s.nextAt = 0
     s.byRequest = byRequest == true
@@ -1244,11 +1274,13 @@ function BridgeHeal.selfStart(body, byRequest)
     if #s.queue == 0 then
         s.active = false
         s.info = "nothing to do: " .. table.concat(s.missing, ", ")
+        selfNeedSay(s.lacking)
         return s.info
     end
     s.active = true
     s.info = "started " .. tostring(#s.queue) .. (byRequest and " by request" or " by herself")
     log("self " .. s.info .. ": " .. BridgeHeal.describe(wounds))
+    selfSay("EvSelfTreatStart", 30 * SAY_SECOND, "EvSelfTreatStart")
     return s.info
 end
 
@@ -1258,11 +1290,12 @@ local function selfFinish(body)
     if s.pass < 2 then
         s.pass = s.pass + 1
         scanAt, scanRed, scanVal = nil, nil, nil
-        local queue, missing = BridgeHeal.plan(body, body)
+        local queue, missing, wounds, lacking = BridgeHeal.plan(body, body)
+        s.missing = missing or {}
+        s.lacking = lacking or {}
+        BridgeHeal.selfMissing = s.missing
         if #queue > 0 then
             s.queue = queue
-            s.missing = missing or {}
-            BridgeHeal.selfMissing = s.missing
             s.info = "pass " .. tostring(s.pass + 1) .. " " .. tostring(#queue)
             return
         end
@@ -1273,6 +1306,11 @@ local function selfFinish(body)
     s.current = nil
     s.info = "done " .. tostring(s.done)
     if body ~= nil then pcall(function() body:setBumpType("") end) end
+    if #(s.missing or {}) > 0 then
+        selfNeedSay(s.lacking)
+    else
+        selfSay("EvSelfTreatDone", 30 * SAY_SECOND, "EvSelfTreatDone")
+    end
     log("self " .. s.info)
 end
 
@@ -1297,9 +1335,7 @@ function BridgeHeal.selfUpdate(body)
     if step.startTick == nil then
         step.startTick = Bridge.time
         s.info = step.kind .. " " .. step.w.key
-        local stepKey = step.kind
-        if step.kind == "unbandage" and not step.w.dirty then stepKey = "unbandage_clean" end
-        say("Heal_Step", tr("Heal_" .. stepKey), step.w.name)
+        selfSay("EvSelfTreatStep", 5 * SAY_SECOND, "EvSelfTreatStep")
         startSounds(body, body, step)
     end
     local anim = SELF_ANIM[step.w.key] or "BandageUpperBody"
@@ -1438,16 +1474,26 @@ BridgeHeal.redPrev = nil
 
 local AFTER_FIRE = 600
 
-local function calmNow(body, red)
+local function calmNow(body, red, prevKey)
     local justBurned = BridgeHeal.firedAt ~= nil and (Bridge.time - BridgeHeal.firedAt) < AFTER_FIRE
     local moved = false
     pcall(function()
         local px, py = red:getX(), red:getY()
-        if BridgeHeal.redPrev ~= nil then
-            local dx, dy = px - BridgeHeal.redPrev.x, py - BridgeHeal.redPrev.y
+        local prev = BridgeHeal.redPrev
+        if prevKey ~= nil then
+            BridgeHeal.redPrevBy = BridgeHeal.redPrevBy or {}
+            prev = BridgeHeal.redPrevBy[prevKey]
+        end
+        if prev ~= nil then
+            local dx, dy = px - prev.x, py - prev.y
             moved = (dx * dx + dy * dy) > 0.15 * 0.15
         end
-        BridgeHeal.redPrev = { x = px, y = py }
+        local slot = { x = px, y = py }
+        if prevKey ~= nil then
+            BridgeHeal.redPrevBy[prevKey] = slot
+        else
+            BridgeHeal.redPrev = slot
+        end
     end)
     if moved and not justBurned then return false, "player moving" end
     if BridgeFight ~= nil and BridgeFight.target ~= nil then return false, "fight" end
@@ -1495,6 +1541,52 @@ function BridgeHeal.autoCheck(body, red)
     else
         BridgeHeal.emptySig = sig
         BridgeHeal.emptyUntil = Bridge.time + RETRY_EMPTY
+    end
+end
+
+function BridgeHeal.selfAutoCheck(body, red)
+    local s = BridgeHeal.self
+    if s == nil or s.active then return end
+    if not BridgeData.optionOf(Bridge.store, "autoHeal") then
+        s.quietSince = nil
+        s.waitWhy = "auto heal off"
+        return
+    end
+    if body == nil or red == nil or BridgeHeal.active then
+        s.quietSince = nil
+        return
+    end
+    local calm, why = calmNow(body, red, "self")
+    if not calm then
+        s.quietSince = nil
+        s.waitWhy = why
+        return
+    end
+    if s.quietSince == nil then s.quietSince = Bridge.time end
+    local wounds = BridgeHeal.scan(body)
+    local urgent, any = BridgeHeal.needs(wounds)
+    if not any then
+        s.waitWhy = nil
+        return
+    end
+    if Bridge.time - s.quietSince < (urgent and QUIET_URGENT or QUIET) then
+        s.waitWhy = "quiet"
+        return
+    end
+    local sig = BridgeHeal.describe(wounds)
+    if sig == s.emptySig and Bridge.time < (s.emptyUntil or 0) then
+        s.waitWhy = "nothing to treat with"
+        return
+    end
+    BridgeHeal.selfStart(body, false)
+    if s.active then
+        s.emptySig = nil
+        s.emptyUntil = 0
+        s.waitWhy = nil
+    else
+        s.emptySig = sig
+        s.emptyUntil = Bridge.time + RETRY_EMPTY
+        s.waitWhy = "nothing to treat with"
     end
 end
 
@@ -1895,6 +1987,9 @@ function BridgeHeal.update(body)
     local okFire, busyFire = pcall(BridgeHeal.fireUpdate, body, red)
     if okFire and busyFire then
         if BridgeHeal.active then BridgeHeal.stop("fire") end
+        if BridgeHeal.self ~= nil and (BridgeHeal.self.active or BridgeHeal.self.current ~= nil) then
+            BridgeHeal.selfStop("fire")
+        end
         return true
     end
 
@@ -1908,6 +2003,13 @@ function BridgeHeal.update(body)
     end
 
     if not BridgeHeal.active and BridgeHeal.self ~= nil and BridgeHeal.self.active then
+        if (BridgeFight ~= nil and BridgeFight.target ~= nil)
+                or (Bridge.every(10) and BridgeHeal.threatNear(body, red)) then
+            BridgeHeal.selfStop("zombie")
+            BridgeHeal.self.quietSince = nil
+            selfSay("EvSelfTreatInterrupted", 10 * SAY_SECOND, "EvSelfTreatInterrupted")
+            return false
+        end
         local okSelf, busySelf = pcall(BridgeHeal.selfUpdate, body)
         if not okSelf then
             warn("self update error: " .. tostring(busySelf))
@@ -1918,8 +2020,15 @@ function BridgeHeal.update(body)
     end
 
     if not BridgeHeal.active then
-        if Bridge.every(CHECK_EVERY) then BridgeHeal.autoCheck(body, red) end
-        return BridgeHeal.active
+        if Bridge.every(CHECK_EVERY) then
+            BridgeHeal.autoCheck(body, red)
+            if not BridgeHeal.active and (BridgeHeal.self == nil or not BridgeHeal.self.active) then
+                BridgeHeal.selfAutoCheck(body, red)
+            end
+        end
+        if BridgeHeal.active then return true end
+        if BridgeHeal.self ~= nil and BridgeHeal.self.active then return true end
+        return false
     end
 
 

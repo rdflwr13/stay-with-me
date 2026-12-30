@@ -15,6 +15,9 @@ local ROLL_TOTAL_TIMEOUT_MS = 180000
 local WOUND_TOTAL_TIMEOUT_MS = 180000
 local SELFTREAT_CASE_TIMEOUT_MS = 90000
 local SELFTREAT_TOTAL_TIMEOUT_MS = 360000
+local SELFCARE_CASE_TIMEOUT_MS = 90000
+local SELFCARE_TOTAL_TIMEOUT_MS = 600000
+local SELFCARE_NO_REPEAT_MS = 1500
 
 local FIXTURE_TYPES = {
     ["Base.Bandage"] = true, ["Base.AlcoholWipes"] = true, ["Base.Tweezers"] = true,
@@ -48,6 +51,11 @@ local SELF_CASES = {
         items = { { "Base.Bandage", 1 }, { "Base.AlcoholWipes", 1 } },
         sounds = { "FirstAidApplyAlcoholWipes", "FirstAidApplyBandage" } },
     { id = "case4", part = "UpperLeg_L", partIndex = 11, kind = "DEEP_SHARD", anim = "BandageLeftLeg",
+        items = { { "Base.Bandage", 2 }, { "Base.AlcoholWipes", 1 }, { "Base.Tweezers", 1 },
+            { "Base.Needle", 1 }, { "Base.Thread", 1 } },
+        sounds = { "FirstAidRemoveFromWound", "FirstAidApplyStitch", "FirstAidApplyAlcoholWipes",
+            "FirstAidApplyBandage" } },
+    { id = "case5", part = "ForeArm_L", partIndex = 2, kind = "DEEP_BULLET", anim = "BandageLeftArm",
         items = { { "Base.Bandage", 2 }, { "Base.AlcoholWipes", 1 }, { "Base.Tweezers", 1 },
             { "Base.Needle", 1 }, { "Base.Thread", 1 } },
         sounds = { "FirstAidRemoveFromWound", "FirstAidApplyStitch", "FirstAidApplyAlcoholWipes",
@@ -334,6 +342,19 @@ local function selfHurtInPool(pool, text)
         if line == tostring(text) then return true end
     end
     return false
+end
+
+local function speechPool(event)
+    local pool = {}
+    if BridgeSpeech == nil or type(BridgeSpeech.get) ~= "function" or event == nil then return pool end
+    for i = 1, 20 do
+        local key = "IGUI_NotAlone_Soc_" .. tostring(event) .. "_Near_" .. i
+        local text = nil
+        pcall(function() text = BridgeSpeech.get(key) end)
+        if text == nil or text == key then break end
+        pool[#pool + 1] = tostring(text)
+    end
+    return pool
 end
 
 local function resetCrySpeech()
@@ -851,7 +872,7 @@ local function selfCaseStateOk(c, p, bd)
         ok = ok and p:getBiteTime() > 0 and infState
         detail = detail .. " zombieInfection=" .. tostring(infState == true)
     else
-        ok = ok and not p:haveGlass() and p:getStitchTime() > 0
+        ok = ok and not p:haveGlass() and not p:haveBullet() and p:getStitchTime() > 0
     end
     return ok, detail
 end
@@ -861,7 +882,7 @@ local function selfConsumeOk(c, before, after)
     local ok = true
     local bandBefore, bandAfter = statCount(before, "Base.Bandage"), statCount(after, "Base.Bandage")
     local bandUsed = bandBefore - bandAfter
-    local maxBand = c.kind == "DEEP_SHARD" and 2 or 1
+    local maxBand = (c.kind == "DEEP_SHARD" or c.kind == "DEEP_BULLET") and 2 or 1
     if bandUsed < 1 or bandUsed > maxBand then ok = false end
     detail[#detail + 1] = string.format("bandage=%d->%d", bandBefore, bandAfter)
     local alcBefore, alcAfter = statUses(before, "Base.AlcoholWipes"), statUses(after, "Base.AlcoholWipes")
@@ -869,7 +890,7 @@ local function selfConsumeOk(c, before, after)
     if not (alcAfter < alcBefore or alcCountAfter < alcCountBefore) then ok = false end
     detail[#detail + 1] = string.format("alcoholUses=%.2f->%.2f count=%d->%d",
         alcBefore, alcAfter, alcCountBefore, alcCountAfter)
-    if c.kind == "DEEP_SHARD" then
+    if c.kind == "DEEP_SHARD" or c.kind == "DEEP_BULLET" then
         local twB, twA = statCount(before, "Base.Tweezers"), statCount(after, "Base.Tweezers")
         if twA < 1 or twA ~= twB then ok = false end
         detail[#detail + 1] = string.format("tweezers=%d->%d", twB, twA)
@@ -882,6 +903,48 @@ local function selfConsumeOk(c, before, after)
         detail[#detail + 1] = string.format("threadUses=%.2f->%.2f count=%d->%d", thB, thA, thCB, thCA)
     end
     return ok, table.concat(detail, " ")
+end
+
+local function verifySelfCase(state, api, c)
+    local body = state.body
+    local bd, p = nil, nil
+    pcall(function() bd = body:getBodyDamage() end)
+    pcall(function() p = bd:getBodyParts():get(c.partIndex) end)
+    local dd = BridgeHeal.selfDone or 0
+    local sdone = BridgeHeal.self ~= nil and BridgeHeal.self.done or 0
+    local missing = BridgeHeal.selfMissing or (BridgeHeal.self ~= nil and BridgeHeal.self.missing) or {}
+    local active = BridgeHeal.self ~= nil and BridgeHeal.self.active == true
+    api.addCheck(c.id .. "_finished", not active and sdone > 0 and dd > 0,
+        string.format("active=%s selfDone=%s self.done=%s", tostring(active), tostring(dd), tostring(sdone)))
+    local bumpSeen = state.observedBumps[c.anim] == true
+    local bumpFinal = ""
+    pcall(function() bumpFinal = tostring(body:getBumpType() or "") end)
+    local bumpCleared = bumpFinal == "" or string.find(bumpFinal, "Bandage", 1, true) == nil
+    local observed = {}
+    for k in pairs(state.observedBumps) do observed[#observed + 1] = tostring(k) end
+    table.sort(observed)
+    api.addCheck(c.id .. "_anim", bumpSeen and bumpCleared,
+        string.format("expected=%s observed=%s final=%s cleared=%s", c.anim, table.concat(observed, ","),
+            bumpFinal, tostring(bumpCleared)))
+    local missingSounds = {}
+    for _, snd in ipairs(c.sounds) do
+        if not historyHas(state.beforeHist, snd) then missingSounds[#missingSounds + 1] = snd end
+    end
+    api.addCheck(c.id .. "_sounds", #missingSounds == 0,
+        "missing=" .. table.concat(missingSounds, ",") .. " history=" .. historyList(state.beforeHist))
+    local stateOk, stateDetail = selfCaseStateOk(c, p, bd)
+    api.addCheck(c.id .. "_state", stateOk, stateDetail)
+    local afterInv = invStats(body)
+    local consumeOk, consumeDetail = selfConsumeOk(c, state.beforeInv, afterInv)
+    api.addCheck(c.id .. "_inventory", consumeOk, consumeDetail)
+    api.addCheck(c.id .. "_missing", #missing == 0, "selfMissing=" .. tostring(#missing))
+    local overall, hp, dead = -1, -1, true
+    pcall(function() overall = bd:getOverallBodyHealth() end)
+    pcall(function() hp = body:getHealth() end)
+    pcall(function() dead = body:isDead() == true end)
+    local healthOk = math.abs(overall - 100) < 0.01 and math.abs(hp - state.healthBefore) < 0.001 and not dead
+    api.addCheck(c.id .. "_health", healthOk,
+        string.format("overall=%.2f bodyHealth=%.2f->%.2f dead=%s", overall, state.healthBefore, hp, tostring(dead)))
 end
 
 local function tickSelfTreat(state, now, api)
@@ -959,49 +1022,276 @@ local function tickSelfTreat(state, now, api)
         return
     end
     if state.substep == "verify" then
-        local c = state.cur
-        local body = state.body
-        local bd, p = nil, nil
-        pcall(function() bd = body:getBodyDamage() end)
-        pcall(function() p = bd:getBodyParts():get(c.partIndex) end)
-        local dd = BridgeHeal.selfDone or 0
-        local sdone = BridgeHeal.self ~= nil and BridgeHeal.self.done or 0
-        local missing = BridgeHeal.selfMissing or (BridgeHeal.self ~= nil and BridgeHeal.self.missing) or {}
-        local active = BridgeHeal.self ~= nil and BridgeHeal.self.active == true
-        api.addCheck(c.id .. "_finished", not active and sdone > 0 and dd > 0,
-            string.format("active=%s selfDone=%s self.done=%s", tostring(active), tostring(dd), tostring(sdone)))
-        local bumpSeen = state.observedBumps[c.anim] == true
-        local bumpFinal = ""
-        pcall(function() bumpFinal = tostring(body:getBumpType() or "") end)
-        local bumpCleared = bumpFinal == "" or string.find(bumpFinal, "Bandage", 1, true) == nil
-        local observed = {}
-        for k in pairs(state.observedBumps) do observed[#observed + 1] = tostring(k) end
-        table.sort(observed)
-        api.addCheck(c.id .. "_anim", bumpSeen and bumpCleared,
-            string.format("expected=%s observed=%s final=%s cleared=%s", c.anim, table.concat(observed, ","),
-                bumpFinal, tostring(bumpCleared)))
-        local missingSounds = {}
-        for _, snd in ipairs(c.sounds) do
-            if not historyHas(state.beforeHist, snd) then missingSounds[#missingSounds + 1] = snd end
-        end
-        api.addCheck(c.id .. "_sounds", #missingSounds == 0,
-            "missing=" .. table.concat(missingSounds, ",") .. " history=" .. historyList(state.beforeHist))
-        local stateOk, stateDetail = selfCaseStateOk(c, p, bd)
-        api.addCheck(c.id .. "_state", stateOk, stateDetail)
-        local afterInv = invStats(body)
-        local consumeOk, consumeDetail = selfConsumeOk(c, state.beforeInv, afterInv)
-        api.addCheck(c.id .. "_inventory", consumeOk, consumeDetail)
-        api.addCheck(c.id .. "_missing", #missing == 0, "selfMissing=" .. tostring(#missing))
-        local overall, hp, dead = -1, -1, true
-        pcall(function() overall = bd:getOverallBodyHealth() end)
-        pcall(function() hp = body:getHealth() end)
-        pcall(function() dead = body:isDead() == true end)
-        local healthOk = math.abs(overall - 100) < 0.01 and math.abs(hp - state.healthBefore) < 0.001 and not dead
-        api.addCheck(c.id .. "_health", healthOk,
-            string.format("overall=%.2f bodyHealth=%.2f->%.2f dead=%s", overall, state.healthBefore, hp, tostring(dead)))
+        verifySelfCase(state, api, state.cur)
         state.caseIndex = state.caseIndex + 1
         state.substep = "prep"
         state.untilAt = now + 250
+        return
+    end
+end
+
+local function resetProbeSpeech()
+    resetCrySpeech()
+    if Bridge ~= nil then
+        Bridge.lastSpokeAt = 0
+        Bridge.lastSpokeText = nil
+        Bridge.lastSpokeWhere = nil
+    end
+    if BridgeMoments ~= nil then
+        if type(BridgeMoments.cool) == "table" then
+            BridgeMoments.cool["EvSelfNeedBandage"] = 0
+            BridgeMoments.cool["EvSelfTreatStart"] = 0
+            BridgeMoments.cool["EvSelfTreatDone"] = 0
+            BridgeMoments.cool["EvSelfTreatInterrupted"] = 0
+            BridgeMoments.cool["EvSelfTreatStep"] = 0
+        end
+        BridgeMoments.info = "none"
+        BridgeMoments.known = nil
+        BridgeMoments.pending = {}
+    end
+end
+
+local function sampleSpeech(state)
+    if Bridge == nil or Bridge.lastSpokeText == nil then return end
+    local text = tostring(Bridge.lastSpokeText)
+    local info = BridgeMoments ~= nil and tostring(BridgeMoments.info) or "none"
+    local at = tonumber(Bridge.lastSpokeAt) or 0
+    if state.sampleText == text and state.sampleInfo == info and state.sampleAt == at then return end
+    state.sampleText, state.sampleInfo, state.sampleAt = text, info, at
+    state.speechLog = state.speechLog or {}
+    state.speechLog[#state.speechLog + 1] = { text = text, info = info, where = tostring(Bridge.lastSpokeWhere), at = at }
+end
+
+local function removeZombieNow(z)
+    if z == nil then return end
+    pcall(function() z:removeFromWorld() end)
+end
+
+local function selfCareCase(index)
+    if index <= #SELF_CASES then return SELF_CASES[index] end
+    if index == #SELF_CASES + 1 then
+        return { id = "abort", kind = "ABORT", woundKind = "LACERATION", part = "ForeArm_L", partIndex = 2,
+            anim = "BandageLeftArm", items = { { "Base.Bandage", 1 }, { "Base.AlcoholWipes", 1 } }, sounds = {} }
+    end
+    if index == #SELF_CASES + 2 then
+        return { id = "missing", kind = "MISSING", woundKind = "LACERATION", part = "ForeArm_L", partIndex = 2,
+            anim = "BandageLeftArm", items = {}, sounds = {} }
+    end
+    return nil
+end
+
+local function tickSelfCare(state, now, api)
+    sampleSpeech(state)
+    state.substep = state.substep or "prep"
+    if state.untilAt ~= nil and now < state.untilAt then return end
+    if state.caseIndex == nil then state.caseIndex = 1 end
+    if state.substep == "prep" then
+        local c = selfCareCase(state.caseIndex)
+        if c == nil then
+            api.addCheck("no_lua_error", true, "completed without phase error")
+            reportResult(api.finish, state)
+            return
+        end
+        state.cur = c
+        local bd = nil
+        pcall(function() bd = state.body:getBodyDamage() end)
+        if bd == nil then
+            api.addCheck("append_installed", false, "body:getBodyDamage() nil")
+            reportResult(api.finish, state)
+            return
+        end
+        pcall(function() bd:RestoreToFullHealth() end)
+        clearFixtureItems(state.body)
+        for _, pair in ipairs(c.items) do
+            for _ = 1, pair[2] do addFixtureItem(state.body, pair[1]) end
+        end
+        pcall(function() if Bridge.itemsChanged ~= nil then Bridge.itemsChanged() end end)
+        if BridgeHeal.self ~= nil then
+            BridgeHeal.self.emptySig = nil
+            BridgeHeal.self.emptyUntil = 0
+            BridgeHeal.self.quietSince = nil
+        end
+        resetProbeSpeech()
+        state.speechLog = {}
+        state.sampleText, state.sampleInfo, state.sampleAt = nil, nil, nil
+        state.beforeInv = invStats(state.body)
+        state.beforeHist = historyStart()
+        state.observedBumps = {}
+        if c.kind == "ABORT" then
+            SWMZombieTargetTest = { defendChance = 100 }
+        else
+            SWMZombieTargetTest = { defendChance = 0 }
+        end
+        local okInject, injectRes = pcall(function() return CompanionInjury.testInjure(c.part, c.woundKind or c.kind) end)
+        local injectText = okInject and tostring(injectRes) or ("error " .. tostring(injectRes))
+        state.injectOk = okInject and string.find(injectText, "ok", 1, true) == 1
+        api.addCheck(c.id .. "_fixture", state.injectOk, injectText)
+        api.log(string.format("PLACE mode=selfcare case=%s kind=%s part=%s part_index=%d pinned_companion=%.2f,%.2f garment=fixture garment_id=none attempts=%d",
+            c.id, c.kind, c.part, c.partIndex, BRIDGE.x, BRIDGE.y, state.rollAttempts or 0))
+        state.caseStart = now
+        state.untilAt = nil
+        if c.kind == "MISSING" then
+            state.substep = "speak"
+        else
+            state.substep = "arm"
+        end
+        return
+    end
+    local c = state.cur
+    if state.substep == "arm" then
+        if BridgeHeal.self ~= nil and BridgeHeal.self.active == true then
+            if c.kind == "ABORT" then
+                api.addCheck("abort_started", true, "info=" .. tostring(BridgeHeal.self.info))
+                state.abortZombie = spawnAttackZombie(state)
+                if state.abortZombie == nil then
+                    api.addCheck("abort_spawn", false, "no zombie spawned")
+                    state.caseIndex = state.caseIndex + 1
+                    state.substep = "prep"
+                    state.untilAt = now + 300
+                    return
+                end
+                placeZombie(state.abortZombie, ZOMBIE.x, ZOMBIE.y, PLAYER.z, state.body)
+                pcall(function() state.abortZombie:setTarget(state.body) end)
+                api.log(string.format("ABORT case=abort zombie=%.2f,%.2f companion=%.2f,%.2f",
+                    ZOMBIE.x, ZOMBIE.y, BRIDGE.x, BRIDGE.y))
+                state.substep = "waitstop"
+                state.caseStart = now
+                return
+            end
+            api.addCheck(c.id .. "_auto_started", true, "info=" .. tostring(BridgeHeal.self.info))
+            api.log("HEAL_SELF_AUTO case=" .. c.id .. " info=" .. tostring(BridgeHeal.self.info))
+            state.substep = "treat"
+            state.caseStart = now
+            return
+        end
+        if now - state.caseStart > SELFCARE_CASE_TIMEOUT_MS then
+            local name = c.kind == "ABORT" and "abort_started" or (c.id .. "_auto_started")
+            api.addCheck(name, false, "timeout info=" .. tostring(BridgeHeal.self ~= nil and BridgeHeal.self.info or "nil"))
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 300
+        end
+        return
+    end
+    if state.substep == "treat" then
+        local bump = ""
+        pcall(function() bump = tostring(state.body:getBumpType() or "") end)
+        if bump ~= "" then state.observedBumps[bump] = true end
+        if now - state.caseStart > SELFCARE_CASE_TIMEOUT_MS then
+            api.addCheck(c.id .. "_finished", false, "timeout waiting for automatic self treatment")
+            pcall(function() BridgeHeal.selfStop("harness timeout") end)
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 300
+            return
+        end
+        if BridgeHeal.self == nil or BridgeHeal.self.active ~= true then
+            state.substep = "verify"
+            state.untilAt = now + 150
+        end
+        return
+    end
+    if state.substep == "verify" then
+        verifySelfCase(state, api, c)
+        state.caseIndex = state.caseIndex + 1
+        state.substep = "prep"
+        state.untilAt = now + 250
+        return
+    end
+    if state.substep == "waitstop" then
+        local z = state.abortZombie
+        if z ~= nil and BridgeHeal.self ~= nil and BridgeHeal.self.active == true then
+            pcall(function()
+                if math.abs(z:getX() - ZOMBIE.x) > 0.05 or math.abs(z:getY() - ZOMBIE.y) > 0.05 then
+                    placeZombie(z, ZOMBIE.x, ZOMBIE.y, PLAYER.z, state.body)
+                end
+            end)
+        end
+        local active = BridgeHeal.self ~= nil and BridgeHeal.self.active == true
+        if not active then
+            local info = BridgeHeal.self ~= nil and tostring(BridgeHeal.self.info) or "nil"
+            api.addCheck("abort_stopped", string.find(info, "zombie", 1, true) ~= nil, "info=" .. info)
+            local bump = ""
+            pcall(function() bump = tostring(state.body:getBumpType() or "") end)
+            local cleaned = bump == "" or string.find(bump, "Bandage", 1, true) == nil
+            api.addCheck("abort_cleanup", cleaned, "bump=" .. bump)
+            removeZombieNow(state.abortZombie)
+            state.abortZombie = nil
+            SWMZombieTargetTest = { defendChance = 0 }
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 300
+            return
+        end
+        if now - state.caseStart > SELFCARE_CASE_TIMEOUT_MS then
+            api.addCheck("abort_stopped", false, "timeout waiting for threat abort")
+            removeZombieNow(state.abortZombie)
+            state.abortZombie = nil
+            pcall(function() BridgeHeal.selfStop("harness timeout") end)
+            SWMZombieTargetTest = { defendChance = 0 }
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 300
+        end
+        return
+    end
+    if state.substep == "speak" then
+        local needPool = speechPool("EvSelfNeedBandage")
+        local hit = nil
+        for _, s in ipairs(state.speechLog or {}) do
+            if s.where == "overhead" and selfHurtInPool(needPool, s.text) then hit = s break end
+        end
+        if hit == nil and BridgeMoments ~= nil and tostring(BridgeMoments.info) == "EvSelfNeedBandage"
+                and Bridge ~= nil and selfHurtInPool(needPool, Bridge.lastSpokeText) then
+            hit = { text = tostring(Bridge.lastSpokeText), info = "EvSelfNeedBandage",
+                where = tostring(Bridge.lastSpokeWhere), at = tonumber(Bridge.lastSpokeAt) or 0 }
+        end
+        if hit ~= nil then
+            local active = BridgeHeal.self ~= nil and BridgeHeal.self.active == true
+            api.addCheck("missing_line", true, string.format("where=%s text=%s info=%s pool=%d",
+                tostring(hit.where), tostring(hit.text), tostring(hit.info), #needPool))
+            api.addCheck("missing_no_start", not active, "active=" .. tostring(active)
+                .. " info=" .. tostring(BridgeHeal.self ~= nil and BridgeHeal.self.info or "nil"))
+            local cool = 0
+            pcall(function() cool = tonumber(BridgeMoments.cool["EvSelfNeedBandage"]) or 0 end)
+            state.missingCool = cool
+            api.addCheck("missing_cooldown", cool > (Bridge.time or 0),
+                "cool=" .. tostring(cool) .. " time=" .. tostring(Bridge.time))
+            if Bridge ~= nil then
+                Bridge.lastSpokeText = nil
+                Bridge.lastSpokeWhere = nil
+                Bridge.lastSpokeAt = 0
+            end
+            if BridgeMoments ~= nil then BridgeMoments.info = "none" end
+            state.speechLog = {}
+            state.sampleText, state.sampleInfo, state.sampleAt = nil, nil, nil
+            state.substep = "norepeat"
+            state.caseStart = now
+            return
+        end
+        if now - state.caseStart > SELFCARE_CASE_TIMEOUT_MS then
+            api.addCheck("missing_line", false, "timeout info=" .. tostring(BridgeMoments ~= nil and BridgeMoments.info or "nil"))
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 300
+        end
+        return
+    end
+    if state.substep == "norepeat" then
+        if now - state.caseStart >= SELFCARE_NO_REPEAT_MS then
+            local needPool = speechPool("EvSelfNeedBandage")
+            local repeated = false
+            for _, s in ipairs(state.speechLog or {}) do
+                if selfHurtInPool(needPool, s.text) or s.info == "EvSelfNeedBandage" then repeated = true end
+            end
+            local active = BridgeHeal.self ~= nil and BridgeHeal.self.active == true
+            local inCool = (state.missingCool or 0) > (Bridge.time or 0)
+            api.addCheck("missing_no_repeat", not repeated and not active and inCool,
+                string.format("repeated=%s active=%s in_cooldown=%s", tostring(repeated), tostring(active), tostring(inCool)))
+            state.caseIndex = state.caseIndex + 1
+            state.substep = "prep"
+            state.untilAt = now + 250
+        end
         return
     end
 end
@@ -1036,6 +1326,19 @@ end
 
 function Trial.runSelfTreat(done)
     runMode("selftreat", done, SELFTREAT_TOTAL_TIMEOUT_MS, prepareSelfTreat, tickSelfTreat)
+end
+
+local function prepareSelfCare(state, body)
+    SWMZombieTargetTest = {}
+    pcall(function() Bridge.run("0 mode wait") end)
+    pcall(function() if BridgeMove ~= nil and type(BridgeMove.stopPath) == "function" then BridgeMove.stopPath(body) end end)
+    pcall(function() if BridgeHeal ~= nil and type(BridgeHeal.selfStop) == "function" then BridgeHeal.selfStop("stage cleanup") end end)
+    clearFixtureItems(body)
+    resetProbeSpeech()
+end
+
+function Trial.runSelfCare(done)
+    runMode("selfcare", done, SELFCARE_TOTAL_TIMEOUT_MS, prepareSelfCare, tickSelfCare)
 end
 
 function Trial.run(done)

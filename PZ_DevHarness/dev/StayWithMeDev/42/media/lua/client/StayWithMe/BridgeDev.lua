@@ -50,6 +50,7 @@ PZHarness.register({
         injuryroll = { run = function(selection, done) BridgeInjuryTrial.runRoll(done) end },
         injurywound = { run = function(selection, done) BridgeInjuryTrial.runWound(done) end },
         selftreat = { run = function(selection, done) BridgeInjuryTrial.runSelfTreat(done) end },
+        selfcare = { run = function(selection, done) BridgeInjuryTrial.runSelfCare(done) end },
         plushiehug = { run = function(selection, done) BridgePlushieHugTrial.run(done) end },
         llmorders = { run = function(selection, done) BridgeLLMTrial.run(done) end },
         llmlive = { run = function(selection, done) BridgeLLMTrial.runLive(done) end },
