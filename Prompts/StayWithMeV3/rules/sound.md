@@ -23,7 +23,8 @@ Three files own the audio **layer**. Name the layer before you touch anything; `
 | World sound | `BridgeSound.world(sound, square, radius, gain)` | `getSoundManager():PlayWorldSound(sound, square, 0, r, g, true)`; defaults `r=10`, `g=1.0`. |
 | Fence material | `BridgeSound.fenceMaterial(body, high)`, `BridgeSound.fence(body, sound, high)` | Scans her square plus four neighbours for `isHoppable`/`isTallHoppable`, reads `FenceTypeLow`/`FenceTypeHigh`, maps the name through the `FENCE_LOW`/`FENCE_HIGH` tables, and sets the FMOD parameter on the handle. Unknown material falls back to `Wood` (0). |
 | Preview | `BridgeSound.preview(body, style, name)` | `voice` with gap 0, default name `ShoutHey`. |
-| Diagnostics | `BridgeSound.info`, `last`, `logged` | `info` is the last result string; `logged` dedupes log lines so a repeated sound logs once. |
+| Diagnostics | `BridgeSound.info`, `last`, `logged`, `history` | `info` is the last result string; `logged` dedupes log lines so a repeated sound logs once; `history` appends each `sfx` sound name (capped at 128) for harness/dev inspection. |
+| Zombie-target callbacks | `SWMZombieTargetDefenseFail(roll)`, `SWMZombieTargetSfx(name)` | Lua callbacks from the targeting plugin; `SWMZombieTargetDefenseFail` routes to `BridgeSound.defenseFail`, and `SWMZombieTargetSfx` plays `BridgeSound.sfx(Bridge.body, name)` (used for `ZombieRipClothing` after companion clothing holes). |
 | Automatic voice bark | `BridgeSound.voiceAuto(body, name, gap, style)` | Returns `"quiet"` when `Bridge.quiet()`; otherwise calls `BridgeSound.voice`. Use for automatic barks. |
 
 ### Speech lines (BridgeSpeech)

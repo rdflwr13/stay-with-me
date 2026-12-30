@@ -49,11 +49,17 @@ whose fields disagree.
 Every current `.java` file under `C:\Users\Michael\Zomboid\Workshop\stay-with-me\src\swmzombietarget\` ships **whole**, one `CODE-` entry per file, header `########## FULL FILE  (<File>) ##########`. Do not crop, omit branches, or apply the 150-line cap; size is never a reason to crop. The current files are:
 
 - `SwmZombieTarget.java`
+- `CompanionInjury.java`
 - `Patch_Spotted.java`
 - `Patch_ZombieUpdate.java`
 - `Patch_AttackExecute.java`
 - `Patch_AttackGuard.java`
 - `Patch_AttackAnimEvent.java`
+- `Patch_GetBodyDamage.java`
+- `Patch_BodyDamageUpdate.java`
+- `Patch_CombatDamage.java`
+- `Patch_BodyDamageHealth.java`
+- `Patch_UpdateBandages.java`
 - `Patch_PathToCharacter.java`
 - `Patch_SendZombieHit.java`
 - `Patch_HitPlayerSet.java`
@@ -64,8 +70,9 @@ Every current `.java` file under `C:\Users\Michael\Zomboid\Workshop\stay-with-me
 - `Patch_AntiCheatTarget.java`
 - `Patch_TargetVisible.java`
 - `Patch_NoTeeth.java`
+- `Patch_FenceLunge.java`
 
-If a new `.java` file is added under this folder, it joins the set automatically. The compiled `.jar` and `mod.info` are not source files and are not shipped. All target-mod files are always shipped for a target package; this overrides the base no-activity exclusion for the fixed set.
+The current set is 23 files; update this list when a new `.java` file is added under this folder (the set updates automatically, but the diagnostics package still ships every current file whole). The compiled `.jar` and `mod.info` are not source files and are not shipped. All target-mod files are always shipped for a target package; this overrides the base no-activity exclusion for the fixed set.
 
 ## Full-file rule for decompiled game code
 
@@ -75,14 +82,16 @@ Candidate set:
 
 - `zombie/characters/IsoZombie.java` — `spotted`, `spottedNew`, `spottedOld`, `setTarget`, `getShouldAttack`, `update`, `updateInternal`, `isTargetVisible`, `isNoTeeth`, `blunge`, `registerVariableCallbacks`, `pathToCharacter`, `getSandboxMemoryDuration`, `hitConsequences`, `Hit`, `updateVisionRadius`.
 - `zombie/characters/IsoPlayer.java` — `updateLOS`, `TestZombieSpotPlayer`.
-- `zombie/characters/IsoGameCharacter.java` — `pathToCharacter`, `pathToAux`, `hasHitReaction`, `setHitReaction`, `testDefense`, `postUpdateAnimating`.
+- `zombie/characters/IsoGameCharacter.java` — `pathToCharacter`, `pathToAux`, `hasHitReaction`, `setHitReaction`, `testDefense`, `postUpdateAnimating`, `getBodyDamage`, `updateBandages`, `addHole`, `addHoleFromZombieAttacks`, `addBlood`, `splatBloodFloorBig`.
 - `zombie/ai/states/AttackState.java` — `execute`, `animEvent`, `triggerPlayerReaction`, `exit`.
 - `zombie/ai/states/AttackNetworkState.java` — MP attack state and `animEvent`.
 - `zombie/ai/states/LungeState.java`, `zombie/ai/states/LungeNetworkState.java`.
 - `zombie/ai/states/WalkTowardState.java`, `zombie/ai/states/WalkTowardNetworkState.java`, `zombie/ai/states/PathFindState.java`, `zombie/ai/states/ZombieFaceTargetState.java`, `zombie/ai/states/ZombieHitReactionState.java`, `zombie/ai/states/StaggerBackState.java`.
 - `zombie/characters/NetworkZombieAI.java`, `zombie/characters/NetworkZombieMind.java`, `zombie/popman/NetworkZombieManager.java` (`canSpotted`), `zombie/network/packets/character/ZombieControlPacket.java`.
 - `zombie/characters/component/StateMachineComponent.java` — action-state change sync.
-- `zombie/characters/BodyDamage/BodyDamage.java` — `AddRandomDamageFromZombie`.
+- `zombie/characters/BodyDamage/BodyDamage.java` — `Update`, `ReduceGeneralHealth`, `AddRandomDamageFromZombie`, `SetScratched`, `SetCut`, `SetBitten`, `calculateOverallHealth`, infection fields/timestamps.
+- `zombie/characters/BodyDamage/BodyPart.java` — `DamageUpdate`, `SetBitten`, `setScratched`/`setCut`, `SetScratched`/`SetCut`/`SetBitten` callers, wound flags/timers, `bandaged`/`stitched` clearing behavior.
+- `zombie/CombatManager.java` — `applyDamage(BodyPart,float)`.
 - `zombie/pathfind/PathFindBehavior2.java` — `pathToCharacter`, `pathToLocation`, `pathToLocationF`, `Goal`, `getTargetChar` — companion goal serialization.
 - `zombie/network/fields/hit/Player.java`, `zombie/network/fields/hit/Character.java`, `zombie/network/fields/hit/Zombie.java`, `zombie/network/fields/hit/Bite.java` — companion hit packet target/state fields and processing.
 - `zombie/network/packets/hit/ZombieHitPlayerPacket.java` — `set`, `log`, `getPlayerId`, packet target.
@@ -129,13 +138,13 @@ The base seven-section shape and ordering apply. Overrides:
 
 Base build-order steps 1, 2, 4, 5, and 6 apply. Step 3 is replaced by:
 
-3. Copy all current `.java` files under `src\swmzombietarget\` whole (currently the sixteen files above). After the function inventory identifies involved decompiled classes, copy each involved class whole from `C:\Users\Michael\Zomboid\DecompiledGame\`. The producer trace stops at the mod boundary; when the decisive field is produced by engine code, ship the owning class whole rather than citing it second-hand.
+3. Copy all current `.java` files under `src\swmzombietarget\` whole (currently the twenty-three files above). After the function inventory identifies involved decompiled classes, copy each involved class whole from `C:\Users\Michael\Zomboid\DecompiledGame\`. The producer trace stops at the mod boundary; when the decisive field is produced by engine code, ship the owning class whole rather than citing it second-hand.
 
 ## Function inventory delta
 
-For every distinctive log string in the symptom window, grep the targeting-mod Java source for the format-string literal and name the enclosing method. Start from `patch active on`, `defense roll:`, `companion target acquired on`, `companion target direct set failed`, `companion out of acquisition range`, `acquisition call issued for companion`, `mp: skipping remote zombie targeting`, `env client=`, and `disabled:` (note: `disabled:` has two emitters, `Patch_Spotted.disable` and `Patch_ZombieUpdate.disable`).
+For every distinctive log string in the symptom window, grep the targeting-mod Java source for the format-string literal and name the enclosing method. Start from `patch active on`, `defense roll:`, `damage roll:`, `clothing:`, `injury applied:`, `attached companion BodyDamage`, `testInjure:`, `companion tick error:`, `companion BodyDamage attach failed:`, `companion target acquired on`, `companion target direct set failed`, `companion out of acquisition range`, `acquisition call issued for companion`, `mp: skipping remote zombie targeting`, `env client=`, and `disabled:` (note: `disabled:` has two emitters, `Patch_Spotted.disable` and `Patch_ZombieUpdate.disable`).
 
-Map every engine method named by a `@Patch` annotation or by the log window (`IsoZombie.spotted`, `IsoZombie.update`, `IsoZombie.isTargetVisible`, `IsoZombie.isNoTeeth`, `AttackState.execute`, `AttackState.animEvent`, `IsoPlayer.updateLOS`, `TestZombieSpotPlayer`, `AttackNetworkState.animEvent`, `ZombieControlPacket`, `NetworkZombieManager.canSpotted`, `PathFindBehavior2.pathToCharacter`, `GameClient.sendZombieHit`, `zombie.network.fields.hit.Player.set`/`isConsistent`/`process`, `ZombieHitPlayerPacket.log`/`getPlayerId`, `AntiCheatTarget.validate`) to its enclosing class. This list is the package table of contents and comes from the log and annotations, not a mental model of the chain.
+Map every engine method named by a `@Patch` annotation or by the log window (`IsoZombie.spotted`, `IsoZombie.update`, `IsoZombie.isTargetVisible`, `IsoZombie.isNoTeeth`, `AttackState.execute`, `AttackState.animEvent`, `IsoPlayer.updateLOS`, `TestZombieSpotPlayer`, `AttackNetworkState.animEvent`, `ZombieControlPacket`, `NetworkZombieManager.canSpotted`, `PathFindBehavior2.pathToCharacter`, `GameClient.sendZombieHit`, `zombie.network.fields.hit.Player.set`/`isConsistent`/`process`, `ZombieHitPlayerPacket.log`/`getPlayerId`, `AntiCheatTarget.validate`, `IsoGameCharacter.getBodyDamage`/`updateBandages`, `BodyDamage.Update`/`ReduceGeneralHealth`, `CombatManager.applyDamage(BodyPart,float)`, `BodyPart.DamageUpdate`, `IsoGameCharacter.addHole`/`addHoleFromZombieAttacks`/`addBlood`) to its enclosing class. This list is the package table of contents and comes from the log and annotations, not a mental model of the chain.
 
 `[SWM Zombie Target]` lines are one-shot or throttled: `bound`, `envLogged`, `callLogged`, `remoteSkipLogged`, and `rangeSkipCount` print only on the first occurrence or on a 5-second throttle. Absence of a line proves only that the line was not written, not that the branch did not run.
 
@@ -144,7 +153,7 @@ Map every engine method named by a `@Patch` annotation or by the log window (`Is
 1. Inventory rows: total / `included` / `excluded` / **unmarked (must be 0)**.
 2. Quoted log fields: total / rows in the field-to-producer table (must be equal).
 3. Code blocks quoted in README §5 / present verbatim in a CODE or JAVA file (must be equal).
-4. Targeting-mod files: all current `.java` files under `src\swmzombietarget` (currently 7) / shipped whole (must be equal).
+4. Targeting-mod files: all current `.java` files under `src\swmzombietarget` (currently 23) / shipped whole (must be equal).
 5. Involved decompiled classes: involved total / shipped whole (must be equal); uninvolved candidate classes are listed under README §7 `Excluded candidates`.
 
 Report all five in the final message. A package reported without them is unverified, just as a zip reported without its entry listing is unverified.

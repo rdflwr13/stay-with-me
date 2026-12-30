@@ -66,6 +66,8 @@ Backstep nodes live under `media/AnimSets/zombie/bumped/`; all require `NotAlone
 
 **Bump selection.** `FOOT.footBump(body)` reads `NotAloneWeapon`/`NotAloneRifle`: `handgun` → `NA_BackstepHandgun`; `2h` + `NotAloneRifle == "1"` → `NA_BackstepRifle`; `2h` → `NA_Backstep2H`; anything else, including `NotAloneWeapon == "bow"`, → `NA_Backstep1H`. Gun/melee steps use this result; `BridgeGunfight.update` overrides bow retreats with `NA_BackstepBow`. Follow backstep sets `FollowWalkBwd` directly.
 
+**Companion self-treatment bumps.** `BridgeHeal.SELF_ANIM` maps wound part keys to existing `zombie/bumped` `BumpType` nodes requiring `NotAloneBody = true`: `Head` → `BandageHead`; `Neck`/`Torso_Upper` → `BandageUpperBody`; `Torso_Lower`/`Groin` → `BandageLowerBody`; `UpperArm_*`/`ForeArm_*`/`Hand_*` → `BandageLeftArm`/`BandageRightArm`; `UpperLeg_*`/`LowerLeg_*`/`Foot_*` → `BandageLeftLeg`/`BandageRightLeg`. `BridgeHeal.selfUpdate` sets the mapped bump during an active self-treatment step and clears it at step end; owner-treatment on the player keeps `PART_ANIM` (`TreatHigh`/`TreatMid`/`TreatLow`). Add no new AnimSet for self-treatment; self/owner treatment state and sound ownership live in `rules\npc-stats.md`.
+
 **Backwards flag and cleanup.** `FOOT.footStart` applies the gun backstep pose through `BridgeFight.setCombatPose(body, "gun_step", FOOT.footBump(body), true)`; `FOOT.footTick` reasserts the `gun_step` token and faces the threat. `BridgeFight.footEnd` clears the `gun_step` token through `clearCombatPose`; the pose arbiter clears or restores the bump/backwards state for the next top token, and only when `stepOwner ~= "melee"` does `footEnd` clear the step record and cooldown. `BridgeMove.backTick`/`backEnd` remain the direct `FollowWalkBwd` owner: `backTick` sets the bump and backwards flag, and `backEnd` clears `FollowWalkBwd` if current and clears backwards unless `BridgeFight.state == "step"` and `BridgeFight.stepBump ~= nil`. `resetCombatPose` preserves non-combat bumps such as `FollowWalkBwd`. Do not clear another owner's bump or backwards flag, and do not write combat body poses outside the pose arbiter. `BridgeFastForward.HOLD_SKIP` includes `FollowWalkBwd`; see `rules\movement.md`. Node data is verified from XML; no in-game verification of the backwards transitions has been run.
 
 **Aim bumps.** `BridgeFight.aimBumpFor(item, moving)` (file-local `aimBump`) returns nil for unarmed/BareHands, otherwise `NA_AimWalk` when moving or `NA_Aim` when idle, suffixed `1H` for one-handed/knife, `Heavy` for heavy, `Spear` for spear, and `2H` otherwise. `BridgeFight.aimBump` is the active mirrored name, not the function. Aim bumps are the `aim` combat-pose token (`rules\movement.md`); `plantWalkAim` refuses while `actionBusy()` (door/window/cross/pendingClimb).
@@ -74,7 +76,7 @@ Backstep nodes live under `media/AnimSets/zombie/bumped/`; all require `NotAlone
 
 ### Social Animation System (BridgeAnim)
 
-`BridgeZAnim.lua` is 895 lines; the exported table is `BridgeAnim`. It is the only owner of paired emotes.
+`BridgeZAnim.lua` exports `BridgeAnim`; it is the only owner of paired emotes and the optional HugThePlushie solo plushie hug.
 
 | Axis | Owner |
 |---|---|
@@ -85,6 +87,7 @@ Backstep nodes live under `media/AnimSets/zombie/bumped/`; all require `NotAlone
 | External action names | `BridgeAnim.SHIP` — maps `Handshake`/`FistBump`/`Hug`/`Kiss`/`SlowDance`/`SlowDance2`/`ShoulderMassage`/`Comfort` to a variant or a pool |
 | Selection | `BridgeAnim.pick`, `resolve`, `taskConfig` |
 | Task kind | `BridgeTask.kinds.anim` — `{ noTargets = true, restoreMode = true, dangerRadius = 3.0 }`, with `available`, `missing`, `update` |
+| Solo plushie hug (soft support) | `BridgeAnim.plushieModActive`/`plushieClip`/`plushieVariant`/`plushieReason`/`playPlushie`/`stopPlushie`/`plushieMenu`; variant `plushie_<clip>` (`bump="NA<clip>"`, `solo=true`, `loopUntilStop=true`, `mode="solo"`, `ms=3900`). `BridgeTask.holdModelProp` sets a `Bridge.FluidProp` clone in her secondary hand from `fillPropFor(item, true)` (`getStaticModel()`, falling back to `getWorldStaticModel()` because vanilla plushies carry only `WorldStaticModel`). `soloHugUpdate` stashes her hands (`hugHandMain`/`hugHandSec`, `hugStowed=true`, `hugSolo=true`), sets the bump, speaks `HugPlushie1..3`; `finishHug` speaks `HugPlushieEnd`; `leave` skips the player-side block when `hugSolo` and clears `hugProp` before the `hugStowed` restore. `reason(true)` skips only `playerReady`. Nodes: `AnimSets/zombie/bumped/na_<clip lower>.xml` (`m_Name`/`BumpType` `NA<clip>`, `m_AnimName` `Bob_<clip>`, looped, `NotAloneBody`). Trigger: inventory `BridgeInventory.onFill` calls `BridgeAnim.plushieMenu` for one item. |
 | Debug | `BridgeAnim.log`, `dump`, `test` |
 
 Verified behaviour:
@@ -98,7 +101,7 @@ Verified behaviour:
 - **`hugVariant` is the handoff.** `play` writes `BridgeTask.hugVariant`; `taskConfig()` reads it. A variant not in `VARIANTS` falls back to `hugYou`.
 - **Duration is variant-driven.** `hugEndAt = Bridge.time + floor(ms/1000 * 60) + END_BUFFER`, with `END_BUFFER = 6`. Only `sm` is used for timing; do not compute a second clock.
 - **`EmotePlaying` is cleared conditionally.** On the end path, `owner:setVariable("EmotePlaying", false)` runs only if `owner:getVariableString("emote") == v.emote`; a dead player skips it.
-- **`loopUntilStop` variants (back hug, dance) do not self-terminate.** They end on `finishHug`/`cancelHug`, which set `BridgeTask.hugEndReason` and call `BridgeTask.finish`/`cancel`.
+- **`loopUntilStop` variants (back hug, dance, solo plushie hug) do not self-terminate.** They end on `finishHug`/`cancelHug`, which set `BridgeTask.hugEndReason` and call `BridgeTask.finish`/`cancel`. The re-assert loop is one shared helper (`loopKeepAlive`), called by both the paired `update` and `soloHugUpdate`. `BridgeAnim.plushieMenu` returns option label/availability only when `HugThePlushie` is active and `HugThePlushie_PlushieHugAnims.get` returns a clip; a missing mod leaves the menu and clip lookup inert (nil).
 - **`pinPlayer` variants pin the player.** Do not add a second pin or unpin path.
 
 ### Rules

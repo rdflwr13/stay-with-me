@@ -2488,7 +2488,7 @@ K.FILL_PROP_TYPE = {
     ["Base.WateredCan"] = "Bridge.WateringCanProp",
 }
 
-local function fillPropFor(item)
+local function fillPropFor(item, worldFallback)
     local full = nil
     pcall(function() full = item:getFullType() end)
     local propType = full ~= nil and K.FILL_PROP_TYPE[full] or nil
@@ -2501,6 +2501,9 @@ local function fillPropFor(item)
     end
     local model = nil
     pcall(function() model = item:getStaticModel() end)
+    if (type(model) ~= "string" or model == "") and worldFallback == true then
+        pcall(function() model = item:getWorldStaticModel() end)
+    end
     if type(model) ~= "string" or model == "" then return nil end
     if S.fillPropGeneric == nil then
         local ok, it = pcall(instanceItem, "Bridge.FluidProp")
@@ -6029,6 +6032,24 @@ function BridgeTask.smokeHoldProp(body, single)
     pcall(function()
         if BridgeInventory ~= nil and type(BridgeInventory.redress) == "function" then BridgeInventory.redress(body) end
     end)
+end
+
+function BridgeTask.holdModelProp(body, item)
+    if body == nil or item == nil then return nil end
+    local prop = fillPropFor(item, true)
+    if prop == nil then return nil end
+    pcall(function()
+        if BridgeWeapon ~= nil and type(BridgeWeapon.putAway) == "function" then BridgeWeapon.putAway(body) end
+    end)
+    pcall(function()
+        body:setPrimaryHandItem(nil)
+        body:setSecondaryHandItem(prop)
+        body:resetModelNextFrame()
+    end)
+    pcall(function()
+        if BridgeInventory ~= nil and type(BridgeInventory.redress) == "function" then BridgeInventory.redress(body) end
+    end)
+    return prop
 end
 
 

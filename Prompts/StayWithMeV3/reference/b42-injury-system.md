@@ -4,7 +4,9 @@
 
 Source basis: decompiled Java under `C:\Users\Michael\Zomboid\DecompiledGame` (Vineflower over the installed game jar) plus the installed game media attack AnimSet, captured 2026-12-17. Re-verify after any game update.
 
-**Companion/non-player key fact:** `BodyDamage` is created for `IsoPlayer && !IsoAnimal` (with `Moodles` and `XP`) and separately for `IsoAnimal` (with `BodyDamage` only). It is `null` for `IsoZombie` and other characters. Never call `getBodyDamage()` or `getMoodles()` on `IsoZombie`; both are `null` hazards. The per-tick `BodyDamage.Update()` guard also skips `IsoZombie` and animals, so an `IsoAnimal`'s `BodyDamage` instance never ticks through `Update()` either.
+**Companion/non-player key fact (base engine):** `BodyDamage` is created for `IsoPlayer && !IsoAnimal` (with `Moodles` and `XP`) and separately for `IsoAnimal` (with `BodyDamage` only). It is `null` for `IsoZombie` and other characters; `getMoodles()` is also null on `IsoZombie`. The per-tick `BodyDamage.Update()` guard also skips `IsoZombie` and animals, so an `IsoAnimal`'s `BodyDamage` instance never ticks through `Update()` either.
+
+**StayWithMe companion overlay (SP, `src\swmzombietarget`):** `Patch_GetBodyDamage` returns a plugin-owned `BodyDamage` for the exact `Bridge.body` `IsoZombie` identity (`CompanionInjury.bodyDamageFor`, `WeakHashMap` cache, no `isDead()` in the advice). `Patch_BodyDamageUpdate` skips vanilla `BodyDamage.Update()` for her and calls `CompanionInjury.tick`, which runs `BodyPart.DamageUpdate()` for all 17 parts, propagates part infection/fake flags and infection timestamps (no mortality health drain/death), and calls `calculateOverallHealth()`. `Patch_CombatDamage` (`CombatManager.applyDamage(BodyPart,float)`) and `Patch_BodyDamageHealth` (`BodyDamage.ReduceGeneralHealth(float)`) skip companion HP loss; `Patch_UpdateBandages` skips vanilla `updateBandages()`/`Bandages.update` companion bandage-model item creation. `getMoodles()` remains null on her. Lua APIs: `swmzombietarget.CompanionInjury.injuries()`/`describe()`/`lastRoll()`/`testInjure`; `BridgeHeal` manual self-treatment (`heal self`, `wounds self`).
 
 For the zombie attack-state chain, attack overlays, `AttackState`/`AttackNetworkState` differences, and defense/shove flow, see `reference\b42-zombie-targeting.md` §§7.9, 11, 12. This reference owns the per-character wound container, per-part wound state, injury math, weapon/animal/fire/vehicle damage paths, injury effects, Lua hooks, and MP injury touchpoints.
 
@@ -20,7 +22,8 @@ For the zombie attack-state chain, attack overlays, `AttackState`/`AttackNetwork
 
 - `IsoPlayer && !IsoAnimal`: creates `BodyDamage`, `Moodles`, and `XP`.
 - `IsoAnimal`: creates `BodyDamage`; `Moodles` and `XP` are null.
-- All other characters, including `IsoZombie`: `bodyDamage`, `moodles`, and `xp` are null.
+- All other characters, including `IsoZombie`: `bodyDamage`, `moodles`, and `xp` are null in the base constructor.
+- StayWithMe companion overlay: the `IsoZombie` companion still has null `moodles`/`xp`, but `Patch_GetBodyDamage` returns her plugin-owned `BodyDamage` from `CompanionInjury.bodyDamageFor`; do not treat `getBodyDamage()` as null when the Zombie Target plugin is loaded.
 
 ## 2. Data model
 
@@ -125,7 +128,7 @@ if (SystemDisabler.doCharacterStats) this.calculateStats();
 
 `BodyDamage.Update()`:
 
-1. **Hard guard:** runs only when `!(parentChar instanceof IsoZombie) && !parentChar.isAnimal()`. `IsoZombie` has no `BodyDamage`; `IsoAnimal` owns one but this guard skips it.
+1. **Hard guard:** runs only when `!(parentChar instanceof IsoZombie) && !parentChar.isAnimal()`. Base `IsoZombie` has no `BodyDamage`; `IsoAnimal` owns one but this guard skips it. StayWithMe's companion overlay bypasses this method entirely with `Patch_BodyDamageUpdate` and runs `CompanionInjury.tick` instead.
 2. MP client non-local `IsoPlayer`: `RestoreToFullHealth(); return;` (state is server-owned).
 3. God mode (`parentChar.isGodMod()`): `RestoreToFullHealth(); ((IsoPlayer)parentChar).bleedingLevel = 0;`.
 4. Otherwise:
@@ -150,8 +153,8 @@ For the full zombie attack AnimSet timeline, `AttackState`/`AttackNetworkState` 
 
 - `AttackState.animEvent` enters its collision block only when `!zombie.isNoTeeth()`. Inside it, `AttackState.animEvent` checks the early-return condition, knife-death roll, and calls `triggerPlayerReaction`.
 - `AttackState.triggerPlayerReaction` requires the target not animal; distance/floor/line checks; then calls `targetChar.getBodyDamage().AddRandomDamageFromZombie(zombie, hitReaction, -1)` and `targetChar.getBodyDamage().Update()`. Those calls require a `BodyDamage`-bearing target, and the method’s shove checks cast `targetChar` to `IsoPlayer`.
-- For the StayWithMe `IsoZombie` companion, `Patch_NoTeeth` skips this vanilla collision block before the cast; she has no `BodyDamage` (`getBodyDamage()` is null), so no `AddRandomDamageFromZombie`/`BodyDamage.Update()` call can run on her. Never cite the `BodyDamage.Update()` IsoZombie guard as making these calls safe; the method is simply not reached.
-- `Patch_NoTeeth` sets `isNoTeeth()` true for any `IsoZombie` target; `IsoZombie.cantBite()` ends with `return isNoTeeth();`. If `AddRandomDamageFromZombie` is reached on a target that actually has `BodyDamage`, `!zombie.cantBite()` false skips the bite-override branch. It is not reached for the companion herself.
+- For the StayWithMe `IsoZombie` companion, `Patch_NoTeeth` skips this vanilla collision block before the cast, so vanilla `AddRandomDamageFromZombie`/`BodyDamage.Update()` do not run on her even though the plugin now supplies a `BodyDamage`. Never cite the `BodyDamage.Update()` IsoZombie guard as making these vanilla calls safe; the method is simply not reached. The companion overlay applies its own clothing/wound writes in `Patch_AttackAnimEvent.applyFailure` through `CompanionInjury.applyClothing`/`applyWound`.
+- `Patch_NoTeeth` sets `isNoTeeth()` true for any `IsoZombie` target; `IsoZombie.cantBite()` ends with `return isNoTeeth();`. If vanilla `AddRandomDamageFromZombie` is reached on a target that actually has `BodyDamage` (`IsoPlayer`/`IsoAnimal`), `!zombie.cantBite()` false skips the bite-override branch. For the companion the vanilla call remains unreachable because the collision block is skipped.
 
 ### 4.2 `BodyDamage.AddRandomDamageFromZombie(zombie, hitReaction, partIndex)`
 
@@ -198,12 +201,12 @@ Vanilla zombie attacks damage clothing on both the blocked and unblocked branche
   - No `Clothing` object + `canHaveHoles`: `itemVisual.setHole(part)`; `addedHole = true`.
   - Stops after the first layer unless `allLayers`; if no item hit or `allLayers`, calls `humanVisual.setHole(part)` (body visual).
 - **Other hole callers**: `BodyDamage.DamageFromWeapon` (blocked weapon hit → `addHoleFromZombieAttacks(part, false)`; unblocked → `addHole(part)`), `BodyDamage.DamageFromAnimal`, `IsoGameCharacter.damageWhileInTrees` (gated `!this.isZombie()`), and the trip/fall block in `IsoGameCharacter` (`addHole(part)`).
-- **Companion / StayWithMe plugin**: `SwmZombieTarget.rollDamage` calls only `companion.getBodyPartClothingDefense(...)` to fill its logged `blocked` field; it never calls `addHoleFromZombieAttacks`/`addHole` or writes condition. The vanilla zombie path does not run on her: `Patch_NoTeeth` skips the `AttackCollisionCheck` block and `getBodyDamage()` is null (§4.1, §8). Her clothes are not holed or condition-damaged by zombie attacks.
+- **Companion / StayWithMe plugin:** `SwmZombieTarget.rollDamage` now applies `SWMZombieTargetTest` overrides (`defendChance`, `part`/`partIndex`, `woundKind`, `blocked`) after normal roll fields; the vanilla zombie path still does not run on her (`Patch_NoTeeth` skips the `AttackCollisionCheck` block). On failure with `!noHit` and valid `partIndex`, `Patch_AttackAnimEvent.applyFailure` calls `CompanionInjury.applyClothing`: unblocked uses `companion.addHole(part, true)`; blocked mirrors vanilla outer-layer selection and `baseDef = max(30, 100 - clothing.getDefForPart(part, !scratch, false) / 1.5)`, calling `addHole(part)` on `Rand.Next(100) < baseDef`; a hole logs `clothing: part=... blocked=... added=... item=... condBefore=... condAfter=...` and plays `ZombieRipClothing` through `SWMZombieTargetSfx`/`BridgeSound.sfx` only when a hole was added. `CompanionInjury.applyWound` then applies `SetScratched`/`SetCut`/`SetBitten` at the exact `partIndex` with blood effects. Her clothes are now holed/condition-damaged by zombie attacks through this plugin overlay; the blocked helper does not call `addHoleFromZombieAttacks` (BridgeSound routes the rip sound).
 
 ## 5. Weapon / combat injury path (`CombatManager` + `IsoGameCharacter` + `IsoPlayer`)
 
 - `IsoGameCharacter.Hit(weapon, wielder, damageSplit, bIgnoreDamage, modDelta[, bRemote])` → melee hit-time escalation; shove turns into ignored damage; Lua events `OnWeaponHitCharacter` and `OnPlayerGetDamage(parent, "WEAPONHIT", damageSplit)`; `WeaponHitCharacter` hook; `avoidDamage`/`noDamage`; `setAttackedBy`; `processHitDamage` (explosive shortcut, hit force, STRONG/WEAK/endurance knockback mods, player bonus/backstab ×1.5, `applyPlayerReceivedDamageModifier`, `applyWeaponLevelDamageModifier`, floor crit, crit multiplier, `applyOneHandedDamagePenalty`); then `hitConsequences`.
-- `IsoGameCharacter.hitConsequences`: `applyGlobalDamageReductionMultipliers` + `CombatManager.applyDamage(this, damage)` → `IsoGameCharacter.applyDamage` → `this.health -= damage` (clamped 0). Generic character path (no `BodyDamage` object) used for zombies/others; death → `Kill(weapon, wielder)`/`die()`.
+- `IsoGameCharacter.hitConsequences`: `applyGlobalDamageReductionMultipliers` + `CombatManager.applyDamage(this, damage)` → `IsoGameCharacter.applyDamage` → `this.health -= damage` (clamped 0). Generic character path (base zombies/others use this rather than a player `BodyDamage`); death → `Kill(weapon, wielder)`/`die()`. The companion overlay keeps her HP skip in the `CombatManager.applyDamage(BodyPart,float)` and `BodyDamage.ReduceGeneralHealth(float)` patches.
 - `IsoPlayer.hitConsequences` override: `IsoAnimal` → `BodyDamage.DamageFromAnimal(animal)` + knockdown + `"HitReaction"`; `IsoPlayer` attacker → PvP knock-down/hit-reaction and `DamageFromWeapon` in non-client cases; other non-player wielder → `setKnockedDown(wielder.isCriticalHit())`, `getBodyDamage().DamageFromWeapon(weapon, -1)`, hit reaction from attacker’s `ZombieHitReaction` (`"Bite"` → side-suffixed bite reaction; otherwise `"HitReaction"` unless knocked down).
 - `CombatManager.attackCollisionCheck(owner, weapon, swipeState, attackTypeModifier)`: builds hit list, per-target hit chance (`getHitData`), `getHitDamage` (damage split, moodle penalties, shove/stomp, melee/ranged hit location, `helmetFall`, knife-death effect, spiked armor), then `hitObject.Hit(weapon, owner, damageSplit, ignore, rangeDel)`.
 - `getHitDamage`: melee part pick (`head`/`legs`/`body`), `applyMeleeHitLocationDamage` → `calculateHitLocationDamage`: `totalDefense = (0.5*clothingScratchDefense + clothingDefense) * lore.zombiesArmorFactor`, capped by `lore.zombiesMaxDefense` (≤100), damage × `|1 - totalDefense/100|`. Ranged uses `processHit` (hitReaction + ragdoll body part) then `applyRangeHitLocationDamage`; `applyKnifeDeathEffect` attaches knife for attacker `ZombieHitReaction == "KnifeDeath"`.
@@ -235,13 +238,13 @@ Vanilla zombie attacks damage clothing on both the blocked and unblocked branche
 
 Verified from the constructor/update/death code:
 
-- `IsoGameCharacter` creates `BodyDamage` for `IsoPlayer && !IsoAnimal` (also `Moodles`/`XP`) and for `IsoAnimal` (`BodyDamage` only); all other characters, including `IsoZombie`, have `bodyDamage = null`, `moodles = null`, `xp = null`. Fields are `final`.
-- `getBodyDamage()` returns `this.bodyDamage` (null on `IsoZombie`) → any `targetChar.getBodyDamage().X()` call throws NPE. `getMoodles()` is likewise null on `IsoZombie`.
-- `BodyDamage.Update()` guard excludes `IsoZombie` and animals; for `IsoAnimal` it has an instance but skips `Update()` (verify intended animal handling elsewhere). For `IsoZombie` no instance exists at all; calling `getBodyDamage().Update()` NPEs before any guard.
-- `IsoGameCharacter.isDead()` = `this.health <= 0.0F || (getBodyDamage() != null && getBodyDamage().getHealth() <= 0.0F)`; safe on `IsoZombie` due to the null check.
-- `AddRandomDamageFromZombie`, `DamageFromWeapon`, and `BodyDamage.Update` are not callable on a companion; player-only branches (`isoPlayer != null` / `Type.tryCastTo`, `IsoPlayer` casts, `getMoodles()`) are guarded only where noted in `AddRandomDamageFromZombie`.
+- `IsoGameCharacter` creates `BodyDamage` for `IsoPlayer && !IsoAnimal` (also `Moodles`/`XP`) and for `IsoAnimal` (`BodyDamage` only); all other characters, including `IsoZombie`, have `bodyDamage = null`, `moodles = null`, `xp = null`. Fields are `final`. StayWithMe's `Patch_GetBodyDamage` overlays a plugin-owned `BodyDamage` for the companion identity without replacing the field; `xp`/`moodles` remain null.
+- `getBodyDamage()` returns `this.bodyDamage` (null on unpatched `IsoZombie`); with the StayWithMe Zombie Target plugin it returns the companion's cached `BodyDamage` for `Bridge.body`. `getMoodles()` is still null on `IsoZombie`.
+- `BodyDamage.Update()` guard excludes `IsoZombie` and animals; for `IsoAnimal` it has an instance but skips `Update()` (verify intended animal handling elsewhere). For the companion the plugin skips vanilla `Update()` via `Patch_BodyDamageUpdate` and runs `CompanionInjury.tick` (parts `DamageUpdate()`, infection propagation/timestamps, `calculateOverallHealth()`); HP loss through `CombatManager.applyDamage(BodyPart,float)` and `BodyDamage.ReduceGeneralHealth(float)` is skipped by companion-scoped patches.
+- `IsoGameCharacter.isDead()` = `this.health <= 0.0F || (getBodyDamage() != null && getBodyDamage().getHealth() <= 0.0F)`; with the overlay, `getHealth()` is overall body health (remains 100 while HP loss is skipped).
+- Vanilla `AddRandomDamageFromZombie`, `DamageFromWeapon`, and `BodyDamage.Update` are not called on the companion; the companion overlay writes her wound state directly (`SetScratched`/`SetCut`/`SetBitten`/blood) and covers part infection flags. Player-only branches (`IsoPlayer` casts, `getMoodles()`, thermoregulator) must stay out of companion code.
 - General hit/fire/vehicle paths reduce `IsoGameCharacter.health` via `applyDamage(float)`; zombie `health` is separate from `BodyDamage.overallBodyHealth`.
-- No clothing hole/condition path runs on the companion: `AddRandomDamageFromZombie` (and its `addHole`/`addHoleFromZombieAttacks` calls) is unreachable (`Patch_NoTeeth`, null `BodyDamage`), and the plugin's `rollDamage` only reads `getBodyPartClothingDefense`; see §4.5.
+- Companion clothing holes/condition run only through `CompanionInjury.applyClothing` in `Patch_AttackAnimEvent`; `Patch_UpdateBandages` skips vanilla `Bandages.update` companion bandage-model item creation. See §4.5.
 
 ## 9. Lua events and hooks in the injury path
 

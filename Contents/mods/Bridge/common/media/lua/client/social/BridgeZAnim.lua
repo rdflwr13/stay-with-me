@@ -526,7 +526,7 @@ local function holdPose(body, owner, v)
     end
 end
 
-function BridgeAnim.reason()
+function BridgeAnim.reason(solo)
     if Bridge == nil or not Bridge.alive() or Bridge.body == nil then return "Companion not present" end
     if Bridge.kind ~= "zombie" then return "Unsupported companion body" end
     if BridgeTask == nil or BridgeTask.kinds == nil or BridgeTask.kinds.anim == nil then return "Anim task not loaded" end
@@ -547,8 +547,10 @@ function BridgeAnim.reason()
     pcall(function() busy = busy or (BridgeWash ~= nil and BridgeWash.busy ~= nil and BridgeWash.busy()) end)
     pcall(function() busy = busy or (BridgeFight ~= nil and (BridgeFight.target ~= nil or BridgeFight.state ~= "idle")) end)
     if busy then return "Companion is busy" end
-    local ready = playerReady(body)
-    if ready ~= nil then return ready end
+    if solo ~= true then
+        local ready = playerReady(body)
+        if ready ~= nil then return ready end
+    end
     return nil
 end
 
@@ -567,6 +569,101 @@ function BridgeAnim.play(action)
     return true
 end
 
+BridgeAnim.PLUSHIE_ACTIVE = nil
+
+function BridgeAnim.plushieModActive()
+    local cached = BridgeAnim.PLUSHIE_ACTIVE
+    if cached ~= nil then return cached end
+    if getActivatedMods == nil then return false end
+    local ok, active = pcall(function()
+        local mods = getActivatedMods()
+        if mods == nil then return nil end
+        return mods:contains("HugThePlushie") or mods:contains("\\HugThePlushie")
+    end)
+    if not ok or active == nil then return false end
+    BridgeAnim.PLUSHIE_ACTIVE = active == true
+    return BridgeAnim.PLUSHIE_ACTIVE
+end
+
+function BridgeAnim.plushieClip(item)
+    if item == nil then return nil end
+    if not BridgeAnim.plushieModActive() then return nil end
+    local api = HugThePlushie_PlushieHugAnims
+    if type(api) ~= "table" or type(api.get) ~= "function" then return nil end
+    local clip = nil
+    pcall(function() clip = api.get(item) end)
+    if type(clip) ~= "string" or clip == "" then return nil end
+    return clip
+end
+
+function BridgeAnim.plushieVariant(clip)
+    local id = "plushie_" .. tostring(clip)
+    local v = BridgeAnim.VARIANTS[id]
+    if v == nil then
+        v = { label = "Hug", bump = "NA" .. tostring(clip), solo = true, loopUntilStop = true,
+            mode = "solo", ms = 3900, gap = 0 }
+        BridgeAnim.VARIANTS[id] = v
+    end
+    return v
+end
+
+function BridgeAnim.plushieReason(item)
+    if BridgeAnim.plushieClip(item) == nil then return "Not a plushie" end
+    return BridgeAnim.reason(true)
+end
+
+function BridgeAnim.playPlushie(item)
+    local clip = BridgeAnim.plushieClip(item)
+    if clip == nil then return false, "Not a plushie" end
+    local why = BridgeAnim.reason(true)
+    if why ~= nil then return false, why end
+    BridgeAnim.plushieVariant(clip)
+    BridgeTask.hugVariant = "plushie_" .. clip
+    BridgeTask.hugPlushieItem = item
+    local res = BridgeTask.start("anim", {})
+    if res ~= "started" then
+        BridgeTask.hugVariant = nil
+        BridgeTask.hugPlushieItem = nil
+        return false, res
+    end
+    return true
+end
+
+function BridgeAnim.stopPlushie()
+    if BridgeTask ~= nil and BridgeTask.active == true and BridgeTask.kind == "anim"
+            and BridgeTask.hugSolo == true then
+        BridgeTask.cancel("plushie menu")
+    end
+end
+
+function BridgeAnim.plushieMenu(rin, b, player, list)
+    if rin == nil or b == nil or type(list) ~= "table" or #list ~= 1 then return end
+    local item = list[1]
+    local clip = BridgeAnim.plushieClip(item)
+    if clip == nil then return end
+    local function label(key)
+        local text = key
+        pcall(function()
+            if BridgeData ~= nil and type(BridgeData.text) == "function" then text = BridgeData.text(key) end
+        end)
+        if type(text) ~= "string" or text == "" or text == key then
+            pcall(function() text = getText("IGUI_NotAlone_" .. key) end)
+        end
+        return text
+    end
+    if BridgeTask ~= nil and BridgeTask.active == true and BridgeTask.kind == "anim"
+            and BridgeTask.hugSolo == true and BridgeTask.hugPlushieItem == item then
+        rin:addOption(label("MenuStopHugPlushie"), b, BridgeAnim.stopPlushie)
+        return
+    end
+    local opt = rin:addOption(label("MenuHugPlushie"), item, BridgeAnim.playPlushie)
+    local why = BridgeAnim.plushieReason(item)
+    if why ~= nil then
+        opt.notAvailable = true
+        BridgeAnim.tip(opt, why)
+    end
+end
+
 function BridgeAnim.test(name)
     local requested = name
     name = BridgeAnim.resolve(name)
@@ -580,6 +677,60 @@ function BridgeAnim.test(name)
     print("[BridgeAnim] " .. tostring(name) .. " result: " .. tostring(res))
 end
 
+local function loopKeepAlive(body, v)
+    local waited = Bridge.time - (BridgeTask.hugAt or 0)
+    local bt, asn = "", ""
+    local fin = false
+    pcall(function() bt = tostring(body:getBumpType()) end)
+    pcall(function() asn = tostring(body:getActionStateName()) end)
+    pcall(function() fin = body:getVariableBoolean("BumpAnimFinished") == true end)
+    if not BridgeTask.hugLoopLogged and waited >= v.ms then
+        BridgeTask.hugLoopLogged = true
+        BridgeAnim.log("loop boundary bumpType=%s asn=%s finished=%s", bt, asn, tostring(fin))
+    end
+    if waited > 30 and Bridge.time >= (BridgeTask.hugNextBumpAt or 0) then
+        if bt ~= v.bump or asn ~= "bumped" or fin then
+            pcall(function() body:setVariable("BumpAnimFinished", false) end)
+            pcall(function() body:setBumpType(v.bump) end)
+            BridgeTask.hugNextBumpAt = Bridge.time + 30
+            BridgeAnim.log("loop restart bump=%s was=%s asn=%s finished=%s", v.bump, bt, asn, tostring(fin))
+        end
+    end
+end
+
+local function soloHugUpdate(body, v)
+    if body == nil then return BridgeTask.cancel("hug target") end
+    if BridgeTask.hugAt == nil then
+        local item = BridgeTask.hugPlushieItem
+        if item == nil then return BridgeTask.cancel("hug plushie") end
+        local main, sec = nil, nil
+        pcall(function()
+            main = body:getPrimaryHandItem()
+            sec = body:getSecondaryHandItem()
+        end)
+        BridgeTask.hugHandMain = main
+        BridgeTask.hugHandSec = sec
+        if BridgeWeapon ~= nil and BridgeWeapon.isOut(body) then
+            pcall(function() BridgeWeapon.putAway(body) end)
+        end
+        BridgeTask.hugStowed = true
+        BridgeTask.hugSolo = true
+        local prop = nil
+        pcall(function() prop = BridgeTask.holdModelProp(body, item) end)
+        BridgeTask.hugProp = prop
+        pcall(function() body:setVariable("BumpAnimFinished", false) end)
+        pcall(function() body:setBumpType(v.bump) end)
+        BridgeTask.hugAt = Bridge.time
+        BridgeTask.info = "hug: playing " .. tostring(v.bump)
+        BridgeAnim.log("solo start bump=%s prop=%s", tostring(v.bump), tostring(prop ~= nil))
+        local idx = ZombRand(3) + 1
+        pcall(function() Bridge.speak("HugPlushie" .. tostring(idx)) end)
+        return true
+    end
+    loopKeepAlive(body, v)
+    return true
+end
+
 local function registerAnimTask()
     if BridgeTask == nil or BridgeTask.kinds == nil then return end
 
@@ -590,7 +741,12 @@ local function registerAnimTask()
     }
 
     function BridgeTask.kinds.anim.available(body)
-        return BridgeAnim.reason() == nil
+        local solo = false
+        if BridgeTask ~= nil and BridgeTask.hugVariant ~= nil then
+            local v = BridgeAnim.VARIANTS[BridgeTask.hugVariant]
+            solo = v ~= nil and v.solo == true
+        end
+        return BridgeAnim.reason(solo) == nil
     end
 
     function BridgeTask.kinds.anim.missing(body)
@@ -606,12 +762,16 @@ local function registerAnimTask()
     local function finishHug(why)
         BridgeTask.hugEndReason = tostring(why)
         BridgeAnim.log("finish %s", tostring(why))
+        if BridgeTask.hugSolo == true and BridgeTask.hugAt ~= nil then
+            pcall(function() Bridge.speak("HugPlushieEnd") end)
+        end
         return BridgeTask.finish()
     end
 
     function BridgeTask.kinds.anim.update(body)
         if BridgeTask.hugVariant == nil then BridgeTask.hugVariant = BridgeAnim.current or "hugYou" end
         local v = BridgeAnim.taskConfig()
+        if v.solo == true then return soloHugUpdate(body, v) end
         if BridgeTask.hugAt == nil then
             local owner = BridgeData.owner()
             if owner == nil or body == nil then return cancelHug("hug target") end
@@ -764,24 +924,7 @@ local function registerAnimTask()
         end
 
         if v.loopUntilStop == true then
-            local waited = Bridge.time - (BridgeTask.hugAt or 0)
-            local bt, asn = "", ""
-            local fin = false
-            pcall(function() bt = tostring(body:getBumpType()) end)
-            pcall(function() asn = tostring(body:getActionStateName()) end)
-            pcall(function() fin = body:getVariableBoolean("BumpAnimFinished") == true end)
-            if not BridgeTask.hugLoopLogged and waited >= v.ms then
-                BridgeTask.hugLoopLogged = true
-                BridgeAnim.log("loop boundary bumpType=%s asn=%s finished=%s", bt, asn, tostring(fin))
-            end
-            if waited > 30 and Bridge.time >= (BridgeTask.hugNextBumpAt or 0) then
-                if bt ~= v.bump or asn ~= "bumped" or fin then
-                    pcall(function() body:setVariable("BumpAnimFinished", false) end)
-                    pcall(function() body:setBumpType(v.bump) end)
-                    BridgeTask.hugNextBumpAt = Bridge.time + 30
-                    BridgeAnim.log("loop restart bump=%s was=%s asn=%s finished=%s", v.bump, bt, asn, tostring(fin))
-                end
-            end
+            loopKeepAlive(body, v)
         end
 
         local finished = false
@@ -802,7 +945,7 @@ local function registerAnimTask()
         BridgeAnim.log("end reason=%s elapsed=%s", tostring(BridgeTask.hugEndReason or "?"),
             tostring(BridgeTask.hugAt ~= nil and (Bridge.time - BridgeTask.hugAt) or 0))
         BridgeAnim.dump("end", body, v)
-        if owner ~= nil then
+        if BridgeTask.hugSolo ~= true and owner ~= nil then
             local dead = false
             pcall(function() dead = owner:isDead() == true end)
             if not dead then
@@ -851,6 +994,13 @@ local function registerAnimTask()
                 pcall(function() body:setCollidable(BridgeTask.hugBodyCollidable) end)
             end
             pcall(function() BridgeMove.releaseBump(body) end)
+            local prop = BridgeTask.hugProp
+            if prop ~= nil then
+                local cur = nil
+                pcall(function() cur = body:getSecondaryHandItem() end)
+                if cur == prop then pcall(function() body:setSecondaryHandItem(nil) end) end
+            end
+            BridgeTask.hugProp = nil
             if BridgeTask.hugStowed then
                 local main, sec = BridgeTask.hugHandMain, BridgeTask.hugHandSec
                 if main ~= nil then pcall(function() body:setPrimaryHandItem(main) end) end
@@ -897,6 +1047,9 @@ local function registerAnimTask()
         BridgeTask.hugPlayerY = nil
         BridgeTask.hugNextBumpAt = nil
         BridgeTask.hugLoopLogged = nil
+        BridgeTask.hugSolo = nil
+        BridgeTask.hugPlushieItem = nil
+        BridgeTask.hugProp = nil
     end
 end
 

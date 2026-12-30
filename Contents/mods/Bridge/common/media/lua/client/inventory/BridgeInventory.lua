@@ -4203,6 +4203,10 @@ function BridgeInventory.onFill(playerNum, context, items)
         pcall(BridgeInventory.giftOption, rin, b, player, list)
     end
 
+    if BridgeAnim ~= nil and type(BridgeAnim.plushieMenu) == "function" then
+        pcall(BridgeAnim.plushieMenu, rin, b, player, list)
+    end
+
     if rin.numOptions <= 1 and not smokeAdded and not eatAdded then return end
     local eatName = nil
     if #list == 1 then
