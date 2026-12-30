@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "高いほど返答が多様になり、低いほど無難で決まりきった返答になります。",
     "IGUI_StayWithMeLLM_OptReasoning": "推論の強さ",
     "IGUI_StayWithMeLLM_OptReasoningTip": "対応するモデルで、返答の前にどれだけ推論するか。「オフ」は推論の設定を送りません。返答が空になる場合は返答の最大長を増やしてください。",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "温度を送信",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "temperature パラメーターを拒否するモデル（新しい Claude モデルなど）ではオフにしてください。",
     "IGUI_StayWithMeLLM_ReasoningOff": "オフ",
     "IGUI_StayWithMeLLM_ReasoningLow": "低",
     "IGUI_StayWithMeLLM_ReasoningMedium": "中",

@@ -135,7 +135,7 @@ public final class LLM {
 
     @LuaMethod
     public static String request(String system, String user, double maxTokens, double temperature,
-            String reasoningLevel, String reasoningDialect) {
+            String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         String id = UUID.randomUUID().toString();
         final String sys = system == null ? "" : system;
         final String usr = user == null ? "" : user;
@@ -143,10 +143,11 @@ public final class LLM {
         final double temp = temperature;
         final String level = reasoningLevel;
         final String dialect = reasoningDialect;
+        final boolean sendTemp = sendTemperature;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, call(sys, usr, tokens, temp, level, dialect));
+                put(id, call(sys, usr, tokens, temp, level, dialect, sendTemp));
             }
         });
         return id;
@@ -158,32 +159,34 @@ public final class LLM {
      */
     @LuaMethod
     public static String requestMessages(String packed, double maxTokens, double temperature,
-            String reasoningLevel, String reasoningDialect) {
+            String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         String id = UUID.randomUUID().toString();
         final String body = packed == null ? "" : packed;
         final int tokens = (int) maxTokens;
         final double temp = temperature;
         final String level = reasoningLevel;
         final String dialect = reasoningDialect;
+        final boolean sendTemp = sendTemperature;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, callPacked(body, tokens, temp, level, dialect));
+                put(id, callPacked(body, tokens, temp, level, dialect, sendTemp));
             }
         });
         return id;
     }
 
     @LuaMethod
-    public static String test(String reasoningLevel, String reasoningDialect) {
+    public static String test(String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         String id = "test-" + UUID.randomUUID().toString();
         final String level = reasoningLevel;
         final String dialect = reasoningDialect;
+        final boolean sendTemp = sendTemperature;
         final int tokens = reasoningActive(level, dialect) ? 64 : 8;
         POOL.submit(new Runnable() {
             @Override
             public void run() {
-                put(id, call("You are a connection test.", "Reply with the single word OK.", tokens, 0.0, level, dialect));
+                put(id, call("You are a connection test.", "Reply with the single word OK.", tokens, 0.0, level, dialect, sendTemp));
             }
         });
         return id;
@@ -245,7 +248,7 @@ public final class LLM {
     }
 
     private static void appendOptions(StringBuilder body, int maxTokens, double temperature,
-            String reasoningLevel, String reasoningDialect) {
+            String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         int tokens = maxTokens > 0 ? maxTokens : 120;
         String level = normalize(reasoningLevel);
         String dialect = normalize(reasoningDialect);
@@ -255,31 +258,37 @@ public final class LLM {
             body.append(",\"reasoning_effort\":\"").append(esc(level)).append("\"");
         } else if (active && dialect.equals("openrouter")) {
             body.append("\"max_tokens\":").append(tokens);
-            body.append(",\"temperature\":").append(temperature);
+            if (sendTemperature) {
+                body.append(",\"temperature\":").append(temperature);
+            }
             body.append(",\"reasoning\":{\"effort\":\"").append(esc(level)).append("\"}");
         } else if (active && dialect.equals("effort")) {
             body.append("\"max_tokens\":").append(tokens);
-            body.append(",\"temperature\":").append(temperature);
+            if (sendTemperature) {
+                body.append(",\"temperature\":").append(temperature);
+            }
             body.append(",\"reasoning_effort\":\"").append(esc(level)).append("\"");
         } else {
             body.append("\"max_tokens\":").append(tokens);
-            body.append(",\"temperature\":").append(temperature);
+            if (sendTemperature) {
+                body.append(",\"temperature\":").append(temperature);
+            }
         }
     }
 
     private static String call(String system, String user, int maxTokens, double temperature,
-            String reasoningLevel, String reasoningDialect) {
+            String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         StringBuilder body = new StringBuilder(256);
         body.append("{\"model\":\"").append(esc(model)).append("\",\"messages\":[");
         body.append("{\"role\":\"system\",\"content\":\"").append(esc(system)).append("\"},");
         body.append("{\"role\":\"user\",\"content\":\"").append(esc(user)).append("\"}],");
-        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect);
+        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect, sendTemperature);
         body.append("}");
         return post(body.toString());
     }
 
     private static String callPacked(String packed, int maxTokens, double temperature,
-            String reasoningLevel, String reasoningDialect) {
+            String reasoningLevel, String reasoningDialect, boolean sendTemperature) {
         StringBuilder messages = new StringBuilder(512);
         int count = 0;
         for (String line : packed.split("\n")) {
@@ -308,7 +317,7 @@ public final class LLM {
         StringBuilder body = new StringBuilder(messages.length() + 128);
         body.append("{\"model\":\"").append(esc(model)).append("\",\"messages\":[")
             .append(messages).append("],");
-        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect);
+        appendOptions(body, maxTokens, temperature, reasoningLevel, reasoningDialect, sendTemperature);
         body.append("}");
         return post(body.toString());
     }

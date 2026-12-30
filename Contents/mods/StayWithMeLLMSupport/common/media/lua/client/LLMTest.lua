@@ -78,8 +78,9 @@ function LLMTest.connection()
     local provider = tonumber(LLMConfig.live("provider")) or 1
     local level = LLMConfig.reasoning(LLMConfig.live("reasoning"))
     local dialect = LLMConfig.reasoningDialect(provider)
+    local sendTemperature = LLMConfig.live("sendTemperature") ~= false
     LLMTest.setStatus("testStatus", getText("IGUI_StayWithMeLLM_TestTesting"))
-    LLMTest.pending = api.test(level, dialect)
+    LLMTest.pending = api.test(level, dialect, sendTemperature)
     if LLMTest.pending == nil then
         local msg = getText("IGUI_StayWithMeLLM_TestNoRequest")
         LLMTest.lastError = msg

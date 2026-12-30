@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "ค่าสูงหลากหลายกว่า ค่าต่ำตรงตัวกว่า",
     "IGUI_StayWithMeLLM_OptReasoning": "ระดับการใช้เหตุผล",
     "IGUI_StayWithMeLLM_OptReasoningTip": "โมเดลที่รองรับจะใช้เหตุผลมากแค่ไหนก่อนตอบ ถ้าเลือก \"ปิด\" จะไม่ส่งพารามิเตอร์นี้ ถ้าคำตอบว่างเปล่า ให้เพิ่ม \"ความยาวคำตอบสูงสุด\"",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "ส่งอุณหภูมิ",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "ปิดสำหรับโมเดลที่ปฏิเสธพารามิเตอร์ temperature เช่น โมเดล Claude รุ่นใหม่",
     "IGUI_StayWithMeLLM_ReasoningOff": "ปิด",
     "IGUI_StayWithMeLLM_ReasoningLow": "ต่ำ",
     "IGUI_StayWithMeLLM_ReasoningMedium": "กลาง",

@@ -5592,6 +5592,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Higher is more varied, lower is more literal.",
     "IGUI_StayWithMeLLM_OptReasoning": "Reasoning level",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Best-effort reasoning effort for models that support it. Off sends no reasoning parameter. Only reasoning-capable models honor this; raise Max reply length if replies come back empty.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Send temperature",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Turn off for models that reject the temperature parameter, such as newer Claude models.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Off",
     "IGUI_StayWithMeLLM_ReasoningLow": "Low",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Medium",

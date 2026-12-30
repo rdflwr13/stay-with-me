@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "A magasabb változatosabb, az alacsonyabb szó szerintibb.",
     "IGUI_StayWithMeLLM_OptReasoning": "Gondolkodás szintje",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Mennyit gondolkodjon a modell a válasz előtt, ha tud ilyet. A „Ki” nem küld paramétert. Ha üres válaszok jönnek, növeld a válasz legnagyobb hosszát.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Hőmérséklet küldése",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Kapcsold ki azoknál a modelleknél, amelyek elutasítják a temperature paramétert, például az újabb Claude modelleknél.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Ki",
     "IGUI_StayWithMeLLM_ReasoningLow": "Alacsony",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Közepes",

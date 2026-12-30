@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Høyere er mer variert, lavere er mer bokstavelig.",
     "IGUI_StayWithMeLLM_OptReasoning": "Resonneringsnivå",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Hvor mye modellen tenker før den svarer, hvis den kan. «Av» sender ingen parameter. Øk den maksimale svarlengden hvis svarene er tomme.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Send temperatur",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Slå av for modeller som avviser temperature-parameteren, som nyere Claude-modeller.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Av",
     "IGUI_StayWithMeLLM_ReasoningLow": "Lav",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Middels",

@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Mai mare înseamnă mai variat, mai mică înseamnă mai literal.",
     "IGUI_StayWithMeLLM_OptReasoning": "Nivel de raționament",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Cât raționează modelul înainte să răspundă, dacă poate. „Oprit” nu trimite niciun parametru. Dacă răspunsurile vin goale, mărește lungimea maximă a răspunsului.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Trimite temperatura",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Oprește pentru modelele care resping parametrul temperature, cum ar fi modelele Claude mai noi.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Oprit",
     "IGUI_StayWithMeLLM_ReasoningLow": "Scăzut",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Mediu",

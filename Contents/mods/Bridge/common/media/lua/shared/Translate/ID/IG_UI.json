@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Lebih tinggi lebih beragam, lebih rendah lebih harfiah.",
     "IGUI_StayWithMeLLM_OptReasoning": "Tingkat penalaran",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Seberapa banyak model bernalar sebelum menjawab, jika mampu. \"Mati\" tidak mengirim parameter apa pun. Jika jawaban kosong, naikkan panjang jawaban maksimum.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Kirim suhu",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Matikan untuk model yang menolak parameter temperature, seperti model Claude yang lebih baru.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Mati",
     "IGUI_StayWithMeLLM_ReasoningLow": "Rendah",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Sedang",

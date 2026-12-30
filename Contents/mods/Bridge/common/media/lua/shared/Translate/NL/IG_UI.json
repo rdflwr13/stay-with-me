@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Hoger is gevarieerder, lager is letterlijker.",
     "IGUI_StayWithMeLLM_OptReasoning": "Redeneerniveau",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Hoeveel het model nadenkt voordat het antwoordt, als het dat kan. \"Uit\" stuurt geen parameter mee. Verhoog de maximale lengte als antwoorden leeg terugkomen.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Temperatuur meesturen",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Zet uit voor modellen die de parameter temperature weigeren, zoals nieuwere Claude-modellen.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Uit",
     "IGUI_StayWithMeLLM_ReasoningLow": "Laag",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Gemiddeld",

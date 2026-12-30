@@ -5634,6 +5634,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Höher ist abwechslungsreicher, niedriger ist wörtlicher.",
     "IGUI_StayWithMeLLM_OptReasoning": "Denkstufe",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Wie viel das Modell vor der Antwort nachdenkt, falls es das unterstützt. Aus sendet keinen Denkparameter. Kommen Antworten leer zurück, erhöhe die maximale Antwortlänge.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Temperatur senden",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Ausschalten für Modelle, die den Parameter „temperature“ ablehnen, etwa neuere Claude-Modelle.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Aus",
     "IGUI_StayWithMeLLM_ReasoningLow": "Niedrig",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Mittel",

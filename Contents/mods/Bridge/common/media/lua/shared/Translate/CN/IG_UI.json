@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "越高越多样，越低越贴近字面。",
     "IGUI_StayWithMeLLM_OptReasoning": "推理强度",
     "IGUI_StayWithMeLLM_OptReasoningTip": "模型在回答前推理多少，仅对支持推理的模型有效。“关闭”不发送推理参数。如果回复为空，请提高回复长度上限。",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "发送温度",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "如果模型拒绝 temperature 参数（例如较新的 Claude 模型），请关闭此项。",
     "IGUI_StayWithMeLLM_ReasoningOff": "关闭",
     "IGUI_StayWithMeLLM_ReasoningLow": "低",
     "IGUI_StayWithMeLLM_ReasoningMedium": "中",

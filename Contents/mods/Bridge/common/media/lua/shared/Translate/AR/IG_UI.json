@@ -5632,6 +5632,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Más alto es más variado, más bajo es más literal.",
     "IGUI_StayWithMeLLM_OptReasoning": "Nivel de razonamiento",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Cuánto razona el modelo antes de responder, si lo admite. Desactivado no envía ningún parámetro de razonamiento. Si las respuestas llegan vacías, subí la longitud máxima de respuesta.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "إرسال درجة الحرارة",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "أوقف هذا الخيار للنماذج التي ترفض معامل درجة الحرارة، مثل نماذج Claude الأحدث.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Desactivado",
     "IGUI_StayWithMeLLM_ReasoningLow": "Bajo",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Medio",

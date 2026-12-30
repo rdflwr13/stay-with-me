@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "높을수록 답변이 다양해지고, 낮을수록 예측하기 쉽고 단조로워집니다.",
     "IGUI_StayWithMeLLM_OptReasoning": "추론 수준",
     "IGUI_StayWithMeLLM_OptReasoningTip": "모델이 지원하면 답하기 전에 얼마나 추론할지 정합니다. \"끄기\"는 추론 설정을 보내지 않습니다. 답변이 비어 오면 최대 답변 길이를 늘리세요.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "온도 전송",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "temperature 매개변수를 거부하는 모델(최신 Claude 모델 등)에서는 끄세요.",
     "IGUI_StayWithMeLLM_ReasoningOff": "끄기",
     "IGUI_StayWithMeLLM_ReasoningLow": "낮음",
     "IGUI_StayWithMeLLM_ReasoningMedium": "중간",

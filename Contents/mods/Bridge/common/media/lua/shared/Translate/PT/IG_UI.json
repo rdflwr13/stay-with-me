@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Mais alta é mais variada, mais baixa é mais literal.",
     "IGUI_StayWithMeLLM_OptReasoning": "Nível de raciocínio",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Quanto o modelo raciocina antes de responder, se o permitir. «Desligado» não envia nenhum parâmetro. Se as respostas chegarem vazias, aumenta o tamanho máximo da resposta.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Enviar temperatura",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Desative para modelos que rejeitam o parâmetro temperature, como os modelos Claude mais recentes.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Desligado",
     "IGUI_StayWithMeLLM_ReasoningLow": "Baixo",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Médio",

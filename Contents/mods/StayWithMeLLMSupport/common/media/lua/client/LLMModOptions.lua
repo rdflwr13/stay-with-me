@@ -318,6 +318,10 @@ options:addSlider("maxTokens", "IGUI_StayWithMeLLM_OptMaxTokens", 100, 2000, 50,
 options:addSlider("temperature", "IGUI_StayWithMeLLM_OptTemperature", 0.1, 1.5, 0.1,
     LLMConfig.defaults.temperature, "IGUI_StayWithMeLLM_OptTemperatureTip")
 
+options:addTickBox("sendTemperature", "IGUI_StayWithMeLLM_OptSendTemperature",
+    LLMConfig.defaults.sendTemperature,
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip")
+
 options:addSlider("timeout", "IGUI_StayWithMeLLM_OptTimeout", 5, 120, 5,
     LLMConfig.defaults.timeout, "IGUI_StayWithMeLLM_OptTimeoutTip")
 

@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Yüksek değer daha çeşitli, düşük değer daha düz yanıtlar verir.",
     "IGUI_StayWithMeLLM_OptReasoning": "Akıl yürütme düzeyi",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Destekliyorsa modelin yanıttan önce ne kadar düşüneceği. \"Kapalı\" hiçbir parametre göndermez. Yanıtlar boş geliyorsa en fazla yanıt uzunluğunu artır.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Sıcaklık gönder",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "temperature parametresini reddeden modeller için (ör. yeni Claude modelleri) kapatın.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Kapalı",
     "IGUI_StayWithMeLLM_ReasoningLow": "Düşük",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Orta",

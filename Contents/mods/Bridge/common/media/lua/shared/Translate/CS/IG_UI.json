@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Vyšší je pestřejší, nižší doslovnější.",
     "IGUI_StayWithMeLLM_OptReasoning": "Úroveň uvažování",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Jak moc model před odpovědí uvažuje, pokud to umí. „Vyp.“ neposílá žádný parametr. Když chodí prázdné odpovědi, zvyš max. délku odpovědi.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Odesílat teplotu",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Vypněte u modelů, které odmítají parametr temperature, například u novějších modelů Claude.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Vyp.",
     "IGUI_StayWithMeLLM_ReasoningLow": "Nízká",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Střední",

@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Вище значення дає різноманітніші відповіді, а нижче робить їх буквальнішими.",
     "IGUI_StayWithMeLLM_OptReasoning": "Рівень міркувань",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Скільки модель міркує перед відповіддю, якщо вона це вміє. «Вимк.» не надсилає жодного параметра. Якщо відповіді приходять порожні, збільш довжину відповіді.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Надсилати температуру",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Вимкніть для моделей, які відхиляють параметр temperature, наприклад новіших моделей Claude.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Вимк.",
     "IGUI_StayWithMeLLM_ReasoningLow": "Низький",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Середній",

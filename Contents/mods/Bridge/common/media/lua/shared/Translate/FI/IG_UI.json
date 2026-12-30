@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Suurempi on vaihtelevampi, pienempi on kirjaimellisempi.",
     "IGUI_StayWithMeLLM_OptReasoning": "Päättelyn taso",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Kuinka paljon malli miettii ennen vastausta, jos se osaa. ”Pois” ei lähetä mitään parametria. Jos vastaukset tulevat tyhjinä, kasvata vastauksen enimmäispituutta.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Lähetä lämpötila",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Poista käytöstä malleille, jotka hylkäävät temperature-parametrin, kuten uudemmat Claude-mallit.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Pois",
     "IGUI_StayWithMeLLM_ReasoningLow": "Matala",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Keskitaso",

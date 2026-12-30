@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Wyższa daje większą różnorodność, niższa większą dosłowność.",
     "IGUI_StayWithMeLLM_OptReasoning": "Poziom rozumowania",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Ile model rozumuje przed odpowiedzią, jeśli to potrafi. „Wył.” nie wysyła żadnego parametru. Jeśli odpowiedzi są puste, zwiększ maksymalną długość odpowiedzi.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Wysyłaj temperaturę",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Wyłącz dla modeli, które odrzucają parametr temperature, np. nowszych modeli Claude.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Wył.",
     "IGUI_StayWithMeLLM_ReasoningLow": "Niski",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Średni",

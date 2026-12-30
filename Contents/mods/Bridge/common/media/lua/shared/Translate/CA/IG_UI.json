@@ -946,6 +946,8 @@
     "IGUI_StayWithMeLLM_OptTemperatureTip": "Més alta és més variada, més baixa és més literal.",
     "IGUI_StayWithMeLLM_OptReasoning": "Nivell de raonament",
     "IGUI_StayWithMeLLM_OptReasoningTip": "Quant raona el model abans de respondre, si ho admet. \"Desactivat\" no envia cap paràmetre. Si les respostes arriben buides, augmenta la llargada màxima.",
+    "IGUI_StayWithMeLLM_OptSendTemperature": "Envia la temperatura",
+    "IGUI_StayWithMeLLM_OptSendTemperatureTip": "Desactiva-ho per als models que rebutgen el paràmetre de temperatura, com els models Claude més nous.",
     "IGUI_StayWithMeLLM_ReasoningOff": "Desactivat",
     "IGUI_StayWithMeLLM_ReasoningLow": "Baix",
     "IGUI_StayWithMeLLM_ReasoningMedium": "Mitjà",

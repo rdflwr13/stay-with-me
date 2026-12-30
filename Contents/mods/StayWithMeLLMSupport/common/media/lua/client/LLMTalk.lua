@@ -83,6 +83,7 @@ local function submit(source, user, record)
     local temp = tonumber(LLMConfig.get("temperature")) or 0.8
     local level = LLMConfig.reasoning()
     local dialect = LLMConfig.reasoningDialect(LLMConfig.get("provider"))
+    local sendTemperature = LLMConfig.get("sendTemperature") ~= false
     local packed = nil
     if LLMStore ~= nil and type(LLMStore.packMessages) == "function" and LLMStore.dir ~= nil then
         local turns = {}
@@ -110,14 +111,14 @@ local function submit(source, user, record)
     if packed ~= nil and type(api.requestMessages) == "function" then
         meta.transport = "requestMessages"
         pcall(LLMStore.writeLastPromptPacked, packed, meta)
-        pending = api.requestMessages(packed, tokens, temp, level, dialect)
+        pending = api.requestMessages(packed, tokens, temp, level, dialect, sendTemperature)
     elseif type(api.request) == "function" then
         meta.transport = "request"
         pcall(LLMStore.writeLastPrompt, {
             { role = "system", text = system },
             { role = "user", text = user },
         }, meta)
-        pending = api.request(system, user, tokens, temp, level, dialect)
+        pending = api.request(system, user, tokens, temp, level, dialect, sendTemperature)
     end
     if pending == nil then return false end
     LLMAgent.pending = pending
