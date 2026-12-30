@@ -22,6 +22,7 @@
 - `cellBound` requires `entry.cell == getCell()` (both nil matches). `get` uses `key` (number/string/boolean interned via `indexKey`); `getFor` uses a weak-keyed outer map by entity `obj` and an inner map keyed by `subkey`. `obj == nil` bypasses the cache and calls `build()` directly.
 - Every entry has an explicit `has` flag so cached `nil` / `false` values are distinct from misses. Build errors propagate to the caller; callers that need a fallback wrap their `build` in `pcall`.
 - Each namespace is bounded by `max`; oldest entries are evicted with a `spills` increment, entry tables are pooled, and `getFor` never keeps a strong reference to `obj` (weak outer key + weak entry holder).
+- Replacing an expired entry for the same key/object updates that entry in place (`tick`, `cell`, `has`, `value` and `key`/`idx` for `get`) instead of dropping/re-acquiring it; membership in `entries`/`map`/`outer` is kept, so only eviction or invalidation removes entries. `nowCell`/`nowMs` call `getCell`/`getTimestampMs` directly after their `type(...) == "function"` guard rather than wrapping each read in `pcall`.
 - `enabled = false` makes `get`/`getFor` call `build()` directly without reading or storing entries.
 - `stats[ns]` / per-namespace record fields are `hits`, `misses`, `builds`, `spills`, `lastMs`, `maxMs`, `count`. `reset()` zeroes counters only; `invalidate(ns)` drops entries; `invalidateAll(reason)` drops all entries.
 
@@ -34,7 +35,7 @@
 | `move.climb` | local `stepNeedsClimb` | `ttl=1`, `max=128`, cell-bound | square objects `a`, `b` | `BridgeMove.invalidateGeom()` |
 | `move.engine` | local `engineBlocked` | `ttl=1`, `max=128`, cell-bound | square objects `a`, `b` | `BridgeMove.invalidateGeom()` |
 | `move.footBody` | `FOOT.footBodyClear` | `ttl=1`, `max=128`, cell-bound | quantized point, z, gap limit, skip id | `BridgeMove.invalidateGeom()` |
-| `fight.snapshot` | `BridgeFight.combatSnapshot` | `ttl=1`, `ageKind=meleeFrame`, `max=8`, cell-bound | red, target, radius, aggLimit, mode | TTL 1 tick; `invalidateAll` on start |
+| `fight.snapshot` | `BridgeFight.combatSnapshot` | `ageKind=meleeFrame`, `max=8`, cell-bound | red, target, radius, aggLimit, mode | TTL from `BridgePerf.age("meleeFrame")` (2 ticks at tier 2, 1 at tier 0/1); `invalidateAll` on start |
 | `melee.openings` | `exteriorOpeningsFor` | `ageKind=meleeStatic`, `max=64`, cell-bound | building, z | `clearMeleeMemo()` |
 | `melee.kitchen` | `indoorDiag.findKitchen` | `ageKind=meleeStatic`, `max=64`, cell-bound | building def box + z | `clearMeleeMemo()` |
 | `melee.stairNear` | `indoorDiag.stairNear` | `ageKind=meleeStatic`, `max=64`, cell-bound | body square, bK, limit | `clearMeleeMemo()` |

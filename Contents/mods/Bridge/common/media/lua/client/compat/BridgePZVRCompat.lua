@@ -41,11 +41,11 @@ end
 local modCache = nil
 
 function M.modActive()
-    if modCache == true then return true end
+    if modCache ~= nil then return modCache end
     local on = false
     pcall(function() on = hasMod(getActivatedMods(), MOD_ID) end)
-    if on then modCache = true end
-    return on
+    modCache = on == true
+    return modCache
 end
 
 function M.vrActive()
@@ -215,7 +215,7 @@ function M.tick()
 end
 
 if Events ~= nil and Events.OnGameStart ~= nil then
-    Events.OnGameStart.Add(function() M.panel = nil end)
+    Events.OnGameStart.Add(function() M.panel = nil modCache = nil end)
 end
 
 if Events ~= nil and Events.OnTick ~= nil then

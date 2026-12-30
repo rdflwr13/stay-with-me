@@ -1673,7 +1673,10 @@ function Bridge.watchGuest(z, who, remote)
     end
 end
 
+local gapCacheStore, gapCacheValue
 function Bridge.companionUpdateGap()
+    local store = Bridge ~= nil and Bridge.store or nil
+    if store ~= nil and gapCacheStore == store then return gapCacheValue end
     local idx = 1
     if BridgeData ~= nil and type(BridgeData.sandboxNumber) == "function" then
         local ok, v = pcall(BridgeData.sandboxNumber, "CompanionUpdateRate", 1, 1, 4)
@@ -1681,10 +1684,12 @@ function Bridge.companionUpdateGap()
             idx = math.max(1, math.min(4, math.floor(tonumber(v) or 1)))
         end
     end
-    if idx == 4 then return 2 end
-    if idx == 3 then return 1.5 end
-    if idx == 2 then return 1.2 end
-    return CFG.BODY.AI_GAP
+    local gap = CFG.BODY.AI_GAP
+    if idx == 4 then gap = 2
+    elseif idx == 3 then gap = 1.5
+    elseif idx == 2 then gap = 1.2 end
+    if store ~= nil then gapCacheStore, gapCacheValue = store, gap end
+    return gap
 end
 
 function Bridge.companionUpdateDue(state, key, gap)

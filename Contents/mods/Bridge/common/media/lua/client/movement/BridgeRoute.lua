@@ -4309,7 +4309,7 @@ function BridgeRoute.step(body)
     end
 
     if Bridge.time < (BridgeMove.unPathfindUntil or 0) and BridgeMove.cross == nil then
-        pcall(function() body:setVariable("bPathfind", false) end)
+        pcall(body.setVariable, body, "bPathfind", false)
     end
     if BridgeMove.climbStep(body) then
         if BridgeMove.cross ~= nil and (Bridge.tick % 10 == 0 or BridgeRoute.stepDiagBranch ~= "climb") then
@@ -4325,11 +4325,11 @@ function BridgeRoute.step(body)
         BridgeRoute.lastStatus = "walking"
         return "walking"
     end
-    local okCross, crossing = pcall(function() return BridgeMove.crossStep(body) end)
+    local okCross, crossing = pcall(BridgeMove.crossStep, body)
     if not okCross then
         BridgeMove.crossInfo = "error: " .. tostring(crossing)
         BridgeMove.cross = nil
-        pcall(function() body:setVariable("bPathfind", false) end)
+        pcall(body.setVariable, body, "bPathfind", false)
     elseif crossing then
         BridgeRoute.stepDiagBranch = "cross"
         BridgeMove.followDebug("update-exit", body, "cross")
@@ -4350,7 +4350,7 @@ function BridgeRoute.step(body)
             tostring(BridgeMove.pathing), tostring(BridgeMove.steering), body:getX(), body:getY()))
     end
 
-    local okDoor, atDoor = pcall(function() return BridgeMove.doorStep(body) end)
+    local okDoor, atDoor = pcall(BridgeMove.doorStep, body)
     if not okDoor then
         BridgeMove.doorLast = "error: " .. tostring(atDoor)
         BridgeMove.doorAct = nil
@@ -4363,7 +4363,7 @@ function BridgeRoute.step(body)
 
     if BridgeAim ~= nil then
         local aimRed = BridgeData.owner()
-        if aimRed ~= nil then pcall(function() BridgeAim.refresh(aimRed) end) end
+        if aimRed ~= nil then pcall(BridgeAim.refresh, aimRed) end
         local aimOk = true
         if Bridge.follow then
             aimOk = BridgeAim.inCone(body:getX(), body:getY(), body:getZ())
@@ -4377,7 +4377,7 @@ function BridgeRoute.step(body)
     end
 
     if BridgeMove.steering or BridgeMove.pathing then
-        pcall(function() BridgeMove.openAhead(body) end)
+        pcall(BridgeMove.openAhead, body)
         if BridgeMove.doorAct ~= nil then
             trackStep(body)
             BridgeRoute.lastStatus = "walking"
@@ -4386,7 +4386,7 @@ function BridgeRoute.step(body)
     end
 
     if Bridge.follow then
-        local okSeat, seated = pcall(function() return BridgeRoute.seatStep(body) end)
+        local okSeat, seated = pcall(BridgeRoute.seatStep, body)
         if not okSeat then
             BridgeMove.seatInfo = "error: " .. tostring(seated)
             BridgeMove.seat = nil
@@ -4401,7 +4401,7 @@ function BridgeRoute.step(body)
     end
 
     if not Bridge.follow and Bridge.target ~= nil and Bridge.target.cellX ~= nil then
-        local okAside, going = pcall(function() return BridgeRoute.asideStep(body) end)
+        local okAside, going = pcall(BridgeRoute.asideStep, body)
         if not okAside then BridgeMove.seatInfo = "error: " .. tostring(going)
         elseif going then
             BridgeRoute.lastStatus = "walking"
@@ -4411,7 +4411,10 @@ function BridgeRoute.step(body)
 
     if Bridge.follow then
         local pendHere = false
-        pcall(function() pendHere = BridgeInventory ~= nil and BridgeInventory.transferPending(body) end)
+        if BridgeInventory ~= nil and type(BridgeInventory.transferPending) == "function" then
+            local okPend, pend = pcall(BridgeInventory.transferPending, body)
+            if okPend then pendHere = pend end
+        end
 
         if not pendHere and BridgeMove.cross == nil
                 and BridgeMove.pendingClimb == nil and BridgeMove.doorAct == nil then

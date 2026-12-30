@@ -647,9 +647,8 @@ end
 
 function S.cachedBodyVar(z)
     if z == nil then return nil end
-    local m = currentMemo()
-    if m == nil then return nil end
-    local t = m.bod
+    if snap == nil or memo == nil or memo.tick ~= snap.tick then return nil end
+    local t = memo.bod
     if t == nil then return nil end
     return t[z]
 end

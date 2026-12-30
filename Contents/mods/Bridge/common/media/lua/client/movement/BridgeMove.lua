@@ -351,11 +351,11 @@ function BridgeMove.setCollide(body, on)
     if on then
         if not BridgeMove.collideOff then return end
         BridgeMove.collideOff = false
-        pcall(function() body:setCollidable(true) end)
+        pcall(body.setCollidable, body, true)
         return
     end
     BridgeMove.collideOff = true
-    pcall(function() body:setCollidable(false) end)
+    pcall(body.setCollidable, body, false)
 end
 
 
@@ -382,7 +382,7 @@ end
 
 function BridgeMove.turnToward(body, px, py, maxDeg)
     if BridgeMove.turnLimit == nil then
-        pcall(function() body:faceLocationF(px, py) end)
+        pcall(body.faceLocationF, body, px, py)
         if SWMDevTrace ~= nil and faceTraceDue(body, px, py, nil) then
             pcall(SWMDevTrace, "move.face", { fn = "turnToward", x = px, y = py })
         end
@@ -1853,12 +1853,9 @@ function BridgeMove.seatGuard(body)
     local S = BridgeMove.seat
     local phase = S and S.phase
     local onChair = phase == "down" or phase == "sit" or phase == "up"
-    local busy = false
-    pcall(function()
-        busy = (BridgeTask ~= nil and BridgeTask.active)
-            or (BridgeFight ~= nil and BridgeFight.state ~= "idle")
-            or (BridgeHeal ~= nil and BridgeHeal.active)
-    end)
+    local busy = (BridgeTask ~= nil and BridgeTask.active)
+        or (BridgeFight ~= nil and BridgeFight.state ~= "idle")
+        or (BridgeHeal ~= nil and BridgeHeal.active)
     if onChair or phase == "floor" then
         local ours = (phase == "floor" and pose ~= nil and pose.anim == "Sit") or chairPose
         if not ours or not Bridge.follow or busy then
@@ -3233,8 +3230,9 @@ function BridgeMove.lineClear(body, gx, gy, gz)
     local kx = math.floor(gx * 10 + 0.5)
     local ky = math.floor(gy * 10 + 0.5)
     local kz = math.floor((gz or 0) * 10 + 0.5)
-    local sub = memo.k(math.floor(bx), math.floor(by), math.floor(bz),
-        math.floor(bx * 10 + 0.5), math.floor(by * 10 + 0.5), kx, ky, kz)
+    local sub = math.floor(bx) .. "," .. math.floor(by) .. "," .. math.floor(bz)
+        .. "," .. math.floor(bx * 10 + 0.5) .. "," .. math.floor(by * 10 + 0.5)
+        .. "," .. kx .. "," .. ky .. "," .. kz
     return memo.getFor("move.lineClear", body, sub, lineClearBuild, LINECLEAR_OPTS) == true
 end
 

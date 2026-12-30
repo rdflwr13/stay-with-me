@@ -526,7 +526,13 @@ local function bodyCacheOn()
 end
 
 local function zombieBodyVar(z)
-    local cacheOn = bodyCacheOn()
+    local perf = BridgePerf
+    local cacheOn = true
+    if perf ~= nil and type(perf.on) == "function" then
+        local tier = tonumber(perf.tier) or 0
+        if tier < 0 then tier = 0 elseif tier > 2 then tier = 2 end
+        cacheOn = tier >= 1
+    end
     if cacheOn and BridgeZScan ~= nil and type(BridgeZScan.cachedBodyVar) == "function" then
         local hit = BridgeZScan.cachedBodyVar(z)
         if hit ~= nil then return hit end

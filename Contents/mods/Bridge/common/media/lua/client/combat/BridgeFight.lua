@@ -1454,8 +1454,7 @@ function BridgeFight.threat(z, body, red, mode, dSelf, dRed, zx, zy, zz)
     if d <= 6.0 then
         local clear = true
         if BridgeMove ~= nil and type(BridgeMove.lineClear) == "function" then
-            local okClear, gotClear = pcall(BridgeMove.lineClear, body, zx, zy, zz)
-            clear = okClear and gotClear == true
+            clear = BridgeMove.lineClear(body, zx, zy, zz) == true
         end
         if not clear then score = score + FENCE_HOP_PENALTY end
     end
@@ -1700,7 +1699,7 @@ local function posOf(z)
 end
 BridgeFight.posOf = posOf
 
-local SNAP_OPTS = { ttl = 1, ageKind = "meleeFrame", cellBound = true, tag = "fight.snapshot", max = 8 }
+local SNAP_OPTS = { ageKind = "meleeFrame", cellBound = true, tag = "fight.snapshot", max = 8 }
 local csBody, csRed, csTarget, csMode, csRadius, csAggLimit, csTick
 
 local function enemyThreatLess(a, b)
@@ -1766,8 +1765,7 @@ local function combatSnapshotBuild()
         local downed = cls.kind == "downed"
         local pressing = dSelf <= FOOT.PRESS
         if not pressing then
-            local called, pressed = pcall(FOOT.footPressImpl, z)
-            pressing = called and pressed == body
+            pressing = FOOT.footPressImpl(z) == body
         end
         local ang = math.atan2(zy - by, zx - bx) + math.pi
         local idx = math.floor(ang / (2 * math.pi) * 8) % 8

@@ -973,7 +973,7 @@ end)
 
 Events.OnZombieUpdate.Add(function(z)
     if z == nil then return end
-    if S.is(z) then
+    if S.p ~= nil and S.is(z) then
         pcall(function() z:setVehicle4TestCollision(nil) end)
         return
     end

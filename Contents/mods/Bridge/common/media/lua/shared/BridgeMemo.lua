@@ -18,16 +18,14 @@ function M.tick() return nowTick() end
 
 local function nowCell()
     if type(getCell) ~= "function" then return nil end
-    local ok, cell = pcall(getCell)
-    if ok then return cell end
-    return nil
+    return getCell()
 end
 
 local function nowMs()
     local f = getTimestampMs
     if type(f) ~= "function" then return 0 end
-    local ok, t = pcall(f)
-    if ok and type(t) == "number" then return t end
+    local t = f()
+    if type(t) == "number" then return t end
     return 0
 end
 
@@ -200,9 +198,13 @@ function M.get(ns, key, build, opts)
     rec.builds = rec.builds + 1
     finishBuild(rec, started, tick)
     if e ~= nil then
-        if dropEntry(rec, e) then rec.count = rec.count - 1 end
-        removeEntry(rec, e)
-        release(rec, e)
+        e.tick = tick
+        e.cell = cell
+        e.has = true
+        e.value = value
+        e.idx = idx
+        e.key = key
+        return value
     end
     local ne = acquire(rec)
     ne.tick = tick
@@ -237,10 +239,11 @@ function M.getFor(ns, obj, subkey, build, opts)
     rec.builds = rec.builds + 1
     finishBuild(rec, started, tick)
     if e ~= nil then
-        local removed = dropEntry(rec, e)
-        if removed then rec.count = rec.count - 1 end
-        removeEntry(rec, e)
-        release(rec, e)
+        e.tick = tick
+        e.cell = cell
+        e.has = true
+        e.value = value
+        return value
     end
     local ne = acquire(rec)
     ne.tick = tick
