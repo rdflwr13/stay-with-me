@@ -23,6 +23,17 @@ local OUTFIT_ROUNDS = {
     { id = "frockin_leather_dress", items = { "Base.Leather_LongDress_LS" } },
     { id = "vge", items = { "VGE.Shirt_TacticalBlue", "VGE.Jacket_FBI", "VGE.Trousers_TacticalGray" } },
     { id = "tombwardrobe", items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight" } },
+    { id = "tombwardrobe_boots_off", muscle = 0,
+        items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight", "TombAlternative.Shoes_Regular_Boot" } },
+    { id = "tombwardrobe_boots_fit", muscle = 1,
+        items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight", "TombAlternative.Shoes_Regular_Boot" } },
+    { id = "tombwardrobe_boots_muscular", muscle = 2,
+        items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight", "TombAlternative.Shoes_Regular_Boot" } },
+    { id = "goth_thigh_direct", muscle = 0,
+        items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight", "TombAlternative.Shoes_Goth_Thigh" } },
+    { id = "goth_thigh_transmog", muscle = 0, transmogFrom = "Base.Shoes_CowboyBoots_Black",
+        transmogTo = "TombAlternative.Shoes_Goth_Thigh",
+        items = { "TombAlternative.Turtleneck", "TombAlternative.LeatherPantsTight", "Base.Shoes_CowboyBoots_Black" } },
     { id = "open_hoodie", items = { "Base.HoodieDOWN_WhiteTINTOPEN", "Base.Trousers_DefaultTEXTURE" } },
     { id = "vanilla_hoodie", items = { "Base.HoodieDOWN_WhiteTINT", "Base.Trousers_DefaultTEXTURE" } },
 }
@@ -124,6 +135,22 @@ local function wornState(b)
     table.sort(rows)
     out.sig = table.concat(rows, ";")
     return out
+end
+
+local function wornItemOfType(b, fullType)
+    local found = nil
+    if b == nil or type(fullType) ~= "string" then return nil end
+    pcall(function()
+        local worn = b:getWornItems()
+        for i = 0, worn:size() - 1 do
+            local it = worn:getItemByIndex(i)
+            if it ~= nil and tostring(it:getFullType()) == fullType then
+                found = it
+                break
+            end
+        end
+    end)
+    return found
 end
 
 local function visualTypes(b)
@@ -321,7 +348,30 @@ function Trial.run(done)
         local round = OUTFIT_ROUNDS[state.roundIndex + 1]
         if round == nil then fail("no outfit round") return end
         state.roundId = round.id
+        local level = tonumber(round.muscle) or 0
+        local okSet, setRes = pcall(function() return Bridge.setMuscle(level) end)
+        logLine("STAGE muscle round=" .. round.id .. " level=" .. tostring(level)
+            .. " ok=" .. tostring(okSet) .. " result=" .. tostring(setRes))
+        setPhase("equip_apply", SETTLE_MS)
+    end
+
+    handlers.equip_apply = function()
+        local body = Bridge.body
+        if body == nil then fail("no body at equip_apply") return end
+        local round = OUTFIT_ROUNDS[state.roundIndex + 1]
+        if round == nil then fail("no outfit round at equip_apply") return end
         state.equipped = equipOutfit(state, round)
+        if round.transmogFrom ~= nil and round.transmogTo ~= nil then
+            local item = wornItemOfType(body, round.transmogFrom)
+            local okT, resT = pcall(function()
+                return BridgeTransmog ~= nil and BridgeTransmog.request ~= nil
+                    and BridgeTransmog.request("transmogrify", item, { target = round.transmogTo })
+            end)
+            logLine("STAGE transmog round=" .. round.id .. " from=" .. tostring(round.transmogFrom)
+                .. " to=" .. tostring(round.transmogTo) .. " item=" .. tostring(item ~= nil)
+                .. " ok=" .. tostring(okT) .. " result=" .. tostring(resT))
+        end
+        pcall(function() BridgeInventory.addCustomVisuals(body, Bridge.store) end)
         logLine("STAGE outfit round=" .. round.id .. " equipped=" .. tostring(state.equipped))
         setPhase("equip_check", 400)
     end

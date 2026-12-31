@@ -239,32 +239,32 @@ function BridgeInventory.custom(b, rec)
         end
     end)
 
+    local idx = BridgeData.skinIndex(rec)
+    local function put(id, texture)
+        if type(id) ~= "string" or id == "" then return end
+        local item = instanceItem(id)
+        if item == nil then missingOnce(id) BridgeInventory.dbg("put nil: " .. tostring(id)) return end
+        local loc = nil
+        pcall(function() loc = item:getBodyLocation() end)
+        BridgeInventory.dbg("put " .. tostring(id) .. " tex=" .. tostring(texture) .. " loc=" .. tostring(loc))
+        pcall(function()
+            local v = item:getVisual()
+            if v ~= nil then v:setBaseTexture(texture) v:setTextureChoice(texture) end
+        end)
+        pcall(function() b:getInventory():AddItem(item) end)
+        pcall(function() b:setWornItem(loc, item) end)
+    end
     if BridgeData.spnccOn(gender) then
-        local idx = BridgeData.skinIndex(rec)
-        local function put(id, texture)
-            if type(id) ~= "string" or id == "" then return end
-            local item = instanceItem(id)
-            if item == nil then missingOnce(id) BridgeInventory.dbg("put nil: " .. tostring(id)) return end
-            local loc = nil
-            pcall(function() loc = item:getBodyLocation() end)
-            BridgeInventory.dbg("put " .. tostring(id) .. " tex=" .. tostring(texture) .. " loc=" .. tostring(loc))
-            pcall(function()
-                local v = item:getVisual()
-                if v ~= nil then v:setBaseTexture(texture) v:setTextureChoice(texture) end
-            end)
-            pcall(function() b:getInventory():AddItem(item) end)
-            pcall(function() b:setWornItem(loc, item) end)
-        end
         local face = BridgeData.faceEntry(rec)
         if face ~= nil then put(face.id, BridgeData.spnccTexture(face, idx)) end
         for _, d in ipairs(BridgeData.detailEntries(rec)) do
             put(d.id, BridgeData.spnccTexture(d, idx))
         end
-        local m = BridgeData.muscleOf(rec)
-        if m > 0 then
-            local mid = BridgeData.spnccMuscle(gender)
-            if mid ~= nil then put(mid, idx + (m == 2 and 5 or 0)) end
-        end
+    end
+    local m = BridgeData.muscleOf(rec)
+    if m > 0 then
+        local mid = BridgeData.spnccMuscle(gender)
+        if mid ~= nil then put(mid, idx + (m == 2 and 5 or 0)) end
     end
     addMakeup(b, makeup)
 
@@ -294,18 +294,18 @@ function BridgeInventory.addCustomVisuals(b, rec)
             visuals:add(iv)
         end)
     end
+    local idx = BridgeData.skinIndex(rec)
     if BridgeData.spnccOn(BridgeData.genderOf(rec)) then
-        local idx = BridgeData.skinIndex(rec)
         local face = BridgeData.faceEntry(rec)
         if face ~= nil then add(face.id, BridgeData.spnccTexture(face, idx)) end
         for _, d in ipairs(BridgeData.detailEntries(rec)) do
             add(d.id, BridgeData.spnccTexture(d, idx))
         end
-        local m = BridgeData.muscleOf(rec)
-        if m > 0 then
-            local mid = BridgeData.spnccMuscle(BridgeData.genderOf(rec))
-            if mid ~= nil then add(mid, idx + (m == 2 and 5 or 0)) end
-        end
+    end
+    local m = BridgeData.muscleOf(rec)
+    if m > 0 then
+        local mid = BridgeData.spnccMuscle(BridgeData.genderOf(rec))
+        if mid ~= nil then add(mid, idx + (m == 2 and 5 or 0)) end
     end
     for _, type in ipairs(BridgeData.makeupOf(rec)) do
         add(type, nil)
@@ -428,18 +428,6 @@ function BridgeInventory.skin(b, rec)
 
 
 
-    local muscle = BridgeData.muscleOf(rec)
-    local item = BridgeData.spnccMuscle(BridgeData.genderOf(rec))
-    if type(muscle) == "number" and muscle > 0 and type(item) == "string" and item ~= "" then
-        pcall(function()
-            local tex = BridgeData.skinIndex(rec) + (muscle == 2 and 5 or 0)
-            local vis = hv:addBodyVisualFromItemType(item)
-            if vis ~= nil then
-                vis:setBaseTexture(tex)
-                vis:setTextureChoice(tex)
-            end
-        end)
-    end
     if BridgeVoice ~= nil and type(BridgeVoice.applyStyle) == "function" then
         pcall(BridgeVoice.applyStyle, b, BridgeData.voiceOf(rec))
     end
@@ -4614,6 +4602,7 @@ function BridgeInventory.dressVisual(b, encoded, rec)
     pcall(function()
         local visuals = b:getItemVisuals()
         visuals:clear()
+        pcall(function() BridgeInventory.addCustomVisuals(b, rec) end)
         for _, rec in ipairs(list) do
             if rec.p == nil then
                 if rec.w then
@@ -4635,7 +4624,6 @@ function BridgeInventory.dressVisual(b, encoded, rec)
             end
         end
     end)
-    pcall(function() BridgeInventory.addCustomVisuals(b, rec) end)
     local function same(item, rec)
         return item ~= nil and rec ~= nil and item:getFullType() == rec.t
     end

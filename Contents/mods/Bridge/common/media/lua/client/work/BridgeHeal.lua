@@ -199,8 +199,18 @@ end
 
 local scanAt, scanRed, scanVal = nil, nil, nil
 
+local function companionInjuryEnabled()
+    local ci = rawget(_G, "CompanionInjury")
+    if type(ci) == "table" then return true end
+    local pkg = rawget(_G, "swmzombietarget")
+    return type(pkg) == "table" and pkg.CompanionInjury ~= nil
+end
+
 function BridgeHeal.scan(red)
     if red == nil then return {} end
+    if red == Bridge.body and not companionInjuryEnabled() then
+        return {}
+    end
     local tick = Bridge.tick or 0
     if scanRed == red and scanAt ~= nil and tick - scanAt < 15 then return scanVal end
     local out = {}
@@ -219,7 +229,10 @@ function BridgeHeal.scan(red)
         end
     end
     pcall(function()
-        local parts = red:getBodyDamage():getBodyParts()
+        local bd = red:getBodyDamage()
+        if bd == nil then return end
+        local parts = bd:getBodyParts()
+        if parts == nil then return end
         for i = 0, parts:size() - 1 do
             local p = parts:get(i)
             local key, name = partName(p)
