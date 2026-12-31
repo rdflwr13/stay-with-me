@@ -252,6 +252,41 @@ local function bookMultForLevel(entry, lvl)
     return 1
 end
 
+local function readSeedAge()
+    local at = 0
+    pcall(function() at = tonumber(getGameTime():getWorldAgeHours()) or 0 end)
+    return at
+end
+
+-- Legacy saves tracked skill-book reading only in Bridge.store.bookXp (multiplier, upward-only)
+-- and the shared item alreadyReadPages field. Seed her booksRead entry from bookXp when it
+-- proves she read this book's skill/level to a milestone; never read the item field.
+local function seedSkillRead(rec, books, rkey, key, maxLvl, mult, pages)
+    if rec == nil or books == nil or rkey == nil or key == nil then return nil end
+    if pages <= 0 or maxLvl <= 0 or mult <= 0 then return nil end
+    local bx = nil
+    pcall(function() bx = BridgeData.bookXpOf(rec) end)
+    local be = bx ~= nil and bx[key] or nil
+    if type(be) ~= "table" then return nil end
+    local bm = tonumber(be.m)
+    local bmax = tonumber(be.max)
+    if bm == nil or bmax == nil or bm <= 0 or bmax ~= maxLvl then return nil end
+    local step = mult / 10
+    local steps = 0
+    if step > 0 then steps = math.floor(bm / step + 0.000001) end
+    if steps < 1 then return nil end
+    local pct = steps * 10
+    if pct > 100 then pct = 100 end
+    local done = pct >= 100
+    local p = done and pages or math.floor(pages * pct / 100)
+    if p < 1 then return nil end
+    local e = { p = p, at = readSeedAge(), done = done }
+    books[rkey] = e
+    BridgeSkills.dirty = true
+    print(string.format("[BridgeSkills] read seed key=%s pct=%d done=%s", tostring(rkey), pct, tostring(done)))
+    return e
+end
+
 function BridgeSkills.bookInfo(item)
     if item == nil then return nil end
     if type(item.getSkillTrained) ~= "function" then return nil end
@@ -283,9 +318,6 @@ function BridgeSkills.bookInfo(item)
     if type(item.getNumberOfPages) == "function" then
         pcall(function() pages = tonumber(item:getNumberOfPages()) or 0 end)
     end
-    if type(item.getAlreadyReadPages) == "function" then
-        pcall(function() read = tonumber(item:getAlreadyReadPages()) or 0 end)
-    end
     local mult = 1
     if entry ~= nil then
         mult = bookMultForLevel(entry, lvl)
@@ -295,12 +327,34 @@ function BridgeSkills.bookInfo(item)
         elseif lvl == 7 then idx = 4 elseif lvl == 9 then idx = 5 end
         mult = fallback.mults[idx] or 1
     end
+    local read, herDone = 0, false
+    local rec = Bridge.store
+    local rkey = BridgeSkills.readKey(item)
+    if rec ~= nil and rkey ~= nil and pages > 0 then
+        local books = BridgeData.booksReadOf(rec)
+        if books ~= nil then
+            local e = books[rkey]
+            if e == nil and key ~= nil then
+                e = seedSkillRead(rec, books, rkey, key, maxLvl, mult, pages)
+            end
+            if e ~= nil then
+                if e.done == true then
+                    read = pages
+                    herDone = true
+                else
+                    read = math.floor(tonumber(e.p) or 0)
+                    if read > pages then read = pages end
+                    if read >= pages then herDone = true end
+                end
+            end
+        end
+    end
     local status = "ok"
     if key == nil then
         status = "not_tracked"
     else
         local herLvl = BridgeSkills.level(key)
-        if pages > 0 and read >= pages then status = "read"
+        if pages > 0 and herDone then status = "read"
         elseif lvl > herLvl + 1 then status = "too_hard"
         elseif maxLvl < herLvl + 1 then status = "obsolete" end
     end
@@ -389,16 +443,22 @@ function BridgeSkills.litInfo(item)
         pcall(function() pages = tonumber(item:getNumberOfPages()) or 0 end)
     end
     local read = 0
-    if type(item.getAlreadyReadPages) == "function" then
-        pcall(function() read = tonumber(item:getAlreadyReadPages()) or 0 end)
-    end
     local status = "ok"
     local rec = Bridge.store
     if rec ~= nil then
         local books = BridgeData.booksReadOf(rec)
         local e = books ~= nil and books[key] or nil
-        if e ~= nil and (e.done == true or (pages > 0 and (tonumber(e.p) or 0) >= pages)) then
-            status = "read"
+        if e ~= nil then
+            if e.done == true then
+                read = pages
+                status = "read"
+            else
+                read = math.floor(tonumber(e.p) or 0)
+                if pages > 0 then
+                    if read > pages then read = pages end
+                    if read >= pages then status = "read" end
+                end
+            end
         end
     end
     return { book = true, kind = "lit", key = key, category = cat, pages = pages, read = read, status = status }

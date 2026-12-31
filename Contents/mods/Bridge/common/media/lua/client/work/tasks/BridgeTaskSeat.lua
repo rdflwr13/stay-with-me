@@ -1810,6 +1810,11 @@ function BridgeTask.readWriteProgress(readPages, done)
     local prev = books[BridgeTask.readKey]
     local p = math.floor(tonumber(readPages) or 0)
     local d = done == true or (prev ~= nil and prev.done == true)
+    local oldP = 0
+    if prev ~= nil then oldP = math.floor(tonumber(prev.p) or 0) end
+    if oldP > p then p = oldP end
+    local total = math.floor(tonumber(BridgeTask.readPages) or 0)
+    if d and total > p then p = total end
     books[BridgeTask.readKey] = { p = p, at = tonumber(at) or 0, done = d }
     if BridgeSkills ~= nil then BridgeSkills.dirty = true end
     print(string.format("[BridgeTask] read write key=%s p=%d done=%s", tostring(BridgeTask.readKey), p, tostring(d)))
@@ -1833,7 +1838,11 @@ function BridgeTask.readStartReading(body, book, posture)
     BridgeTask.readKind = (info ~= nil and info.kind == "lit") and "lit" or "skill"
     BridgeTask.readCategory = info ~= nil and info.category or nil
     if BridgeTask.readKind == "skill" then BridgeTask.readCategory = "skill" end
-    BridgeTask.readKey = info ~= nil and info.key or nil
+    local rkey = nil
+    if BridgeSkills ~= nil and type(BridgeSkills.readKey) == "function" then
+        pcall(function() rkey = BridgeSkills.readKey(book) end)
+    end
+    BridgeTask.readKey = rkey or (info ~= nil and info.key or nil)
     BridgeTask.readShort = (BridgeSkills ~= nil and type(BridgeSkills.isShort) == "function")
         and BridgeSkills.isShort(info) or false
     BridgeTask.readSayAt = nil
@@ -2143,14 +2152,10 @@ function BridgeTask.kinds.read.update(body)
         if milestone > (BridgeTask.readMilestone or 0) then
             BridgeTask.readMilestone = milestone
             local readPages = math.floor(pages * frac)
-            if type(book.setAlreadyReadPages) == "function" then
-                pcall(function() book:setAlreadyReadPages(readPages) end)
-            end
             pcall(function() Bridge.itemsChanged() end)
+            BridgeTask.readWriteProgress(readPages)
             if BridgeTask.readKind == "skill" then
                 BridgeTask.readApplyMult(book, frac)
-            else
-                BridgeTask.readWriteProgress(readPages)
             end
         end
         if not BridgeTask.readShort and (BridgeTask.readSayCount or 0) < 4 and frac < 0.85 then
@@ -2163,14 +2168,10 @@ function BridgeTask.kinds.read.update(body)
             end
         end
         if frac >= 1 then
-            if type(book.setAlreadyReadPages) == "function" then
-                pcall(function() book:setAlreadyReadPages(pages) end)
-            end
             pcall(function() Bridge.itemsChanged() end)
+            BridgeTask.readWriteProgress(pages, true)
             if BridgeTask.readKind == "skill" then
                 BridgeTask.readApplyMult(book, 1)
-            else
-                BridgeTask.readWriteProgress(pages, true)
             end
             print(string.format("[BridgeTask] read done key=%s kind=%s pages=%d",
                 tostring(BridgeTask.readKey), tostring(BridgeTask.readKind), tonumber(pages) or 0))

@@ -907,3 +907,9 @@
 2026-12-30T16:21:09-0500 mode=cooktrial selection=all passed=- failed=- skipped=- exit=141 wait=0.1 setup=4.4 boot=16.8 world=18.2 stopped=4.7 total=46.6
 2026-12-30T16:22:03-0500 mode=cooktrial selection=all passed=- failed=- skipped=- exit=141 wait=0.1 setup=4.1 boot=13.3 world=15.7 stopped=4.2 total=39.8
 2026-12-30T16:23:38-0500 mode=cooktrial selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=4.3 boot=17.6 world=23.2 run=29.0 quit=2.0 total=76.6
+2026-12-31T12:17:37-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=1 wait=0.1 setup=14.2 boot=36.3 world=38.3 stopped=4.1 total=96.5
+2026-12-31T12:19:11-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=5.1 boot=18.3 world=21.7 run=0.9 quit=1.9 total=48.4
+2026-12-31T12:20:46-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=4.7 boot=17.6 world=21.7 run=0.9 quit=1.4 total=47.1
+2026-12-31T12:22:09-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=4.2 boot=17.3 world=29.8 run=1.4 quit=2.8 total=57.1
+2026-12-31T12:27:00-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=0 wait=0.1 setup=14.8 boot=31.1 world=55.5 run=8.7 quit=3.2 total=114.6
+2026-12-31T12:28:46-0500 mode=readtrack selection=all passed=- failed=- skipped=- exit=0 wait=0.0 setup=7.0 boot=27.8 world=27.7 run=4.7 quit=2.4 total=70.6

@@ -54,7 +54,7 @@ elseif mode == "perftrial" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 elseif mode == "guntrial" then
     startLoc = { x = 10817, y = 10148, z = 0 }
-elseif mode == "injuryroll" or mode == "injurywound" or mode == "selftreat" or mode == "selfcare" or mode == "plushiehug" or mode == "llmorders" or mode == "llmlive" then
+elseif mode == "injuryroll" or mode == "injurywound" or mode == "selftreat" or mode == "selfcare" or mode == "plushiehug" or mode == "llmorders" or mode == "llmlive" or mode == "readtrack" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 elseif mode == "cooktrial" then
     startLoc = { x = 5721, y = 5722, z = 0 }
