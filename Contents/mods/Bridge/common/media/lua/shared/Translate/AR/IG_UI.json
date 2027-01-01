@@ -5846,5 +5846,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Error en la lista de voces: sin ID de solicitud",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Duración de caché de voz (días, 0 = para siempre)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Elimina los audios de voz en caché con más días que este valor. 0 conserva los archivos hasta el límite de 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raw)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raw)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "أحتاج إلى كومة جثث أولاً.",
+    "IGUI_NotAlone_Say_NotHome": "لست في المنزل.",
+    "IGUI_NotAlone_Say_NothingWorn": "لا أرتدي شيئاً من هذا القبيل.",
+    "IGUI_NotAlone_Say_NotAvailable": "لا أستطيع فعل ذلك الآن.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "أنا أفعل ذلك بالفعل.",
+    "IGUI_NotAlone_Say_NothingToDo": "لا شيء يحتاج إلى فعل الآن."
 }

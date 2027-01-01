@@ -4,12 +4,14 @@
 
 ## Existing Area Selection System (Mandatory)
 
-Area selection is already implemented and is the single entry point for every area job. It is `client/work/BridgeWorkSelect.lua` (1,637 lines, 55 functions). Every area job's targets come from one collector, called through one kind table.
+Area selection is already implemented and is the single entry point for every area job. It is `client/work/BridgeWorkSelect.lua`. Every area job's targets come from one collector, called through one kind table.
 
 | Axis | Owner |
 |---|---|
 | Selection UI and box | `UI` (`ISPanelJoypad`), `UI:new`, `UI:bounds`, `UI:prerender`, `UI:confirmSelection`, `UI:cancelSelection` |
-| Entry point | `BridgeWorkSelect.begin(playerObj, kind)` — per-kind `*_ENABLED` gate, then `UI:new` |
+| Entry point | `BridgeWorkSelect.begin(playerObj, kind)` — `BridgeWorkSelect.kindAllowed(kind)` per-kind `*_ENABLED` gate, then `UI:new` |
+| Automatic local entry | `BridgeWorkSelect.AUTO_KINDS` (kind → box side: cleanUp/clearPlants/moveCorpses/openings/lights 5, chopTree 3), `BridgeWorkSelect.startHere(kind)` — player-centered square (`BridgeData.owner():getCurrentSquare()`), `def.collect(rect)` only (no post-filter, no nearest-N), `noneSay`/`JobTooBig`/`NoCorpsePile`/`NotAvailable`/`Busy` gate speech, `def.destination` corpse-spot destination; refuses `"busy"` without touching an open drag-box UI; disabled when `BridgeTask == nil`/`ENABLED ~= 1` or `kindAllowed` false |
+| Shared launch tail | `BridgeWorkSelect.launch(kind, targets, dest)` — door preflight for `openDoors`/`closeDoors` (`JobDoorLocked`/`JobDoorBarricaded`/`def.noneSay`), `BridgeCar` inside + `startDoorTask`, `def.start` when present, otherwise `BridgeTask.start(kind, targets, dest)`; used by `UI:start` and `startHere` (caller sorts first) |
 | Kind table | `BridgeWorkSelect.kinds` — `collect`, `start`, `max`, `maxSide`, `min`, `noneSay`, `destination` |
 | Count and validity | `UI:countTargets` (per-box cache), `UI:valid`, `UI:quickValid`, `UI:start` |
 | Collectors | `treesIn`, `plantsIn`, `stainsIn`, `lootTargets`, `corpsesIn`, `hutchesIn`, `doorsIn`, `windowsIn`, `curtainsIn`, `lightsIn`, `troughsIn` |

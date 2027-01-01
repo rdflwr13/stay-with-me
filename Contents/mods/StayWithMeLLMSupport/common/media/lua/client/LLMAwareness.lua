@@ -110,6 +110,14 @@ local function itemDisplayCategory(it) return it:getDisplayCategory() end
 local function itemIsHidden(it) return it:isHidden() end
 local function wornItemByIndex(worn, i) return worn:getItemByIndex(i) end
 local function getHandItems(body) return body:getPrimaryHandItem(), body:getSecondaryHandItem() end
+local function itemRotten(it)
+    local v = false
+    pcall(function()
+        v = type(BridgeSocial) == "table" and type(BridgeSocial.itemRotten) == "function"
+            and BridgeSocial.itemRotten(it) == true
+    end)
+    return v
+end
 local function getPlayerNow() return getPlayer() end
 local function getSpecificPlayerNow() return getSpecificPlayer(0) end
 local function bridgeBodyNow() return Bridge.body end
@@ -1150,10 +1158,26 @@ function LLMAwareness.availabilityLine()
     pcall(function() busy = type(BridgeTask) == "table" and BridgeTask.active == true end)
     local body = nil
     pcall(function() body = Bridge.body end)
-    local noEat, noSmoke, noLighter = false, false, false
+    local noEat, onlyRottenEat, noSmoke, noLighter = false, false, false, false
+    local noCook, cookRotten = false, false
     if type(BridgeTask) == "table" and body ~= nil then
         pcall(function()
-            if type(BridgeTask.eatPick) == "function" then noEat = BridgeTask.eatPick(body) == nil end
+            if type(BridgeTask.eatPick) == "function" and BridgeTask.eatPick(body) == nil then
+                noEat = true
+                if type(BridgeInventoryScan) == "table" and type(BridgeInventoryScan.items) == "function" then
+                    local list = BridgeInventoryScan.items(body)
+                    if type(list) == "table" then
+                        for i = 1, #list do
+                            local it = list[i]
+                            if it ~= nil and itemRotten(it) then
+                                local food = false
+                                pcall(function() food = it:IsFood() == true end)
+                                if food then onlyRottenEat = true break end
+                            end
+                        end
+                    end
+                end
+            end
         end)
         pcall(function()
             if type(BridgeTask.smokePick) == "function" then
@@ -1162,6 +1186,24 @@ function LLMAwareness.availabilityLine()
                     noSmoke = true
                 elseif type(BridgeTask.smokeFireSource) == "function" then
                     noLighter = BridgeTask.smokeFireSource(body, pick.item) == nil
+                end
+            end
+        end)
+        pcall(function()
+            if BridgeTask.COOK_ENABLED == 1 and type(BridgeTask.cookPick) == "function"
+                    and BridgeTask.cookPick(body) == nil then
+                noCook = true
+                if type(BridgeTask.cookRefusal) == "function"
+                        and type(BridgeInventoryScan) == "table" and type(BridgeInventoryScan.items) == "function" then
+                    local list = BridgeInventoryScan.items(body)
+                    if type(list) == "table" then
+                        for i = 1, #list do
+                            local it = list[i]
+                            local why = nil
+                            if it ~= nil then pcall(function() why = BridgeTask.cookRefusal(it, body) end) end
+                            if why == "CookRotten" then cookRotten = true break end
+                        end
+                    end
                 end
             end
         end)
@@ -1177,6 +1219,36 @@ function LLMAwareness.availabilityLine()
         pcall(function() if type(fn) == "function" then left = tonumber(fn(st)) end end)
         if left ~= nil and left > 0 then return string.format("%.1fh", left) end
         return nil
+    end
+    if type(st) == "table" and type(BridgeData) == "table" and type(BridgeData.corpseSpotOf) == "function" then
+        local noCorpsePile = false
+        pcall(function() noCorpsePile = BridgeData.corpseSpotOf(st) == nil end)
+        if noCorpsePile then add("move corpses", "no corpse pile") end
+    end
+    local homeExists = false
+    pcall(function()
+        if type(BridgeHome) == "table" and type(BridgeHome.get) == "function" then
+            local raw = BridgeHome.get()
+            if type(raw) == "table" then
+                local cleaned = raw
+                if type(BridgeData) == "table" and type(BridgeData.cleanHome) == "function" then
+                    cleaned = BridgeData.cleanHome(raw)
+                end
+                homeExists = type(cleaned) == "table"
+            end
+        end
+    end)
+    if not homeExists then
+        add("home chores", "no home")
+    else
+        local atHome = false
+        pcall(function()
+            if body ~= nil and type(BridgeHome) == "table" and type(BridgeHome.contains) == "function" then
+                atHome = BridgeHome.contains(math.floor(body:getX()), math.floor(body:getY()),
+                    math.floor(body:getZ()), 3) == true
+            end
+        end)
+        if body ~= nil and not atHome then add("home chores", "not at home") end
     end
     if type(BridgeShower) == "table" then
         add("shower", hours(BridgeShower.cooldownLeft) or (busy and "busy" or nil))
@@ -1211,7 +1283,7 @@ function LLMAwareness.availabilityLine()
         local eatWhy = hours(BridgeTask.eatCooldownLeft)
         if eatWhy == nil then
             if busy then eatWhy = "busy"
-            elseif noEat then eatWhy = "no food" end
+            elseif noEat then eatWhy = onlyRottenEat and "only rotten food" or "no food" end
         end
         add("eat", eatWhy)
         local smokeWhy = hours(BridgeTask.smokeCooldownLeft)
@@ -1221,6 +1293,12 @@ function LLMAwareness.availabilityLine()
             elseif noLighter then smokeWhy = "no lighter" end
         end
         add("smoke", smokeWhy)
+        if BridgeTask.COOK_ENABLED == 1 then
+            local cookWhy = nil
+            if busy then cookWhy = "busy"
+            elseif noCook then cookWhy = cookRotten and "only rotten food" or "no cookable food" end
+            add("cook", cookWhy)
+        end
     end
     if #parts == 0 then return nil end
     return table.concat(parts, ", ")
@@ -1369,12 +1447,18 @@ local function inventoryLine(body)
         if it ~= nil and it ~= p and it ~= s and itemVisible(it) then
             local okType, t = pcall(itemType, it)
             if okType and t ~= nil then
-                if counts[t] == nil then
-                    counts[t] = 0
-                    names[t] = itemLabel(it) or t
-                    order[#order + 1] = t
+                local rotten = itemRotten(it)
+                local key = rotten and (t .. "|R") or t
+                if counts[key] == nil then
+                    counts[key] = 0
+                    local nm = itemLabel(it) or t
+                    if rotten and not string.find(string.lower(tostring(nm)), "rotten", 1, true) then
+                        nm = tostring(nm) .. " (Rotten)"
+                    end
+                    names[key] = nm
+                    order[#order + 1] = key
                 end
-                counts[t] = counts[t] + 1
+                counts[key] = counts[key] + 1
                 total = total + 1
             end
         end

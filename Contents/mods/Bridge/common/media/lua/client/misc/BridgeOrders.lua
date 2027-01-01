@@ -13,7 +13,9 @@ BridgeOrders.USAGE = {
     gun = "gun <Type> | gun off",
     guns = "guns [use on|off] [reserve free|conserve|emergency] [melee on|off] [reload on|off] [mags on|off]",
     unwear = "unwear <Type>",
+    takeoff = "takeoff <slot>",
     giveback = "giveback <Type> [count]",
+    jobhere = "jobhere <kind>",
     torch = "torch off|auto",
     distance = "distance close|far <tiles>",
     autoclose = "autoclose follow|work off|opened|all",
@@ -273,6 +275,92 @@ function BridgeOrders.unwear(parts)
     local ok, err = pcall(BridgeInventory.unwear, b, item)
     if not ok then return "unwear failed: " .. tostring(err) end
     return "unwear: " .. parts[3]
+end
+
+
+BridgeOrders.SLOTS = {
+    hat = { "HAT", "FULL_HAT", "JACKET_HAT", "JACKET_HAT_BULKY", "SWEATER_HAT" },
+    outer = { "JACKET", "JACKET_BULKY", "JACKET_DOWN", "JACKET_SUIT" },
+    top = { "SHIRT", "SHORT_SLEEVE_SHIRT", "TSHIRT", "TANK_TOP", "SWEATER", "JERSEY", "TORSO1",
+        "FULL_TOP", "TORSO_EXTRA", "TORSO_EXTRA_VEST", "TORSO_EXTRA_VEST_BULLET" },
+    legs = { "PANTS", "PANTS_SKINNY", "PANTS_EXTRA", "SHORT_PANTS", "SHORTS_SHORT", "SKIRT", "LONG_SKIRT",
+        "LEGS1", "LEGS5", "TORSO1LEGS1" },
+    shoes = { "SHOES", "SOCKS" },
+    gloves = { "HANDS", "HANDS_LEFT", "HANDS_RIGHT" },
+    face = { "EYES", "LEFT_EYE", "RIGHT_EYE", "MASK", "MASK_EYES", "MASK_FULL", "NOSE" },
+    neck = { "NECK", "SCARF", "NECKLACE", "NECKLACE_LONG", "GORGET" },
+    full = { "FULL_SUIT", "FULL_SUIT_HEAD", "FULL_SUIT_HEAD_SCBA", "FULL_ROBE", "DRESS", "LONG_DRESS",
+        "BOILERSUIT", "SCBA", "BODY_COSTUME" },
+    all = {},
+}
+
+function BridgeOrders.takeoff(parts)
+    local slot = parts[3]
+    if slot == nil or BridgeOrders.SLOTS[slot] == nil then return usage("takeoff") end
+    local b = body()
+    if b == nil then return "takeoff: no body" end
+    if BridgeInventory == nil or type(BridgeInventory.unwear) ~= "function" then
+        return "takeoff: not loaded"
+    end
+    local snapshot = {}
+    pcall(function()
+        local worn = b:getWornItems()
+        if worn == nil then return end
+        for i = 0, worn:size() - 1 do
+            local it = worn:getItemByIndex(i)
+            if it ~= nil then snapshot[#snapshot + 1] = it end
+        end
+    end)
+    local wanted = nil
+    if slot ~= "all" then
+        wanted = {}
+        local names = BridgeOrders.SLOTS[slot]
+        for i = 1, #names do
+            local loc = nil
+            pcall(function() loc = ItemBodyLocation[names[i]] end)
+            if loc ~= nil then wanted[#wanted + 1] = loc end
+        end
+    end
+    local selected = {}
+    for i = 1, #snapshot do
+        local it = snapshot[i]
+        local clothing = false
+        pcall(function() clothing = b:isEquippedClothing(it) == true end)
+        if clothing then
+            local match = slot == "all"
+            if not match and wanted ~= nil then
+                local loc = nil
+                pcall(function() loc = it:getBodyLocation() end)
+                if loc ~= nil then
+                    for j = 1, #wanted do
+                        if loc == wanted[j] then
+                            match = true
+                            break
+                        end
+                    end
+                end
+            end
+            if match then selected[#selected + 1] = it end
+        end
+    end
+    if #selected == 0 then
+        if Bridge ~= nil and type(Bridge.speak) == "function" then pcall(Bridge.speak, "NothingWorn") end
+        return "takeoff " .. tostring(slot) .. ": nothing worn"
+    end
+    for i = 1, #selected do
+        pcall(BridgeInventory.unwear, b, selected[i])
+    end
+    return "takeoff " .. tostring(slot) .. ": " .. tostring(#selected) .. " removed"
+end
+
+
+function BridgeOrders.jobhere(parts)
+    local kind = parts[3]
+    if kind == nil or BridgeWorkSelect == nil or type(BridgeWorkSelect.AUTO_KINDS) ~= "table"
+            or BridgeWorkSelect.AUTO_KINDS[kind] == nil then
+        return usage("jobhere")
+    end
+    return BridgeWorkSelect.startHere(kind)
 end
 
 

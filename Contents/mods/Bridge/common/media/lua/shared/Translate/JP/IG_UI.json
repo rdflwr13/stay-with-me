@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "声の一覧の取得失敗: リクエストIDがありません",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "音声キャッシュの保存期間（日、0 = 無期限）",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "この日数より古い音声キャッシュを削除します。0 なら200ファイルの上限まで残します。",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（生データ）"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（生データ）",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

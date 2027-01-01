@@ -269,7 +269,7 @@ function LLMAgent.onResult(id, ok, text)
                     released = true
                     if Bridge ~= nil and type(Bridge.markSpeech) == "function" then pcall(Bridge.markSpeech) end
                     LLMBridge.say(text)
-                    if runOrder then pcall(LLMOrders.execute, orderToken) end
+                    if runOrder then pcall(LLMOrders.execute, orderToken, true) end
                 end
                 if type(LLMVoice) == "table" and type(LLMVoice.say) == "function" then
                     LLMVoice.say("chat", text, release, tone)

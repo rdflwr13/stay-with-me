@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "取得聲音清單失敗：沒有請求 ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "語音快取保留時間（天，0 = 永久）",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "刪除超過這個天數的語音快取。0 表示保留，直到達到 200 個檔案的上限。",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

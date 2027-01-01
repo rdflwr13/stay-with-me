@@ -176,7 +176,7 @@ end
 local function lineShown()
     if type(Bridge) ~= "table" then return true end
     local where = Bridge.lastSpokeWhere
-    return where ~= "quiet" and where ~= "grace" and where ~= "blocked"
+    return where ~= "quiet" and where ~= "grace" and where ~= "blocked" and where ~= "suppressed"
 end
 
 function LLMVoice.writeResponse(text)
@@ -746,6 +746,15 @@ function LLMVoice.installSpeechHook()
     end
     local raw = LLMVoice.rawSpeakText
     local wrapped = function(text, opts)
+        if type(LLMOrders) == "table" and type(LLMOrders.suppressBridgeSpeech) == "function"
+                and LLMOrders.suppressBridgeSpeech() then
+            if type(Bridge) == "table" then
+                Bridge.lastSpokeText = tostring(text)
+                Bridge.lastSpokeWhere = "suppressed"
+                Bridge.lastSpokeShown = false
+            end
+            return text
+        end
         local held = false
         if (LLMVoice.autoSuppress or 0) <= 0 then
             local kind = (opts ~= nil and opts.kind) or "line"

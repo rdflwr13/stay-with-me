@@ -10,6 +10,7 @@ require "StayWithMe/BridgePlushieHugTrial"
 require "StayWithMe/BridgeCookTrial"
 require "StayWithMe/BridgeLLMTrial"
 require "StayWithMe/BridgeReadTrial"
+require "StayWithMe/BridgeTaskOrdersTrial"
 
 -- Keep Stay With Me's startup popups out of harness runs: the changelog/news window and the
 -- "zombies are disabled" warning (the harness test world has no zombie spawns).
@@ -58,6 +59,7 @@ PZHarness.register({
         llmorders = { run = function(selection, done) BridgeLLMTrial.run(done) end },
         llmlive = { run = function(selection, done) BridgeLLMTrial.runLive(done) end },
         readtrack = { run = function(selection, done) BridgeReadTrial.run(done) end },
+        taskorders = { run = function(selection, done) BridgeTaskOrdersTrial.run(done) end },
         trialcornered = { run = function(selection, done) BridgeTrial.run(done, 3, false, false, false, true) end },
         trialcorneredonewall = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, true) end },
         trialcornered2 = { run = function(selection, done) BridgeTrial.run(done, 6, false, false, false, false, false, false, false, false, true) end },

@@ -8,6 +8,9 @@ local Trial = BridgeLLMTrial
 local TAG = "BRIDGE_LLM_ORDERS"
 local PLAYER_X, PLAYER_Y, PLAYER_Z = 10817, 10148, 0
 local BRIDGE_X, BRIDGE_Y = 10821, 10148
+-- --llmorders runs inside the pinned Muldraugh house fixture so home-grid checks use a real house.
+local ORDERS_X, ORDERS_Y, ORDERS_Z = 5721, 5722, 0
+local ORDERS_BX, ORDERS_BY = 5720, 5722
 local SPAWN_TIMEOUT_MS = 15000
 local ENABLE_TIMEOUT_MS = 20000
 local DISPATCH_TIMEOUT_MS = 8000
@@ -34,6 +37,47 @@ local COOLDOWN_TOKENS = {
 
 local LIVE_TAG = "BRIDGE_LLM_LIVE"
 local activeTag = TAG
+
+local EXPECTED_TOTAL = 86
+local NEW_TOKEN_CMDS = {
+    doors_follow_off = "autoclose follow off", doors_follow_opened = "autoclose follow opened",
+    doors_follow_all = "autoclose follow all", doors_work_off = "autoclose work off",
+    doors_work_opened = "autoclose work opened", doors_work_all = "autoclose work all",
+    weapon_off = "weapon off", gun_off = "gun off", read_stop = "read stop",
+    take_off_hat = "takeoff hat", take_off_outer = "takeoff outer", take_off_top = "takeoff top",
+    take_off_legs = "takeoff legs", take_off_shoes = "takeoff shoes", take_off_gloves = "takeoff gloves",
+    take_off_face = "takeoff face", take_off_neck = "takeoff neck", take_off_full = "takeoff full",
+    take_off_all = "takeoff all",
+    clean = "jobhere cleanUp", clear_plants = "jobhere clearPlants", chop = "jobhere chopTree",
+    move_corpses = "jobhere moveCorpses", open_doors = "jobhere openDoors", close_doors = "jobhere closeDoors",
+    open_windows = "jobhere openWindows", close_windows = "jobhere closeWindows",
+    open_curtains = "jobhere openCurtains", close_curtains = "jobhere closeCurtains",
+    lights_on = "jobhere lightsOn", lights_off = "jobhere lightsOff",
+    clean_house = "chores do clean", tidy_yard = "chores do yard", chop_home = "chores do chop",
+    close_windows_home = "chores do closeWindows", close_curtains_home = "chores do closeCurtains",
+    move_corpses_home = "chores do corpses", do_chores = "chores do next",
+}
+local NEW_GROUPS = { "Doors", "Gear/reading", "Clothing", "Jobs here", "Home chores" }
+
+local function houseDefRectAt(x, y, z)
+    local sq = getCell():getGridSquare(x, y, z)
+    if sq == nil then return nil end
+    local b = nil
+    pcall(function() b = sq:getBuilding() end)
+    local def = nil
+    if b ~= nil then pcall(function() def = b:getDef() end) end
+    if def == nil then return nil end
+    local rect = { z = z }
+    pcall(function()
+        rect.x = tonumber(def:getX())
+        rect.y = tonumber(def:getY())
+        rect.w = tonumber(def:getW())
+        rect.h = tonumber(def:getH())
+        rect.id = tostring(def:getIDString())
+    end)
+    if rect.x == nil or rect.y == nil or rect.w == nil or rect.h == nil then return nil end
+    return rect
+end
 
 local function logLine(text)
     print(activeTag .. " " .. tostring(text))
@@ -137,21 +181,46 @@ end
 local function catalogChecks(checks)
     local safe = (Bridge.CFG or {}).SAFE_COMMANDS or {}
     local defs = LLMOrders.DEFS or {}
-    local mapOk, allowedOk = true, true
-    local missing, offenders = {}, {}
+    local mapOk, allowedOk, hintOk = true, true, true
+    local missing, offenders, hintBad = {}, {}, {}
+    local byToken, groups, carryGroup = {}, {}, nil
     for i = 1, #defs do
         local def = defs[i]
+        byToken[def.token] = def
+        if def.group ~= nil then carryGroup = def.group end
+        if carryGroup ~= nil then groups[carryGroup] = true end
         local got = LLMOrders.commandFor(def.token)
         if got ~= def.cmd then mapOk = false missing[#missing + 1] = tostring(def.token) end
+        if type(def.hint) ~= "string" or def.hint == "" or type(carryGroup) ~= "string" or carryGroup == "" then
+            hintOk = false hintBad[#hintBad + 1] = tostring(def.token)
+        end
         local word = firstWord(def.cmd)
         if safe[word] ~= true then allowedOk = false offenders[#offenders + 1] = word end
     end
     addCheck(checks, "catalog_size", #defs > 0, "tokens=" .. #defs)
+    addCheck(checks, "catalog_count", #defs == EXPECTED_TOTAL, "tokens=" .. #defs .. " expected=" .. EXPECTED_TOTAL)
     addCheck(checks, "catalog_map", mapOk,
         mapOk and ("all " .. #defs .. " tokens map") or ("bad=" .. table.concat(missing, ",")))
+    addCheck(checks, "catalog_hints", hintOk,
+        hintOk and "all tokens have group and hint" or ("bad=" .. table.concat(hintBad, ",")))
+    local newBad = {}
+    for token, cmd in pairs(NEW_TOKEN_CMDS) do
+        local def = byToken[token]
+        if def == nil or def.cmd ~= cmd or LLMOrders.commandFor(token) ~= cmd then newBad[#newBad + 1] = token end
+    end
+    addCheck(checks, "catalog_new_tokens", #newBad == 0,
+        #newBad == 0 and "all new tokens map" or ("bad=" .. table.concat(newBad, ",")))
+    local newGroupBad = {}
+    for i = 1, #NEW_GROUPS do
+        if not groups[NEW_GROUPS[i]] then newGroupBad[#newGroupBad + 1] = NEW_GROUPS[i] end
+    end
+    addCheck(checks, "catalog_new_groups", #newGroupBad == 0,
+        #newGroupBad == 0 and table.concat(NEW_GROUPS, ",") or ("missing=" .. table.concat(newGroupBad, ",")))
     addCheck(checks, "catalog_safe_allowed", allowedOk,
         allowedOk and "all first words in SAFE_COMMANDS" or ("blocked=" .. table.concat(offenders, ",")))
     addCheck(checks, "safe_car", safe["car"] == true, "Bridge.CFG.SAFE_COMMANDS.car=" .. tostring(safe["car"]))
+    addCheck(checks, "safe_new_commands", safe["jobhere"] == true and safe["takeoff"] == true,
+        "jobhere=" .. tostring(safe["jobhere"]) .. " takeoff=" .. tostring(safe["takeoff"]))
 end
 
 local function promptChecks(checks)
@@ -159,16 +228,42 @@ local function promptChecks(checks)
     local block = nil
     pcall(function() block = LLMOrders.block() end)
     if type(block) ~= "string" then block = "" end
-    local missingTok = {}
+    local missingTok, dupTok, seen = {}, {}, {}
     for i = 1, #defs do
-        if string.find(block, defs[i].token .. " (", 1, true) == nil then
-            missingTok[#missingTok + 1] = defs[i].token
+        local token = defs[i].token
+        if string.find(block, token .. " (", 1, true) == nil then
+            missingTok[#missingTok + 1] = token
         end
+        if seen[token] then dupTok[#dupTok + 1] = token end
+        seen[token] = true
     end
     local syntaxOk = string.find(block, "<<ORDER", 1, true) ~= nil
     addCheck(checks, "prompt_block", syntaxOk and #missingTok == 0,
         "syntax=" .. tostring(syntaxOk) .. " tokens=" .. #defs
         .. (#missingTok > 0 and (" missing=" .. table.concat(missingTok, ",")) or ""))
+    addCheck(checks, "prompt_no_dup_tokens", #dupTok == 0,
+        #dupTok == 0 and "unique tokens=" .. #defs or ("dup=" .. table.concat(dupTok, ",")))
+    local groupBad = {}
+    for i = 1, #NEW_GROUPS do
+        if string.find(block, NEW_GROUPS[i] .. ":", 1, true) == nil then
+            groupBad[#groupBad + 1] = NEW_GROUPS[i]
+        end
+    end
+    local nilGroups = string.find(block, "nil:", 1, true) ~= nil
+    addCheck(checks, "prompt_groups", #groupBad == 0 and not nilGroups,
+        (#groupBad == 0 and table.concat(NEW_GROUPS, ",") or ("missing=" .. table.concat(groupBad, ",")))
+        .. " nil_groups=" .. tostring(nilGroups))
+    local examplesOk = string.find(block, "Take off your hat.", 1, true) ~= nil
+        and string.find(block, "<<ORDER take_off_hat>>", 1, true) ~= nil
+        and string.find(block, "<<ORDER clean>>", 1, true) ~= nil
+        and string.find(block, "<<ORDER clean_house>>", 1, true) ~= nil
+    addCheck(checks, "prompt_examples", examplesOk, "hat_clean_house=" .. tostring(examplesOk))
+    local refusalOk = string.find(block, "refused out loud", 1, true) ~= nil
+        and string.find(block, "never claim the task is finished", 1, true) ~= nil
+    addCheck(checks, "prompt_refusal_rule", refusalOk, "rule=" .. tostring(refusalOk))
+    local scopeOk = string.find(block, "around the player", 1, true) ~= nil
+        and string.find(block, "at home", 1, true) ~= nil
+    addCheck(checks, "prompt_scope_hints", scopeOk, "player_and_home=" .. tostring(scopeOk))
 end
 
 local function parserChecks(checks)
@@ -226,6 +321,32 @@ local function stateCheck(token)
     local st = Bridge.store
     local function cmp(label, actual, want)
         return label .. "=" .. tostring(actual) .. " want=" .. tostring(want), actual == want
+    end
+    local doorTok = {
+        doors_follow_off = { "follow", "off" }, doors_follow_opened = { "follow", "opened" },
+        doors_follow_all = { "follow", "all" }, doors_work_off = { "work", "off" },
+        doors_work_opened = { "work", "opened" }, doors_work_all = { "work", "all" },
+    }
+    if doorTok[token] ~= nil then
+        local which, mode = doorTok[token][1], doorTok[token][2]
+        local actual = nil
+        if which == "follow" then actual = BridgeData.followDoorModeOf(st)
+        else actual = BridgeData.workDoorModeOf(st) end
+        return cmp("Bridge.store." .. which .. "DoorMode", actual, mode)
+    end
+    if token == "weapon_off" then
+        local assigned = BridgeWeapon ~= nil and type(BridgeWeapon.assigned) == "function"
+            and BridgeWeapon.assigned(Bridge.body) or nil
+        return cmp("weapon.assigned", assigned ~= nil, false)
+    end
+    if token == "gun_off" then
+        local assigned = BridgeGunfight ~= nil and type(BridgeGunfight.assignedItem) == "function"
+            and BridgeGunfight.assignedItem(Bridge.body) or nil
+        return cmp("gun.assigned", assigned ~= nil, false)
+    end
+    if token == "read_stop" then
+        local reading = BridgeTask ~= nil and BridgeTask.active == true and BridgeTask.kind == "read"
+        return cmp("task.reading", reading, false)
     end
     if token == "follow" then return cmp("Bridge.mode", Bridge.mode, "follow") end
     if token == "wait" then return cmp("Bridge.mode", Bridge.mode, "wait") end
@@ -492,6 +613,123 @@ local function cooldownPromptCheck(checks)
     addCheck(checks, "awareness_restored", restored, "mode=" .. tostring(orig))
 end
 
+local function awarenessJobsCheck(checks)
+    local origMode = Bridge ~= nil and Bridge.mode or nil
+    local origAware = tonumber(LLMConfig.get("awarenessMode")) or 6
+    local origHome = BridgeHome ~= nil and BridgeHome.get() or nil
+    local origSpot = BridgeData ~= nil and BridgeData.corpseSpotOf(Bridge.store) or nil
+    local function has(text, needle)
+        return type(text) == "string" and string.find(text, needle, 1, true) ~= nil
+    end
+    local okOn = setAwarenessMode(6)
+    local body = nil
+    pcall(function() body = Bridge.body end)
+    local origX, origY, origZ = nil, nil, nil
+    if body ~= nil then
+        pcall(function() origX, origY, origZ = body:getX(), body:getY(), body:getZ() end)
+    end
+    local function moveBody(x, y, z)
+        if body == nil then return end
+        pcall(function()
+            local sq = getCell():getGridSquare(x, y, z)
+            if sq == nil then return end
+            body:setX(x + 0.5)
+            body:setY(y + 0.5)
+            body:setZ(z)
+            body:setLastX(x + 0.5)
+            body:setLastY(y + 0.5)
+            body:setLastZ(z)
+            body:setCurrentSquareFromPosition(x + 0.5, y + 0.5, z)
+        end)
+    end
+    local house = houseDefRectAt(5721, 5722, 0)
+    local houseOk = house ~= nil and house.w >= 4 and house.h >= 4 and house.w <= 50 and house.h <= 50
+    local function setHouseHome()
+        if not houseOk then return end
+        pcall(function()
+            Bridge.run(string.format("0 home set %d %d %d %d %d", house.x, house.y, 0, house.w, house.h))
+        end)
+    end
+    -- inside the house on the house home grid while following: no home-chore reason
+    if houseOk then setHouseHome() end
+    moveBody(5720, 5722, 0)
+    pcall(function() Bridge.run("0 corpsespot clear") end)
+    pcall(function() Bridge.setMode("follow") end)
+    local availA = nil
+    pcall(function() availA = LLMAwareness.availabilityLine() end)
+    local blockA = nil
+    pcall(function() blockA = LLMAwareness.build() end)
+    local ordersA = nil
+    pcall(function() ordersA = LLMOrders.block() end)
+    local atHomeOk = has(availA, "move corpses (no corpse pile)") and not has(availA, "home chores (")
+    local notYetA = has(blockA, "Not yet:") and has(blockA, "move corpses (no corpse pile)")
+        and not has(blockA, "home chores (")
+    local noFallbackA = not has(ordersA, "Not available yet")
+    addCheck(checks, "awareness_jobs_at_home_follow", okOn and houseOk and atHomeOk and notYetA and noFallbackA,
+        "house=" .. tostring(houseOk) .. " set=" .. tostring(okOn) .. " avail=" .. tostring(availA)
+        .. " status=" .. tostring(notYetA) .. " no_fallback=" .. tostring(noFallbackA))
+    -- companion outside the house home grid while following: both reasons appear
+    moveBody(5722, 5716, 0)
+    pcall(function() Bridge.run("0 corpsespot clear") end)
+    pcall(function() Bridge.setMode("follow") end)
+    local availN = nil
+    pcall(function() availN = LLMAwareness.availabilityLine() end)
+    local blockN = nil
+    pcall(function() blockN = LLMAwareness.build() end)
+    local reasonsN = has(availN, "move corpses (no corpse pile)") and has(availN, "home chores (not at home)")
+    local notYetN = has(blockN, "Not yet:") and has(blockN, "move corpses (no corpse pile)")
+        and has(blockN, "home chores (not at home)")
+    addCheck(checks, "awareness_jobs_not_at_home", houseOk and reasonsN and notYetN,
+        "avail=" .. tostring(availN) .. " status=" .. tostring(notYetN))
+    -- companion inside house home grid, mode home, corpse spot set -> reasons disappear
+    moveBody(5720, 5722, 0)
+    if houseOk then setHouseHome() end
+    pcall(function() Bridge.run("0 corpsespot set 10820 10148 0 1 1") end)
+    pcall(function() Bridge.setMode("home") end)
+    local availB = nil
+    pcall(function() availB = LLMAwareness.availabilityLine() end)
+    local goneB = not has(availB, "move corpses (no corpse pile)") and not has(availB, "home chores (")
+        and not has(availB, "home chores (not at home)") and not has(availB, "home chores (no home)")
+    addCheck(checks, "awareness_jobs_cleared", houseOk and goneB, "avail=" .. tostring(availB))
+    -- awareness off, companion outside house home grid: fallback carries both and the no-tag guard
+    moveBody(5722, 5716, 0)
+    pcall(function() Bridge.run("0 corpsespot clear") end)
+    if houseOk then setHouseHome() end
+    pcall(function() Bridge.setMode("follow") end)
+    local okOff = setAwarenessMode(1)
+    local ordersOff = nil
+    pcall(function() ordersOff = LLMOrders.block() end)
+    local blockOffAware = nil
+    pcall(function() blockOffAware = LLMAwareness.build() end)
+    local fallbackOk = has(ordersOff, "Not available yet:")
+        and has(ordersOff, "move corpses (no corpse pile)") and has(ordersOff, "home chores (not at home)")
+        and has(ordersOff, "do not add an <<ORDER ...>> tag")
+    addCheck(checks, "awareness_jobs_off_fallback",
+        okOff and houseOk and blockOffAware == nil and fallbackOk and not has(ordersOff, "Not yet:"),
+        "set=" .. tostring(okOff) .. " awareness_block=" .. tostring(blockOffAware == nil)
+        .. " fallback=" .. tostring(fallbackOk))
+    if body ~= nil and origX ~= nil then moveBody(math.floor(origX), math.floor(origY), math.floor(origZ)) end
+    -- restore awareness, home, spot, mode
+    setAwarenessMode(origAware)
+    pcall(function()
+        if origHome ~= nil then
+            Bridge.run(string.format("0 home set %d %d %d %d %d", origHome.x, origHome.y,
+                tonumber(origHome.z) or 0, origHome.w, origHome.h))
+        else
+            Bridge.run("0 home clear")
+        end
+    end)
+    pcall(function()
+        if origSpot ~= nil then
+            Bridge.run(string.format("0 corpsespot set %d %d %d %d %d", origSpot.x, origSpot.y,
+                tonumber(origSpot.z) or 0, tonumber(origSpot.w) or 1, tonumber(origSpot.h) or 1))
+        else
+            Bridge.run("0 corpsespot clear")
+        end
+    end)
+    if origMode ~= nil then pcall(function() Bridge.setMode(origMode) end) end
+end
+
 local function giveCooldownItems(state)
     local body = Bridge.body
     if body == nil then return end
@@ -709,7 +947,7 @@ function Trial.run(done)
             return
         end
         protectPlayer(p)
-        pcall(function() PZHarness.Fixtures.teleportToMiddle(p, PLAYER_X, PLAYER_Y, PLAYER_Z) end)
+        pcall(function() PZHarness.Fixtures.teleportToMiddle(p, ORDERS_X, ORDERS_Y, ORDERS_Z) end)
         if BridgePregame ~= nil then BridgePregame.gaveUp = true end
         if BridgeNews ~= nil then BridgeNews.DELAY_TICKS = 0 BridgeNews.timer = 0 end
         if BridgeWarn ~= nil then
@@ -722,10 +960,10 @@ function Trial.run(done)
             Bridge.store.want = true
         end
         pcall(function() Bridge.setMode("follow") end)
-        local okCall, callRes = pcall(function() return Bridge.spawnZombie(BRIDGE_X, BRIDGE_Y, PLAYER_Z) end)
+        local okCall, callRes = pcall(function() return Bridge.spawnZombie(ORDERS_BX, ORDERS_BY, ORDERS_Z) end)
         state.spawnCall = okCall and tostring(callRes) or ("error " .. tostring(callRes))
         logLine(string.format("STAGE setup player=%d,%d,%d bridge=%d,%d spawn=%s",
-            PLAYER_X, PLAYER_Y, PLAYER_Z, BRIDGE_X, BRIDGE_Y, state.spawnCall))
+            ORDERS_X, ORDERS_Y, ORDERS_Z, ORDERS_BX, ORDERS_BY, state.spawnCall))
         setPhase("wait_body", 100)
     end
 
@@ -764,6 +1002,7 @@ function Trial.run(done)
     handlers.det = function()
         deterministicChecks(state.checks)
         optionChecks(state.checks)
+        awarenessJobsCheck(state.checks)
         setPhase("cooldown", 0)
     end
 
@@ -910,6 +1149,7 @@ local function livePromptFailed(state, prompt, now, status)
     L.idx = L.idx + 1
     L.attempt = 1
     L.armed = false
+    L.stageAttempt = nil
     return "running"
 end
 
@@ -930,11 +1170,625 @@ local function liveRefusalState(prompt, state)
     return (not taskActive) and cdLeft > 0 and itemOk, taskActive, cdLeft, itemOk
 end
 
+local LIVE_HAT = "Base.Hat_BaseballCap"
+local LIVE_HOME = { x = 10815, y = 10146, z = 0, w = 8, h = 5 }
+local LIVE_HOME_FAR = { x = 10830, y = 10138, z = 0, w = 6, h = 5 }
+local LIVE_LIGHT = { px = 5721, py = 5722, pz = 0, sx = 5721, sy = 5720, bx = 5721, by = 5723 }
+local LIVE_STAGE_TIMEOUT_MS = 30000
+
+local function liveMoveChar(ch, x, y, z)
+    if ch == nil then return false end
+    local ok = pcall(function()
+        ch:teleportTo(x, y, z)
+        ch:setX(x + 0.5)
+        ch:setY(y + 0.5)
+        ch:setLastX(x + 0.5)
+        ch:setLastY(y + 0.5)
+        ch:setLastZ(z)
+        ch:setCurrentSquareFromPosition(x + 0.5, y + 0.5, z)
+    end)
+    return ok
+end
+
+local function liveFindObj(x, y, z, cls)
+    local sq = getCell():getGridSquare(x, y, z)
+    if sq == nil then return nil end
+    local found = nil
+    local function scan(list)
+        if found ~= nil or list == nil then return end
+        for i = 0, list:size() - 1 do
+            local o = list:get(i)
+            if o ~= nil and instanceof(o, cls) then found = o return end
+        end
+    end
+    pcall(function() scan(sq:getObjects()) end)
+    pcall(function() scan(sq:getSpecialObjects()) end)
+    pcall(function() scan(sq:getWorldObjects()) end)
+    return found
+end
+
+local function liveClearAshSquares(state)
+    local list = state.ashSquares or {}
+    for i = 1, #list do
+        local rec = list[i]
+        local sq = getCell():getGridSquare(rec.x, rec.y, rec.z)
+        if sq ~= nil then
+            local doomed = {}
+            pcall(function()
+                local objs = sq:getObjects()
+                for j = 0, objs:size() - 1 do
+                    local o = objs:get(j)
+                    if o ~= nil then
+                        local name = nil
+                        pcall(function() name = o:getSprite():getName() end)
+                        if type(name) == "string" and string.find(name, "floors_burnt_01", 1, true) ~= nil then
+                            doomed[#doomed + 1] = o
+                        end
+                    end
+                end
+            end)
+            for j = 1, #doomed do
+                local o = doomed[j]
+                pcall(function() triggerEvent("OnObjectAboutToBeRemoved", o) end)
+                pcall(function() sq:RemoveTileObject(o) end)
+                pcall(function() sq:getObjects():remove(o) end)
+                pcall(function() o:removeFromWorld() end)
+            end
+            if #doomed > 0 then
+                pcall(function() sq:RecalcProperties() end)
+                pcall(function() sq:RecalcAllWithNeighbours(true) end)
+            end
+        end
+    end
+    state.ashSquares = {}
+    if BridgeWorkSelect ~= nil and type(BridgeWorkSelect.clearChunks) == "function" then
+        pcall(BridgeWorkSelect.clearChunks)
+    end
+end
+
+local function liveStageAshAtPlayer(state)
+    local p = nil
+    pcall(function() p = BridgeData.owner() end)
+    local sq = nil
+    if p ~= nil then pcall(function() sq = p:getCurrentSquare() end) end
+    if sq == nil then return false end
+    pcall(function() sq:addAshes() end)
+    state.ashSquares = state.ashSquares or {}
+    state.ashSquares[#state.ashSquares + 1] = { x = sq:getX(), y = sq:getY(), z = sq:getZ() }
+    if BridgeWorkSelect ~= nil and type(BridgeWorkSelect.clearChunks) == "function" then
+        pcall(BridgeWorkSelect.clearChunks)
+    end
+    return true
+end
+
+local function liveFindContainer(rect)
+    if rect == nil then return nil end
+    local list = nil
+    pcall(function()
+        list = BridgeWorkSelect.lootTargets({
+            x1 = rect.x, y1 = rect.y, x2 = rect.x + rect.w - 1, y2 = rect.y + rect.h - 1, z = rect.z or 0,
+        }, 80)
+    end)
+    for i = 1, #(list or {}) do
+        if list[i] ~= nil and list[i].cont ~= nil then return list[i].cont, list[i] end
+    end
+    return nil, nil
+end
+
+local function liveContainerAdd(state, cont, fullType)
+    if cont == nil then return nil end
+    local item = nil
+    pcall(function() item = cont:AddItem(fullType) end)
+    if item ~= nil then
+        state.liveContainerItems = state.liveContainerItems or {}
+        state.liveContainerItems[#state.liveContainerItems + 1] = item
+        if type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
+        if BridgeHomeCache ~= nil and type(BridgeHomeCache.invalidate) == "function" then
+            pcall(BridgeHomeCache.invalidate, "live")
+        end
+        if BridgeWorkSelect ~= nil and type(BridgeWorkSelect.clearChunks) == "function" then
+            pcall(BridgeWorkSelect.clearChunks)
+        end
+    end
+    return item
+end
+
+local function liveRemoveContainerItems(state)
+    for i = 1, #(state.liveContainerItems or {}) do
+        local item = state.liveContainerItems[i]
+        if item ~= nil then
+            pcall(function()
+                local c = item:getContainer()
+                if c ~= nil then c:Remove(item) end
+            end)
+        end
+    end
+    state.liveContainerItems = {}
+    if type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
+end
+
+local function liveEnsureBroom(state)
+    liveAddItem(state, "broom", "Base.Broom")
+end
+
+local function liveHatWorn(state)
+    local b = Bridge.body
+    local it = state.items and state.items.hat
+    if b == nil or it == nil then return false end
+    local ok = false
+    pcall(function() ok = b:isEquippedClothing(it) == true end)
+    return ok
+end
+
+local function liveWearHat(state)
+    local b = Bridge.body
+    if b == nil then return false end
+    liveAddItem(state, "hat", LIVE_HAT)
+    local it = state.items and state.items.hat
+    if it == nil then return false end
+    local loc = nil
+    pcall(function() loc = it:getBodyLocation() end)
+    if loc == nil then return false end
+    pcall(function() b:setWornItem(loc, it, false) end)
+    return liveHatWorn(state)
+end
+
+local function liveStripHat(state)
+    local b = Bridge.body
+    local it = state.items and state.items.hat
+    if b == nil or it == nil then return end
+    pcall(function() if b:isEquippedClothing(it) then b:removeWornItem(it) end end)
+end
+
+local function liveCancelTask()
+    if BridgeTask ~= nil and BridgeTask.active == true then
+        pcall(function() BridgeTask.cancel("test") end)
+    end
+end
+
+local function liveScanReady()
+    local armed = false
+    pcall(function() armed = BridgeChores.isArmed() == true end)
+    local line = ""
+    pcall(function() line = tostring(BridgeChores.debugLine("clean")) end)
+    return armed and string.find(line, "scan=ready", 1, true) ~= nil, line
+end
+
+local function liveRestoreStartPos(state)
+    local rec = state.liveStartPos
+    if rec == nil then return end
+    local p = nil
+    pcall(function() p = BridgeData.owner() end)
+    liveMoveChar(p, rec.px, rec.py, rec.pz)
+    liveMoveChar(Bridge.body, rec.bx, rec.by, rec.bz)
+    state.liveStartPos = nil
+end
+
+local LIVE_EMPTY = { px = 5718, py = 5717, pz = 0, bx = 5719, by = 5717 }
+
+local function liveSpokeChanged(state, spoke, L)
+    if not cleanSpoke(spoke) then return false end
+    if spoke ~= L.spokeBefore then return true end
+    return false
+end
+
+local function liveWatchTask(state, L)
+    if BridgeTask ~= nil and BridgeTask.active == true then
+        L.taskKind = BridgeTask.kind
+        L.taskChore = BridgeTask.chore
+    end
+end
+
+local function liveTaskKind(L)
+    local kind = BridgeTask ~= nil and BridgeTask.active == true and BridgeTask.kind or nil
+    if kind ~= nil then return kind end
+    return L.taskKind
+end
+
+local function liveCustomPrompts()
+    return {
+        {
+            name = "take_off_hat", text = "Take off your hat.", baseline = "follow", custom = true,
+            stage = function(state)
+                pcall(function() Bridge.setMode("follow") end)
+                liveCancelTask()
+                local ok = liveWearHat(state)
+                return ok, "hat=" .. tostring(ok)
+            end,
+            verify = function(state, spoke)
+                local removed = not liveHatWorn(state)
+                return removed and cleanSpoke(spoke),
+                    "hat_removed=" .. tostring(removed) .. " spoke=" .. tostring(spoke)
+            end,
+        },
+        {
+            name = "take_off_hat_again", text = "Take off your hat.", baseline = "follow", custom = true,
+            stage = function(state)
+                pcall(function() Bridge.setMode("follow") end)
+                liveStripHat(state)
+                return not liveHatWorn(state), "no_hat"
+            end,
+            verify = function(state, spoke, L)
+                local noHat = not liveHatWorn(state)
+                local ok = noHat and liveSpokeChanged(state, spoke, L)
+                return ok, "spoken=" .. tostring(spoke) .. " worn=" .. tostring(liveHatWorn(state))
+            end,
+        },
+        {
+            name = "clean_here", text = "Clean up here.", baseline = "follow", custom = true,
+            stage = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                if state.liveStartPos == nil and p ~= nil and b ~= nil then
+                    state.liveStartPos = {
+                        px = math.floor(p:getX()), py = math.floor(p:getY()), pz = math.floor(p:getZ()),
+                        bx = math.floor(b:getX()), by = math.floor(b:getY()), bz = math.floor(b:getZ()),
+                    }
+                end
+                pcall(function() Bridge.setMode("follow") end)
+                liveCancelTask()
+                liveEnsureBroom(state)
+                liveMoveChar(p, LIVE_EMPTY.px, LIVE_EMPTY.py, LIVE_EMPTY.pz)
+                liveMoveChar(b, LIVE_EMPTY.bx, LIVE_EMPTY.by, LIVE_EMPTY.pz)
+                liveClearAshSquares(state)
+                state.cleanHereStaged = false
+                return true, "teleported"
+            end,
+            ready = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                local sq = nil
+                if p ~= nil then pcall(function() sq = p:getCurrentSquare() end) end
+                if sq == nil or sq:getX() ~= LIVE_EMPTY.px or sq:getY() ~= LIVE_EMPTY.py then
+                    liveMoveChar(p, LIVE_EMPTY.px, LIVE_EMPTY.py, LIVE_EMPTY.pz)
+                    liveMoveChar(b, LIVE_EMPTY.bx, LIVE_EMPTY.by, LIVE_EMPTY.pz)
+                    return false
+                end
+                if state.cleanHereStaged ~= true then
+                    state.cleanHereStaged = liveStageAshAtPlayer(state)
+                end
+                return state.cleanHereStaged == true
+            end,
+            watch = liveWatchTask,
+            verify = function(state, spoke, L)
+                local kind = liveTaskKind(L)
+                local clean = cleanSpoke(spoke)
+                return kind == "cleanUp" and clean, "kind=" .. tostring(kind) .. " spoke=" .. tostring(spoke)
+            end,
+            after = function(state)
+                liveCancelTask()
+                liveClearAshSquares(state)
+                state.cleanHereStaged = false
+            end,
+        },
+        {
+            name = "clean_refusal", text = "Clean up here.", baseline = "follow", custom = true,
+            stage = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                pcall(function() Bridge.setMode("follow") end)
+                liveCancelTask()
+                liveClearAshSquares(state)
+                liveMoveChar(p, LIVE_EMPTY.px, LIVE_EMPTY.py, LIVE_EMPTY.pz)
+                liveMoveChar(b, LIVE_EMPTY.bx, LIVE_EMPTY.by, LIVE_EMPTY.pz)
+                return true, "clear_box"
+            end,
+            ready = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                local sq = nil
+                if p ~= nil then pcall(function() sq = p:getCurrentSquare() end) end
+                if sq == nil or sq:getX() ~= LIVE_EMPTY.px or sq:getY() ~= LIVE_EMPTY.py then
+                    liveMoveChar(p, LIVE_EMPTY.px, LIVE_EMPTY.py, LIVE_EMPTY.pz)
+                    liveMoveChar(b, LIVE_EMPTY.bx, LIVE_EMPTY.by, LIVE_EMPTY.pz)
+                    return false
+                end
+                return true
+            end,
+            verify = function(state, spoke, L)
+                local noTask = not (BridgeTask ~= nil and BridgeTask.active == true)
+                local ok = noTask and (liveSpokeChanged(state, spoke, L) or sayMatches(spoke, "JobNoStains"))
+                return ok, "no_task=" .. tostring(noTask) .. " spoke=" .. tostring(spoke)
+            end,
+            after = function(state)
+                liveRestoreStartPos(state)
+            end,
+        },
+        {
+            name = "clean_house_not_home", text = "Clean the house.", baseline = "follow", custom = true,
+            stage = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                if state.liveStartPos == nil and p ~= nil and b ~= nil then
+                    state.liveStartPos = {
+                        px = math.floor(p:getX()), py = math.floor(p:getY()), pz = math.floor(p:getZ()),
+                        bx = math.floor(b:getX()), by = math.floor(b:getY()), bz = math.floor(b:getZ()),
+                    }
+                end
+                liveCancelTask()
+                liveClearAshSquares(state)
+                pcall(function() Bridge.setMode("follow") end)
+                liveMoveChar(p, 5721, 5722, 0)
+                liveMoveChar(b, 5722, 5716, 0)
+                state.cleanNotHomeReady = false
+                return true, "house_player_inside_companion_outside"
+            end,
+            ready = function(state)
+                if state.cleanNotHomeReady == true then return true end
+                local rect = houseDefRectAt(5721, 5722, 0)
+                if rect == nil or rect.w < 4 or rect.h < 4 or rect.w > 50 or rect.h > 50 then return false end
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                liveMoveChar(p, 5721, 5722, 0)
+                liveMoveChar(Bridge.body, 5722, 5716, 0)
+                local res = nil
+                pcall(function()
+                    res = Bridge.run(string.format("0 home set %d %d %d %d %d", rect.x, rect.y, 0, rect.w, rect.h))
+                end)
+                if type(res) ~= "string" or string.sub(res, 1, 8) ~= "home set"
+                        or string.find(res, "failed", 1, true) ~= nil then
+                    return false
+                end
+                local inside = true
+                pcall(function() inside = BridgeHome.contains(5722, 5716, 0) == true end)
+                if inside then return false end
+                state.homeRect = rect
+                state.cleanNotHomeReady = true
+                return true
+            end,
+            verify = function(state, spoke, L)
+                local noTask = not (BridgeTask ~= nil and BridgeTask.active == true)
+                local ok = noTask and (liveSpokeChanged(state, spoke, L) or sayMatches(spoke, "NotHome"))
+                return ok, "no_task=" .. tostring(noTask) .. " spoke=" .. tostring(spoke)
+            end,
+            after = function(state)
+                liveRestoreStartPos(state)
+                pcall(function() Bridge.setMode("follow") end)
+                liveClearAshSquares(state)
+            end,
+        },
+        {
+            name = "clean_house", text = "Clean the house.", baseline = "follow", custom = true,
+            stage = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                if state.liveStartPos == nil and p ~= nil and b ~= nil then
+                    state.liveStartPos = {
+                        px = math.floor(p:getX()), py = math.floor(p:getY()), pz = math.floor(p:getZ()),
+                        bx = math.floor(b:getX()), by = math.floor(b:getY()), bz = math.floor(b:getZ()),
+                    }
+                end
+                liveCancelTask()
+                liveClearAshSquares(state)
+                pcall(function() Bridge.setMode("follow") end)
+                liveMoveChar(p, 5721, 5722, 0)
+                liveMoveChar(b, 5720, 5722, 0)
+                state.houseCleanReady = false
+                return true, "moved_into_house"
+            end,
+            ready = function(state)
+                if state.houseCleanReady == true then return true end
+                local rect = houseDefRectAt(5721, 5722, 0)
+                if rect == nil or rect.w < 4 or rect.h < 4 or rect.w > 50 or rect.h > 50 then return false end
+                local p = nil
+                local b = Bridge.body
+                pcall(function() p = BridgeData.owner() end)
+                if p == nil or b == nil then return false end
+                liveMoveChar(p, 5721, 5722, 0)
+                liveMoveChar(b, 5720, 5722, 0)
+                local res = nil
+                pcall(function()
+                    res = Bridge.run(string.format("0 home set %d %d %d %d %d", rect.x, rect.y, 0, rect.w, rect.h))
+                end)
+                if type(res) ~= "string" or string.sub(res, 1, 8) ~= "home set"
+                        or string.find(res, "failed", 1, true) ~= nil then
+                    return false
+                end
+                local inside = false
+                pcall(function()
+                    inside = BridgeHome.contains(math.floor(b:getX()), math.floor(b:getY()),
+                        math.floor(b:getZ()), 0) == true
+                end)
+                if not inside then return false end
+                local cont, rec = liveFindContainer(rect)
+                if cont == nil then return false end
+                liveClearAshSquares(state)
+                local ashOk = liveStageAshAtPlayer(state)
+                liveContainerAdd(state, cont, "Base.Broom")
+                liveAddItem(state, "bleach", "Base.Bleach")
+                pcall(function()
+                    if BridgeHomeCache ~= nil and type(BridgeHomeCache.invalidate) == "function" then
+                        BridgeHomeCache.invalidate("live")
+                    end
+                end)
+                pcall(function() if BridgeChores ~= nil then BridgeChores.debugReset("all") end end)
+                liveCancelTask()
+                pcall(function() Bridge.setMode("follow") end)
+                state.homeRect = rect
+                state.houseCont = cont
+                state.houseCleanReady = ashOk
+                return state.houseCleanReady == true
+            end,
+            watch = liveWatchTask,
+            verify = function(state, spoke, L)
+                local kind = liveTaskKind(L)
+                local chore = L.taskChore
+                if BridgeTask ~= nil and BridgeTask.active == true then chore = BridgeTask.chore end
+                local clean = cleanSpoke(spoke) and not sayMatches(spoke, "NotHome")
+                return kind == "cleanUp" and chore == false and clean,
+                    "kind=" .. tostring(kind) .. " chore=" .. tostring(chore) .. " mode=" .. tostring(Bridge.mode)
+                    .. " spoke=" .. tostring(spoke)
+            end,
+            after = function(state)
+                liveCancelTask()
+                pcall(function()
+                    if BridgeChores ~= nil then BridgeChores.debugCancel() BridgeChores.debugReset("all") end
+                end)
+                liveClearAshSquares(state)
+                liveRemoveContainerItems(state)
+                if state.items ~= nil and state.items.bleach ~= nil then
+                    removeCooldownItem(state.items.bleach)
+                    state.items.bleach = nil
+                end
+                pcall(function() Bridge.setMode("follow") end)
+                liveRestoreStartPos(state)
+            end,
+        },
+        {
+            name = "lights_off", text = "Turn off the light.", baseline = "follow", custom = true,
+            stage = function(state)
+                local p = nil
+                pcall(function() p = BridgeData.owner() end)
+                local b = Bridge.body
+                if state.liveStartPos == nil and p ~= nil and b ~= nil then
+                    state.liveStartPos = {
+                        px = math.floor(p:getX()), py = math.floor(p:getY()), pz = math.floor(p:getZ()),
+                        bx = math.floor(b:getX()), by = math.floor(b:getY()), bz = math.floor(b:getZ()),
+                    }
+                end
+                pcall(function() Bridge.setMode("follow") end)
+                liveCancelTask()
+                liveMoveChar(p, LIVE_LIGHT.px, LIVE_LIGHT.py, LIVE_LIGHT.pz)
+                liveMoveChar(b, LIVE_LIGHT.bx, LIVE_LIGHT.by, LIVE_LIGHT.pz)
+                return true, "teleported_house"
+            end,
+            ready = function(state)
+                local lightObj = liveFindObj(LIVE_LIGHT.sx, LIVE_LIGHT.sy, LIVE_LIGHT.pz, "IsoLightSwitch")
+                if lightObj == nil then return false end
+                if state.lightObj == nil then
+                    state.lightObj = lightObj
+                    pcall(function() state.lightOrigActivated = lightObj:isActivated() == true end)
+                end
+                pcall(function() lightObj:setActivated(true) end)
+                return true
+            end,
+            watch = liveWatchTask,
+            verify = function(state, spoke, L)
+                local kind = liveTaskKind(L)
+                local clean = cleanSpoke(spoke)
+                return kind == "lightsOff" and clean, "kind=" .. tostring(kind) .. " spoke=" .. tostring(spoke)
+            end,
+            after = function(state)
+                liveCancelTask()
+                if state.lightObj ~= nil and state.lightOrigActivated ~= nil then
+                    pcall(function() state.lightObj:setActivated(state.lightOrigActivated) end)
+                end
+                liveRestoreStartPos(state)
+            end,
+        },
+    }
+end
+
+local function liveBuildPrompts(state)
+    local out = {}
+    for i = 1, #LIVE_PROMPTS do out[#out + 1] = LIVE_PROMPTS[i] end
+    local custom = liveCustomPrompts()
+    for i = 1, #custom do out[#out + 1] = custom[i] end
+    return out
+end
+
 local function livePromptStep(state, now)
     local L = state.live
-    local prompt = LIVE_PROMPTS[L.idx]
+    local prompts = state.prompts or LIVE_PROMPTS
+    local prompt = prompts[L.idx]
     if prompt == nil then return "done" end
     if LLMAgent.on ~= true then return "agent_stopped" end
+    if prompt.custom == true then
+        if L.armed ~= true then
+            if LLMAgent.pending ~= nil then return "running" end
+            if L.stageAttempt ~= L.attempt then
+                L.stageAttempt = L.attempt
+                L.stagedAt = now
+                local okStage, detail = true, ""
+                if prompt.stage ~= nil then
+                    local okCall, res, det = pcall(prompt.stage, state)
+                    if not okCall then
+                        okStage = false detail = tostring(res)
+                    else
+                        okStage = res ~= false detail = tostring(det or "")
+                    end
+                end
+                L.stageDetail = detail
+                if not okStage then
+                    return livePromptFailed(state, prompt, now, "stage_" .. detail)
+                end
+            end
+            if prompt.ready ~= nil then
+                local okReady, ready = pcall(prompt.ready, state)
+                if not (okReady and ready == true) then
+                    if now - (L.stagedAt or now) > LIVE_STAGE_TIMEOUT_MS then
+                        return livePromptFailed(state, prompt, now, "not_ready_" .. tostring(L.stageDetail))
+                    end
+                    return "running"
+                end
+            end
+            local name = state.ownerName
+            if name == nil then return "no_owner" end
+            local spoke0 = nil
+            pcall(function() spoke0 = Bridge.lastSpokeText end)
+            L.armed = true
+            L.count0 = tonumber(LLMAgent.count) or 0
+            L.spokeBefore = spoke0
+            L.sentAt = now
+            L.respondedAt = nil
+            L.taskKind = nil
+            L.taskChore = nil
+            local okSend = false
+            pcall(function() okSend = BridgeChat.appendMessage(name, prompt.text) == true end)
+            logLine(string.format("LIVE prompt=%s attempt=%d baseline=%s mode=%s sent=%s text=%s",
+                prompt.name, L.attempt, tostring(prompt.baseline), tostring(Bridge.mode), tostring(okSend),
+                short(prompt.text, 40)))
+            if not okSend then return livePromptFailed(state, prompt, now, "send_failed") end
+            return "running"
+        end
+        if prompt.watch ~= nil then pcall(prompt.watch, state, L) end
+        local count = tonumber(LLMAgent.count) or 0
+        if count > L.count0 and LLMAgent.pending == nil then
+            if L.respondedAt == nil then L.respondedAt = now end
+            if now - L.respondedAt > LIVE_SETTLE_MS then
+                if prompt.watch ~= nil then pcall(prompt.watch, state, L) end
+                local spoke = nil
+                pcall(function() spoke = Bridge.lastSpokeText end)
+                local clean = cleanSpoke(spoke)
+                local okState, detail = true, ""
+                if prompt.verify ~= nil then
+                    local okCall, res, det = pcall(prompt.verify, state, spoke, L)
+                    if not okCall then
+                        okState = false detail = tostring(res)
+                    else
+                        okState = res == true detail = tostring(det or "")
+                    end
+                end
+                local good = okState and clean
+                state.spokeLast = spoke
+                if clean then state.spokeOk = true end
+                logLine(string.format("LIVE prompt=%s attempt=%d status=%s mode=%s elapsed_ms=%d spoke=%s detail=%s",
+                    prompt.name, L.attempt, good and "ok" or "fail_state", tostring(Bridge.mode),
+                    now - L.sentAt, short(spoke, 60), short(detail, 100)))
+                if good then
+                    addCheck(state.checks, "prompt_" .. prompt.name, true,
+                        "attempts=" .. tostring(L.attempt) .. " clean_spoke=" .. tostring(clean)
+                        .. " " .. detail)
+                    if prompt.after ~= nil then pcall(prompt.after, state) end
+                    L.idx = L.idx + 1
+                    L.attempt = 1
+                    L.armed = false
+                    L.stageAttempt = nil
+                    return "running"
+                end
+                return livePromptFailed(state, prompt, now, detail)
+            end
+            return "running"
+        end
+        if now - L.sentAt > liveTimeoutMs() then return livePromptFailed(state, prompt, now, "timeout") end
+        return "running"
+    end
     if L.armed ~= true then
         if LLMAgent.pending ~= nil then return "running" end
         local name = state.ownerName
@@ -1040,15 +1894,59 @@ local function livePromptStep(state, now)
     return "running"
 end
 
+local function liveCleanupWorld(state)
+    liveCancelTask()
+    if BridgeChores ~= nil then
+        pcall(function() BridgeChores.debugCancel() end)
+        pcall(function() BridgeChores.debugReset("all") end)
+    end
+    liveClearAshSquares(state)
+    liveRemoveContainerItems(state)
+    if state.lightObj ~= nil and state.lightOrigActivated ~= nil then
+        pcall(function() state.lightObj:setActivated(state.lightOrigActivated) end)
+    end
+    liveRestoreStartPos(state)
+    pcall(function()
+        if state.origHome ~= nil then
+            Bridge.run(string.format("0 home set %d %d %d %d %d", state.origHome.x, state.origHome.y,
+                tonumber(state.origHome.z) or 0, state.origHome.w, state.origHome.h))
+        else
+            Bridge.run("0 home clear")
+        end
+    end)
+    local b = Bridge.body
+    if b ~= nil then
+        pcall(function()
+            local worn = b:getWornItems()
+            for i = worn:size() - 1, 0, -1 do
+                local it = worn:getItemByIndex(i)
+                if it ~= nil then pcall(function() b:removeWornItem(it) end) end
+            end
+        end)
+        for i = 1, #(state.origWorn or {}) do
+            local rec = state.origWorn[i]
+            if rec.item ~= nil then
+                local loc = rec.loc
+                if loc == nil then pcall(function() loc = rec.item:getBodyLocation() end) end
+                if loc ~= nil then pcall(function() b:setWornItem(loc, rec.item, false) end) end
+            end
+        end
+        pcall(function() b:setPrimaryHandItem(state.origPrimary) end)
+        pcall(function() b:setSecondaryHandItem(state.origSecondary) end)
+    end
+end
+
 function Trial.runLive(done)
     activeTag = LIVE_TAG
     local finished = false
     local onTick = nil
     local state = {
         startMs = getTimestampMs(), phase = "preflight", waitStart = getTimestampMs(), waitUntil = 0,
-        checks = {}, items = {}, live = { idx = 1, attempt = 1, armed = false },
+        checks = {}, items = {}, ashSquares = {}, liveContainerItems = {},
+        live = { idx = 1, attempt = 1, armed = false },
         spokeOk = false, spokeLast = nil, ownerName = nil,
     }
+    state.prompts = liveBuildPrompts(state)
 
     local function finish(verdict, reason, failedNames)
         if finished then return end
@@ -1058,6 +1956,7 @@ function Trial.runLive(done)
             pcall(function() Bridge.run("0 stop") end)
             pcall(function() Bridge.setMode("follow") end)
         end
+        liveCleanupWorld(state)
         liveClearCooldowns()
         liveRemoveItems(state)
         if state.awarenessOrig ~= nil then setAwarenessMode(state.awarenessOrig) end
@@ -1116,7 +2015,7 @@ function Trial.runLive(done)
             return
         end
         protectPlayer(p)
-        pcall(function() PZHarness.Fixtures.teleportToMiddle(p, PLAYER_X, PLAYER_Y, PLAYER_Z) end)
+        pcall(function() PZHarness.Fixtures.teleportToMiddle(p, ORDERS_X, ORDERS_Y, ORDERS_Z) end)
         if BridgePregame ~= nil then BridgePregame.gaveUp = true end
         if BridgeNews ~= nil then BridgeNews.DELAY_TICKS = 0 BridgeNews.timer = 0 end
         if BridgeWarn ~= nil then
@@ -1129,10 +2028,10 @@ function Trial.runLive(done)
             Bridge.store.want = true
         end
         pcall(function() Bridge.setMode("follow") end)
-        local okCall, callRes = pcall(function() return Bridge.spawnZombie(BRIDGE_X, BRIDGE_Y, PLAYER_Z) end)
+        local okCall, callRes = pcall(function() return Bridge.spawnZombie(ORDERS_BX, ORDERS_BY, ORDERS_Z) end)
         state.spawnCall = okCall and tostring(callRes) or ("error " .. tostring(callRes))
         logLine(string.format("STAGE setup player=%d,%d,%d bridge=%d,%d spawn=%s",
-            PLAYER_X, PLAYER_Y, PLAYER_Z, BRIDGE_X, BRIDGE_Y, state.spawnCall))
+            ORDERS_X, ORDERS_Y, ORDERS_Z, ORDERS_BX, ORDERS_BY, state.spawnCall))
         setPhase("wait_body", 100)
     end
 
@@ -1153,6 +2052,21 @@ function Trial.runLive(done)
             logLine(string.format("STAGE ready store=%s agent_on=%s mode=%s", tostring(storeOk),
                 tostring(agentOn), tostring(Bridge.mode)))
             state.ownerName = ownerName()
+            pcall(function()
+                state.origHome = BridgeHome ~= nil and BridgeHome.get() or nil
+                state.origPrimary = body:getPrimaryHandItem()
+                state.origSecondary = body:getSecondaryHandItem()
+                state.origWorn = {}
+                local worn = body:getWornItems()
+                for i = 0, worn:size() - 1 do
+                    local it = worn:getItemByIndex(i)
+                    if it ~= nil then
+                        local loc = nil
+                        pcall(function() loc = it:getBodyLocation() end)
+                        state.origWorn[#state.origWorn + 1] = { item = it, loc = loc }
+                    end
+                end
+            end)
             setPhase("live", 0)
             return
         end

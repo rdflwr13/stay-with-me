@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Načtení hlasů selhalo: chybí ID dotazu",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Uchování nahrávek hlasu (dny, 0 = navždy)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Smaže uložené nahrávky hlasu starší než tento počet dní. 0 uchová soubory až do limitu 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surový)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surový)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

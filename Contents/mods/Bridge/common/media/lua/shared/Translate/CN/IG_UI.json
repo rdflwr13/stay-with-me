@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "获取声音列表失败：没有请求 ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "语音缓存保留时间（天，0 = 永久）",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "删除超过这个天数的语音缓存。0 表示保留，直到达到 200 个文件的上限。",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM（原始）",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

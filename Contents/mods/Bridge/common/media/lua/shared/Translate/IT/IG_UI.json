@@ -5808,5 +5808,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Elenco voci non riuscito: nessun ID richiesta",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Durata cache vocale (giorni, 0 = per sempre)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Elimina i file audio in cache più vecchi di questo numero di giorni. 0 li conserva fino al limite di 200 file.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (grezzo)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (grezzo)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Prima mi serve un mucchio di cadaveri.",
+    "IGUI_NotAlone_Say_NotHome": "Non sono a casa.",
+    "IGUI_NotAlone_Say_NothingWorn": "Non ho niente del genere addosso.",
+    "IGUI_NotAlone_Say_NotAvailable": "Non posso farlo adesso.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Lo sto già facendo.",
+    "IGUI_NotAlone_Say_NothingToDo": "Non c'è niente da fare adesso."
 }

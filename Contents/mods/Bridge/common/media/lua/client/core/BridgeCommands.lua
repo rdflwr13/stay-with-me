@@ -250,6 +250,9 @@ function Bridge.run(line)
         Bridge.follow = false
         Bridge.target = nil
         if BridgeTask ~= nil and BridgeTask.active then BridgeTask.cancel("command") end
+        if Bridge.mode == "home" and type(Bridge.setMode) == "function" then
+            pcall(Bridge.setMode, "wait")
+        end
         if Bridge.alive() then
             BridgeMove.reset(Bridge.body)
             BridgeFight.reset(Bridge.body)

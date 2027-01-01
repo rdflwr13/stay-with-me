@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Nie udało się pobrać głosów: brak ID zapytania",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Przechowywanie nagrań głosu (dni, 0 = na zawsze)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Usuwa zapisane nagrania głosu starsze niż ta liczba dni. 0 zachowuje pliki aż do limitu 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surowy)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (surowy)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

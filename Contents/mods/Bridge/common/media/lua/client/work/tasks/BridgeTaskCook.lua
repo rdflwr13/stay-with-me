@@ -60,6 +60,15 @@ local function itemBurnt(it)
     return v
 end
 
+local function itemRotten(it)
+    local v = false
+    pcall(function()
+        v = BridgeSocial ~= nil and type(BridgeSocial.itemRotten) == "function"
+            and BridgeSocial.itemRotten(it) == true
+    end)
+    return v
+end
+
 local function itemFrozen(it)
     local v = false
     pcall(function() v = it:isFrozen() == true end)
@@ -158,6 +167,7 @@ end
 function BridgeTask.cookReheat(item)
     if item == nil then return false end
     if not itemFood(item) then return false end
+    if itemRotten(item) then return false end
     if itemBurnt(item) then return false end
     if not itemCookable(item) or not itemCooked(item) then return false end
     return itemHeat(item) < REHEAT_HEAT
@@ -165,6 +175,7 @@ end
 
 function BridgeTask.cookRefusal(item, body)
     if item == nil then return "CookNotFood" end
+    if itemRotten(item) then return "CookRotten" end
     body = body or Bridge.body
     local name = C.canRecipeFor(item)
     if name ~= nil then

@@ -4,12 +4,13 @@
 -- other LLM paths strip the tag without executing.
 
 LLMOrders = LLMOrders or {}
+LLMOrders.silence = nil
 
 LLMOrders.DEFS = {
     -- Movement / mode
     { group = "Movement/mode", token = "follow", cmd = "go", hint = "follow me" },
     { token = "wait", cmd = "wait", hint = "wait here" },
-    { token = "stop", cmd = "stop", hint = "stop and stay put" },
+    { token = "stop", cmd = "stop", hint = "stop any current job, chore, cleaning or exercise and stay put" },
     { token = "rest", cmd = "rest", hint = "rest" },
     { token = "home", cmd = "mode home", hint = "go home" },
     -- Poses
@@ -19,6 +20,7 @@ LLMOrders.DEFS = {
     { token = "getup", cmd = "getup", hint = "get up from a seat or bed" },
     -- Actions
     { group = "Actions", token = "eat", cmd = "eat", hint = "eat something" },
+    { token = "cook", cmd = "cook", hint = "cook or reheat food she is carrying" },
     { token = "smoke", cmd = "smoke", hint = "have a smoke" },
     { token = "store", cmd = "store", hint = "put things away at home" },
     { token = "fuel", cmd = "fuel", hint = "fill a fuel can" },
@@ -62,6 +64,49 @@ LLMOrders.DEFS = {
     { group = "Car", token = "car_out", cmd = "car out", hint = "get out of the car" },
     { token = "car_lock", cmd = "car lock", hint = "lock the car" },
     { token = "car_unlock", cmd = "car unlock", hint = "unlock the car" },
+    -- Doors
+    { group = "Doors", token = "doors_follow_off", cmd = "autoclose follow off", hint = "while following, do not auto-close doors" },
+    { token = "doors_follow_opened", cmd = "autoclose follow opened", hint = "while following, close doors she opened" },
+    { token = "doors_follow_all", cmd = "autoclose follow all", hint = "while following, close all doors" },
+    { token = "doors_work_off", cmd = "autoclose work off", hint = "while working, do not auto-close doors" },
+    { token = "doors_work_opened", cmd = "autoclose work opened", hint = "while working, close doors she opened" },
+    { token = "doors_work_all", cmd = "autoclose work all", hint = "while working, close all doors" },
+    -- Gear/reading
+    { group = "Gear/reading", token = "weapon_off", cmd = "weapon off", hint = "put away the assigned melee weapon" },
+    { token = "gun_off", cmd = "gun off", hint = "put away the assigned gun" },
+    { token = "read_stop", cmd = "read stop", hint = "stop reading" },
+    -- Clothing
+    { group = "Clothing", token = "take_off_hat", cmd = "takeoff hat", hint = "take off hat" },
+    { token = "take_off_outer", cmd = "takeoff outer", hint = "take off jacket or coat" },
+    { token = "take_off_top", cmd = "takeoff top", hint = "take off shirt or top" },
+    { token = "take_off_legs", cmd = "takeoff legs", hint = "take off pants or skirt" },
+    { token = "take_off_shoes", cmd = "takeoff shoes", hint = "take off shoes and socks" },
+    { token = "take_off_gloves", cmd = "takeoff gloves", hint = "take off gloves" },
+    { token = "take_off_face", cmd = "takeoff face", hint = "take off mask or eyewear" },
+    { token = "take_off_neck", cmd = "takeoff neck", hint = "take off scarf or necklace" },
+    { token = "take_off_full", cmd = "takeoff full", hint = "take off a full suit or dress" },
+    { token = "take_off_all", cmd = "takeoff all", hint = "take off all clothes" },
+    -- Jobs here
+    { group = "Jobs here", token = "clean", cmd = "jobhere cleanUp", hint = "clean up stains around the player" },
+    { token = "clear_plants", cmd = "jobhere clearPlants", hint = "clear plants around the player" },
+    { token = "chop", cmd = "jobhere chopTree", hint = "chop trees around the player" },
+    { token = "move_corpses", cmd = "jobhere moveCorpses", hint = "move corpses around the player (needs a corpse pile)" },
+    { token = "open_doors", cmd = "jobhere openDoors", hint = "open doors around the player" },
+    { token = "close_doors", cmd = "jobhere closeDoors", hint = "close doors around the player" },
+    { token = "open_windows", cmd = "jobhere openWindows", hint = "open windows around the player" },
+    { token = "close_windows", cmd = "jobhere closeWindows", hint = "close windows around the player" },
+    { token = "open_curtains", cmd = "jobhere openCurtains", hint = "open curtains around the player" },
+    { token = "close_curtains", cmd = "jobhere closeCurtains", hint = "close curtains around the player" },
+    { token = "lights_on", cmd = "jobhere lightsOn", hint = "turn on lights around the player" },
+    { token = "lights_off", cmd = "jobhere lightsOff", hint = "turn off lights around the player" },
+    -- Home chores
+    { group = "Home chores", token = "clean_house", cmd = "chores do clean", hint = "clean the whole house at home" },
+    { token = "tidy_yard", cmd = "chores do yard", hint = "clear plants across the yard at home" },
+    { token = "chop_home", cmd = "chores do chop", hint = "chop trees on the home grounds" },
+    { token = "close_windows_home", cmd = "chores do closeWindows", hint = "close open windows across the home" },
+    { token = "close_curtains_home", cmd = "chores do closeCurtains", hint = "close curtains across the home" },
+    { token = "move_corpses_home", cmd = "chores do corpses", hint = "move corpses at home (needs a corpse pile)" },
+    { token = "do_chores", cmd = "chores do next", hint = "start whatever chore is needed at home" },
 }
 
 LLMOrders.byToken = {}
@@ -106,11 +151,13 @@ function LLMOrders.block()
     lines[#lines + 1] = "[ORDERS]"
     lines[#lines + 1] = "When the player tells you to do one of the actions listed below, do it: reply in character first, then end the reply with one hidden tag in this exact form: <<ORDER token>>"
     lines[#lines + 1] = "Short or soft commands count too when the player tells or asks you to do the action: \"Wait here.\", \"Rest for a bit.\", \"Stay close.\" are all orders. A question about whether you can or will do an action (\"Can you exercise?\", \"Will you eat?\") is not an order: answer it in character and add no tag."
-    lines[#lines + 1] = "When the player tells you to stop, quit, or leave something alone (\"Stop.\", \"Stop exercising.\", \"Stop treating.\"), always do it: reply with a short acknowledgement (\"Stopping.\", \"Right.\") and add the matching stop tag. Never say you will keep going or refuse to stop."
+    lines[#lines + 1] = "When the player tells you to stop, quit, or leave something alone, reply with a short acknowledgement (\"Stopping.\", \"Right.\") and add the matching stop tag. Use the specific stop token when the catalog has one for that action (exercise_stop, shower_stop, bath_stop, heal_stop, read_stop). For cleaning, jobs, chores, or anything without its own stop token, use the generic <<ORDER stop>>; it cancels whatever she is doing now and leaves mind-the-house/home mode. There is no clean_stop or per-job stop token. Never say she will keep going or refuse to stop."
+    lines[#lines + 1] = "Orders run silently after your reply; Bridge will not add a second spoken line. Job, chore, and clothing orders can still be refused out loud by Bridge in other flows (nothing to do, missing tools, not at home, already busy), so reply briefly in character and never claim the task is finished or promise it will succeed."
     lines[#lines + 1] = "Use only the listed tokens and never invent one. Omit the tag for normal conversation, questions, or requests not on the list. Never add a tag when the player only asks about an action. One order tag at most."
     lines[#lines + 1] = "Earlier replies in the conversation show only the spoken words; every new reply still needs its hidden tags. The tags are invisible and removed before speaking; never mention them."
+    lines[#lines + 1] = "Output only the spoken reply and its hidden tags. Decide silently: never write reasoning, token analysis, drafts, or self-corrections in the reply."
     lines[#lines + 1] = "Tone tag stays at the start. If you also write the required <<BOND ...>> tag, the reply ends with BOND first and ORDER after it: [tired] Fine. <<BOND 0 0>> <<ORDER wait>>"
-    lines[#lines + 1] = "Examples: \"Wait here.\" -> Wait here. <<ORDER wait>>  |  \"Rest for a bit.\" -> Alright. <<ORDER rest>>  |  \"Stay close.\" -> Right. <<ORDER close>>  |  \"Can you exercise?\" -> Yeah, when I'm rested. (no tag)"
+    lines[#lines + 1] = "Examples: \"Wait here.\" -> Wait here. <<ORDER wait>>  |  \"Rest for a bit.\" -> Alright. <<ORDER rest>>  |  \"Stay close.\" -> Right. <<ORDER close>>  |  \"Can you exercise?\" -> Yeah, when I'm rested. (no tag)  |  \"Take off your hat.\" -> Sure. <<ORDER take_off_hat>>  |  \"Clean up here.\" -> On it. <<ORDER clean>>  |  \"Clean the house.\" -> Right. <<ORDER clean_house>>  |  \"Cook something.\" -> On it. <<ORDER cook>>  |  \"Stop cleaning.\" -> Right. <<ORDER stop>>  |  \"Stop exercising.\" -> Stopping. <<ORDER exercise_stop>>"
     local avail = nil
     pcall(function()
         if type(LLMAwareness) == "table" and type(LLMAwareness.availabilityLine) == "function" then
@@ -126,14 +173,14 @@ function LLMOrders.block()
         end)
         if not awarenessOn then
             lines[#lines + 1] = "Not available yet: " .. avail
-                .. ". If the player tells you to do one of these, say in character that you cannot yet and do not add an <<ORDER ...>> tag."
+                .. ". If the player tells you to do one of these actions, jobs, or chores, say in character that you cannot yet and do not add an <<ORDER ...>> tag."
         end
     end
     local i = 1
     while i <= #LLMOrders.DEFS do
         local group = LLMOrders.DEFS[i].group
         local items = {}
-        while i <= #LLMOrders.DEFS and LLMOrders.DEFS[i].group == group do
+        while i <= #LLMOrders.DEFS and (LLMOrders.DEFS[i].group == group or LLMOrders.DEFS[i].group == nil) do
             local def = LLMOrders.DEFS[i]
             items[#items + 1] = def.token .. " (" .. def.hint .. ")"
             i = i + 1
@@ -189,7 +236,24 @@ function LLMOrders.isOwner(author)
     return author == name
 end
 
-function LLMOrders.execute(token)
+function LLMOrders.suppressBridgeSpeech()
+    local s = LLMOrders.silence
+    if s == nil then return false end
+    local ack = type(Bridge) == "table" and tonumber(Bridge.ack) or 0
+    if ack ~= s.num then
+        if ack > s.num then LLMOrders.silence = nil end
+        return false
+    end
+    local result = type(Bridge) == "table" and tostring(Bridge.result or "") or ""
+    local prefix = tostring(s.num) .. ":"
+    if string.sub(result, 1, #prefix) == prefix then
+        LLMOrders.silence = nil
+        return false
+    end
+    return true
+end
+
+function LLMOrders.execute(token, suppressBridge)
     if not LLMOrders.enabled() then
         print("[LLM] order ignored " .. shortText(token) .. " (orders off)")
         return nil
@@ -205,6 +269,9 @@ function LLMOrders.execute(token)
         return nil
     end
     local num = LLMBridge.append(def.cmd)
+    if num ~= nil and suppressBridge == true then
+        LLMOrders.silence = { num = num }
+    end
     print("[LLM] order " .. key .. " -> " .. def.cmd .. " (#" .. tostring(num) .. ")")
     return num, def.cmd
 end

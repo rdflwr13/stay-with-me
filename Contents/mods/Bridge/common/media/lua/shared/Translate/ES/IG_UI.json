@@ -5849,5 +5849,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Error en la lista de voces: sin ID de solicitud",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Duración de caché de voz (días, 0 = para siempre)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Elimina los audios de voz en caché con más días que este valor. 0 conserva los archivos hasta el límite de 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raw)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (raw)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Primero necesito un montón de cadáveres.",
+    "IGUI_NotAlone_Say_NotHome": "No estoy en casa.",
+    "IGUI_NotAlone_Say_NothingWorn": "No llevo nada de eso puesto.",
+    "IGUI_NotAlone_Say_NotAvailable": "Ahora mismo no puedo hacer eso.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Ya estoy haciendo eso.",
+    "IGUI_NotAlone_Say_NothingToDo": "Ahora mismo no hay nada que hacer."
 }

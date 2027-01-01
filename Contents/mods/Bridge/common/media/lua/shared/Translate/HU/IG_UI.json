@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "A hanglista lekérése nem sikerült: nincs kérésazonosító",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Mentett hang megőrzése (nap, 0 = örökre)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Törli az ennyi napnál régebbi mentett hangfájlokat. A 0 a 200 fájlos korlátig megőrzi őket.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (nyers)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (nyers)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

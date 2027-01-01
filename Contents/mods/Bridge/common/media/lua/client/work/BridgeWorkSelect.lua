@@ -151,31 +151,8 @@ function UI:start(b)
         if Bridge ~= nil then Bridge.speak("JobTooBig") end
         return
     end
-    local doorMode = self.kind == "openDoors" and "open" or (self.kind == "closeDoors" and "close" or nil)
-    if doorMode ~= nil then
-        local pre = nil
-        pcall(function() pre = BridgeTask.doorPreflight(targets, doorMode) end)
-        if pre ~= nil and pre ~= "ok" then
-            if Bridge ~= nil then
-                if pre == "locked" then Bridge.speak("JobDoorLocked")
-                elseif pre == "barricade" then Bridge.speak("JobDoorBarricaded")
-                else Bridge.speak(def.noneSay) end
-            end
-            return
-        end
-    end
     BridgeWorkSelect.sortTargets(targets)
-    local res = nil
-    local doorKind = self.kind == "openDoors" or self.kind == "closeDoors"
-    if doorKind and BridgeCar ~= nil and BridgeCar.isInside()
-            and type(BridgeCar.startDoorTask) == "function" then
-        res = BridgeCar.startDoorTask(self.kind, targets)
-    elseif type(def.start) == "function" then
-        res = def.start(targets)
-    else
-        res = BridgeTask.start(self.kind, targets)
-    end
-    log("area job " .. tostring(res) .. " kind=" .. tostring(self.kind) .. " targets=" .. tostring(#targets))
+    BridgeWorkSelect.launch(self.kind, targets)
 end
 
 function UI:startMove(sq)
@@ -1642,28 +1619,129 @@ function BridgeWorkSelect.sortTargets(targets)
     end)
 end
 
+function BridgeWorkSelect.launch(kind, targets, dest)
+    local def = BridgeWorkSelect.kinds[kind] or BridgeWorkSelect.kinds.chopTree
+    local doorMode = kind == "openDoors" and "open" or (kind == "closeDoors" and "close" or nil)
+    if doorMode ~= nil then
+        local pre = nil
+        pcall(function() pre = BridgeTask.doorPreflight(targets, doorMode) end)
+        if pre ~= nil and pre ~= "ok" then
+            if Bridge ~= nil then
+                if pre == "locked" then Bridge.speak("JobDoorLocked")
+                elseif pre == "barricade" then Bridge.speak("JobDoorBarricaded")
+                else Bridge.speak(def.noneSay) end
+            end
+            return "unavailable"
+        end
+    end
+    local res = nil
+    local doorKind = kind == "openDoors" or kind == "closeDoors"
+    if doorKind and BridgeCar ~= nil and BridgeCar.isInside()
+            and type(BridgeCar.startDoorTask) == "function" then
+        res = BridgeCar.startDoorTask(kind, targets)
+    elseif type(def.start) == "function" then
+        res = def.start(targets)
+    else
+        res = BridgeTask.start(kind, targets, dest)
+    end
+    log("area job " .. tostring(res) .. " kind=" .. tostring(kind) .. " targets=" .. tostring(#targets))
+    return res
+end
+
+BridgeWorkSelect.AUTO_KINDS = {
+    cleanUp = 5,
+    clearPlants = 5,
+    chopTree = 3,
+    moveCorpses = 5,
+    openDoors = 5,
+    closeDoors = 5,
+    openWindows = 5,
+    closeWindows = 5,
+    openCurtains = 5,
+    closeCurtains = 5,
+    lightsOn = 5,
+    lightsOff = 5,
+}
+
+function BridgeWorkSelect.kindAllowed(kind)
+    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return false end
+    if kind == "chopTree" and BridgeTask.TREECUTTING_ENABLED ~= 1 then return false end
+    if kind == "cleanUp" and BridgeTask.CLEANING_ENABLED ~= 1 then return false end
+    if kind == "clearPlants" and BridgeTask.CLEARING_ENABLED ~= 1 then return false end
+    if kind == "lootArea" and BridgeTask.LOOTING_ENABLED ~= 1 then return false end
+    if kind == "depositArea" and (BridgeTask.DEPOSIT_ENABLED ~= 1 or BridgeDeposit == nil) then return false end
+    if kind == "moveCorpses" and BridgeTask.MOVE_CORPSES_ENABLED ~= 1 then return false end
+    if kind == "harvestCrops" and BridgeTask.HARVESTING_ENABLED ~= 1 then return false end
+    if kind == "digFurrows" and BridgeTask.FURROWS_ENABLED ~= 1 then return false end
+    if kind == "sowSeeds" and (BridgeTask.SOWING_ENABLED ~= 1 or BridgeGardening == nil) then return false end
+    if kind == "fertilizePlants" and BridgeTask.FEED_PLANTS_ENABLED ~= 1 then return false end
+    if kind == "tendCrops" and BridgeTask.TEND_ENABLED ~= 1 then return false end
+    if kind == "fillTroughs" and BridgeTask.TROUGHS_ENABLED ~= 1 then return false end
+    if kind == "animalCare" and BridgeTask.HUTCHCARE_ENABLED ~= 1 then return false end
+    if kind == "tendAnimals" and BridgeTask.HUTCHCARE_ENABLED ~= 1
+            and BridgeTask.PET_ANIMALS_ENABLED ~= 1 then return false end
+    if (kind == "openDoors" or kind == "closeDoors") and BridgeTask.DOORS_ENABLED ~= 1 then return false end
+    if (kind == "openCurtains" or kind == "closeCurtains") and BridgeTask.CURTAINS_ENABLED ~= 1 then return false end
+    if (kind == "closeWindows" or kind == "openWindows") and BridgeTask.WINDOWS_ENABLED ~= 1 then return false end
+    return true
+end
+
+function BridgeWorkSelect.startHere(kind)
+    if BridgeWorkSelect.AUTO_KINDS[kind] == nil then return "usage" end
+    if not BridgeWorkSelect.kindAllowed(kind) then
+        if Bridge ~= nil then Bridge.speak("NotAvailable") end
+        return "disabled"
+    end
+    if BridgeWorkSelect.active ~= nil then
+        if Bridge ~= nil then Bridge.speak("Busy") end
+        return "busy"
+    end
+    local owner = BridgeData ~= nil and BridgeData.owner() or nil
+    local sq = nil
+    if owner ~= nil then pcall(function() sq = owner:getCurrentSquare() end) end
+    if sq == nil then
+        if Bridge ~= nil then Bridge.speak("NotAvailable") end
+        return "no body"
+    end
+    local cx, cy, pz = sq:getX(), sq:getY(), sq:getZ()
+    local side = BridgeWorkSelect.AUTO_KINDS[kind]
+    local r = math.floor(side / 2)
+    local rect = { x1 = cx - r, y1 = cy - r, x2 = cx + r, y2 = cy + r, z = pz }
+    local def = BridgeWorkSelect.kinds[kind]
+    local targets = nil
+    pcall(function() targets = def.collect(rect) end)
+    if type(targets) ~= "table" then targets = {} end
+    if #targets == 0 then
+        if Bridge ~= nil then Bridge.speak(def.noneSay) end
+        return "no targets"
+    end
+    if #targets > def.max or side > (def.maxSide or BridgeWorkSelect.MAX_SIDE) then
+        if Bridge ~= nil then Bridge.speak("JobTooBig") end
+        return "too big"
+    end
+    BridgeWorkSelect.sortTargets(targets)
+    local dest = nil
+    if def.destination == true then
+        dest = BridgeData ~= nil and BridgeData.corpseSpotOf(Bridge.store) or nil
+        if dest == nil then
+            if Bridge ~= nil then Bridge.speak("NoCorpsePile") end
+            return "no corpse pile"
+        end
+    end
+    local res = BridgeWorkSelect.launch(kind, targets, dest)
+    if res == nil then res = "failed" end
+    if res == "busy" then
+        if Bridge ~= nil then Bridge.speak("Busy") end
+    elseif res == "no body" or res == "not drivable" or res == "disabled" then
+        if Bridge ~= nil then Bridge.speak("NotAvailable") end
+    end
+    return tostring(res)
+end
+
 function BridgeWorkSelect.begin(playerObj, kind)
     if playerObj == nil then return nil end
     kind = kind or "chopTree"
-    if BridgeTask == nil or BridgeTask.ENABLED ~= 1 then return nil end
-    if kind == "chopTree" and BridgeTask.TREECUTTING_ENABLED ~= 1 then return nil end
-    if kind == "cleanUp" and BridgeTask.CLEANING_ENABLED ~= 1 then return nil end
-    if kind == "clearPlants" and BridgeTask.CLEARING_ENABLED ~= 1 then return nil end
-    if kind == "lootArea" and BridgeTask.LOOTING_ENABLED ~= 1 then return nil end
-    if kind == "depositArea" and (BridgeTask.DEPOSIT_ENABLED ~= 1 or BridgeDeposit == nil) then return nil end
-    if kind == "moveCorpses" and BridgeTask.MOVE_CORPSES_ENABLED ~= 1 then return nil end
-    if kind == "harvestCrops" and BridgeTask.HARVESTING_ENABLED ~= 1 then return nil end
-    if kind == "digFurrows" and BridgeTask.FURROWS_ENABLED ~= 1 then return nil end
-    if kind == "sowSeeds" and (BridgeTask.SOWING_ENABLED ~= 1 or BridgeGardening == nil) then return nil end
-    if kind == "fertilizePlants" and BridgeTask.FEED_PLANTS_ENABLED ~= 1 then return nil end
-    if kind == "tendCrops" and BridgeTask.TEND_ENABLED ~= 1 then return nil end
-    if kind == "fillTroughs" and BridgeTask.TROUGHS_ENABLED ~= 1 then return nil end
-    if kind == "animalCare" and BridgeTask.HUTCHCARE_ENABLED ~= 1 then return nil end
-    if kind == "tendAnimals" and BridgeTask.HUTCHCARE_ENABLED ~= 1
-            and BridgeTask.PET_ANIMALS_ENABLED ~= 1 then return nil end
-    if (kind == "openDoors" or kind == "closeDoors") and BridgeTask.DOORS_ENABLED ~= 1 then return nil end
-    if (kind == "openCurtains" or kind == "closeCurtains") and BridgeTask.CURTAINS_ENABLED ~= 1 then return nil end
-    if (kind == "closeWindows" or kind == "openWindows") and BridgeTask.WINDOWS_ENABLED ~= 1 then return nil end
+    if not BridgeWorkSelect.kindAllowed(kind) then return nil end
     if BridgeWorkSelect.active ~= nil then BridgeWorkSelect.active:close() end
     local ui = UI:new(playerObj, kind)
     BridgeWorkSelect.active = ui

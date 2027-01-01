@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Kunne ikke hente stemmelisten: ingen forespørsels-ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Levetid for lagret stemme (dager, 0 = for alltid)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Sletter lagrede stemmeopptak som er eldre enn dette antallet dager. 0 beholder filene fram til grensen på 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (rå)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

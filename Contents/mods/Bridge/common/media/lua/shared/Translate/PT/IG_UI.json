@@ -5803,5 +5803,11 @@
     "IGUI_NotAlone_Soc_JobFuelNothing_Close_2": "Todos os meus galões estão cheios.",
     "IGUI_NotAlone_Soc_JobFuelNothing_Close_3": "Nada precisa ser enchido.",
     "IGUI_NotAlone_Soc_JobFuelNothing_Far_1": "Nada para encher.",
-    "IGUI_NotAlone_Soc_JobFuelNothing_Far_2": "Já está cheio."
+    "IGUI_NotAlone_Soc_JobFuelNothing_Far_2": "Já está cheio.",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Primeiro preciso de um monte de cadáveres.",
+    "IGUI_NotAlone_Say_NotHome": "Não estou em casa.",
+    "IGUI_NotAlone_Say_NothingWorn": "Não estou vestindo nada disso.",
+    "IGUI_NotAlone_Say_NotAvailable": "Não posso fazer isso agora.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Já estou fazendo isso.",
+    "IGUI_NotAlone_Say_NothingToDo": "Não há nada para fazer agora."
 }

@@ -6041,5 +6041,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Не удалось загрузить голоса: нет ID запроса",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Хранить озвучку (дни, 0 = всегда)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Сохранённая озвучка старше этого числа дней удаляется. 0 хранит файлы, пока их не наберётся 200.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (сырой)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (сырой)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Сначала мне нужна куча трупов.",
+    "IGUI_NotAlone_Say_NotHome": "Я не дома.",
+    "IGUI_NotAlone_Say_NothingWorn": "На мне нет ничего такого.",
+    "IGUI_NotAlone_Say_NotAvailable": "Сейчас я не могу это сделать.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Я уже это делаю.",
+    "IGUI_NotAlone_Say_NothingToDo": "Сейчас ничего делать не нужно."
 }

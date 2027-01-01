@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "목소리 목록 가져오기 실패: 요청 ID 없음",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "음성 캐시 유지 기간 (일, 0 = 영구)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "이 일수보다 오래된 음성 캐시를 지웁니다. 0이면 파일 200개 한도까지 남겨 둡니다.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (원본)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (원본)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

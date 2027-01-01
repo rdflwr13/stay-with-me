@@ -1115,5 +1115,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "ดึงรายการเสียงไม่สำเร็จ: ไม่มีรหัสคำขอ",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "อายุไฟล์เสียงที่เก็บไว้ (วัน, 0 = ตลอดไป)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "ลบไฟล์เสียงที่เก่าเกินจำนวนวันที่ตั้งไว้ ถ้าใส่ 0 จะเก็บไฟล์ไว้จนครบ 200 ไฟล์",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ดิบ)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (ดิบ)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "I need a corpse pile first.",
+    "IGUI_NotAlone_Say_NotHome": "I'm not at home.",
+    "IGUI_NotAlone_Say_NothingWorn": "I've nothing like that on.",
+    "IGUI_NotAlone_Say_NotAvailable": "I can't do that right now.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "I'm already doing that.",
+    "IGUI_NotAlone_Say_NothingToDo": "Nothing needs doing right now."
 }

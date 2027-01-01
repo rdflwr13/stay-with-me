@@ -45,6 +45,7 @@ local START_FAIL = 3 * 60 * FLOOR
 local START_FAIL_CAP = 2 * 60 * 60 * FLOOR
 local BLACKLIST = 45 * 60 * FLOOR
 local WASH_MIN_DIRTY = 2
+local AT_HOME_MARGIN = 3
 
 local ROWS = {
     tend = { kind = "tendCrops", group = "gardening", flag = "TEND_ENABLED", cooldownH = 0.5, weight = 6 },
@@ -3096,24 +3097,23 @@ function BridgeChores.debugCancel()
     return had and "cancelled" or "nothing running"
 end
 
-function BridgeChores.debugForce(id, index)
+function BridgeChores.request(id, opts)
+    opts = opts or {}
     if type(id) ~= "string" or not BridgeData.CHORE_SET[id] then return "bad chore: " .. tostring(id) end
     if Bridge == nil or Bridge.store == nil then return "not ready" end
-    if Bridge.mode ~= "home" then return "not home" end
+    local h = home()
+    local body = Bridge.alive ~= nil and Bridge.alive() and Bridge.body or nil
+    if Bridge.mode ~= "home" then
+        if h == nil or body == nil or not insideHome(body, AT_HOME_MARGIN) then return "not home" end
+        if type(Bridge.setMode) == "function" then pcall(Bridge.setMode, "home") end
+    end
+    if h == nil then return "no home" end
     if BridgeData.choreOn(Bridge.store, id) ~= true then return "chore off" end
     BridgeChores.arm()
     if BridgeTask == nil then return "task not loaded" end
     local row0 = ROWS[id]
     if id ~= "deposit" and row0 ~= nil and row0.idle ~= true then
         if choreKind(id) == nil then return "disabled" end
-        if ON_DEMAND[id] ~= true then
-            local sh0 = S.scan[id]
-            if sh0 == nil or #sh0.list == 0 then
-                invalidateRow(id)
-                S.statusCache[id] = nil
-                return "scanning"
-            end
-        end
     end
     local active = BridgeTask.active == true
     local washing = BridgeWash ~= nil and BridgeWash.busy ~= nil and BridgeWash.busy()
@@ -3124,11 +3124,8 @@ function BridgeChores.debugForce(id, index)
         if runningRow == id then return "already running" end
         BridgeChores.debugCancel()
     end
-    local body = Bridge.alive ~= nil and Bridge.alive() and Bridge.body or nil
     if body == nil then return "no body" end
     if Bridge.drivable ~= nil and Bridge.drivable() ~= true then return "not drivable" end
-    local h = home()
-    if h == nil then return "no home" end
     if threat(body) then return "danger" end
 
     local now = Bridge.time or 0
@@ -3138,18 +3135,18 @@ function BridgeChores.debugForce(id, index)
         local dok, dres = startDeposit(body, h, now, true)
         local out = tostring(dres or (dok and "started" or "failed"))
         S.statusCache[id] = nil
-        log("debug force " .. id .. " -> " .. out)
+        if opts.debug == true then log("debug force " .. id .. " -> " .. out) end
         return out
     end
     if row ~= nil and row.idle == true then
         if id ~= "roam" then S.forceRoam = false end
-            ok, res = startIdle(id, body, h, now, true)
-            if id == "roam" then S.forceRoam = false end
-            if ok == true then
-                S.manualHoldUntil = (Bridge.time or 0) + MANUAL_HOLD_TIME
-                log(string.format("manual hold %s %.2fh until %.0f", tostring(id),
-                    MANUAL_HOLD_HOURS, S.manualHoldUntil))
-            end
+        ok, res = startIdle(id, body, h, now, true)
+        if id == "roam" then S.forceRoam = false end
+        if ok == true then
+            S.manualHoldUntil = (Bridge.time or 0) + MANUAL_HOLD_TIME
+            log(string.format("manual hold %s %.2fh until %.0f", tostring(id),
+                MANUAL_HOLD_HOURS, S.manualHoldUntil))
+        end
     else
         S.forceRoam = false
         local kind = choreKind(id)
@@ -3157,50 +3154,38 @@ function BridgeChores.debugForce(id, index)
         local z = bodyZ(body)
         local onDemand = ON_DEMAND[id] == true
         local corpseRow = (id == "corpses")
+        if corpseRow and BridgeData.corpseSpotOf(Bridge.store) == nil then
+            if Bridge ~= nil and type(Bridge.speak) == "function" then
+                pcall(Bridge.speak, "NoCorpsePile")
+            end
+            return "no corpse pile"
+        end
+        local collected = collectOnDemand(id, kind, h, z)
         local list = nil
         if onDemand then
-            list = collectOnDemand(id, kind, h, z)
-        elseif corpseRow then
-            list = {}
-            if BridgeWorkSelect ~= nil and type(BridgeWorkSelect.corpsesIn) == "function" then
-                local floors = nil
-                pcall(function() floors = BridgeHome.includedFloors(h, BridgeHome.allFloorsOn()) end)
-                if type(floors) ~= "table" or #floors == 0 then floors = { z } end
-                local ordered = {}
-                for _, fz in ipairs(floors) do if fz == z then ordered[#ordered + 1] = fz end end
-                for _, fz in ipairs(floors) do if fz ~= z then ordered[#ordered + 1] = fz end end
-                for _, fz in ipairs(ordered) do
-                    local rect = { x1 = h.x, y1 = h.y, x2 = h.x + h.w - 1, y2 = h.y + h.h - 1, z = fz }
-                    local got = nil
-                    pcall(function() got = BridgeWorkSelect.corpsesIn(rect) end)
-                    if got ~= nil and #got > 0 then
-                        got = filterList("corpses", got, h, z)
-                        if #got > 0 then list = got break end
-                    end
-                end
-            end
+            list = collected
         else
-            local sh = S.scan[id]
-            if sh == nil or #sh.list == 0 then
-                invalidateRow(id)
-                S.statusCache[id] = nil
-                return "scanning"
-            end
-            list = filterList(id, sh.list, h, z)
+            list = filterList(id, collected, h, z)
         end
-        if index ~= nil then
-            local n = tonumber(index)
+        if opts.index ~= nil then
+            local n = tonumber(opts.index)
             local one = n ~= nil and list[n] or nil
-            if one == nil then return "bad target: " .. tostring(index) end
+            if one == nil then return "bad target: " .. tostring(opts.index) end
             list = { one }
         end
         if #list == 0 then
             local key = nil
-            if id == "clean" then key = "JobNoStains"
-            elseif id == "corpses" then key = "JobNoCorpses"
-            elseif id == "closeWindows" then key = "JobNoWindowsClose"
-            elseif id == "closeCurtains" then key = "JobNoCurtainsClose"
-            elseif id == "lightsOn" or id == "lightsOff" then key = "JobNoLights"
+            if BridgeWorkSelect ~= nil and type(BridgeWorkSelect.kinds) == "table" then
+                local def = BridgeWorkSelect.kinds[kind]
+                if type(def) == "table" then key = def.noneSay end
+            end
+            if key == nil then
+                if id == "clean" then key = "JobNoStains"
+                elseif id == "corpses" then key = "JobNoCorpses"
+                elseif id == "closeWindows" then key = "JobNoWindowsClose"
+                elseif id == "closeCurtains" then key = "JobNoCurtainsClose"
+                elseif id == "lightsOn" or id == "lightsOff" then key = "JobNoLights"
+                end
             end
             if key ~= nil and Bridge ~= nil and type(Bridge.speak) == "function" then
                 pcall(Bridge.speak, key)
@@ -3213,13 +3198,20 @@ function BridgeChores.debugForce(id, index)
     end
     local out = tostring(res or (ok and "started" or "failed"))
     S.statusCache[id] = nil
-    log("debug force " .. id .. " -> " .. out)
+    if opts.debug == true then log("debug force " .. id .. " -> " .. out) end
     return out
 end
 
-function BridgeChores.debugNext()
+function BridgeChores.requestNext(opts)
+    opts = opts or {}
     if Bridge == nil or Bridge.store == nil then return "not ready" end
-    if Bridge.mode ~= "home" then return "not home" end
+    local h = home()
+    local body = Bridge.alive ~= nil and Bridge.alive() and Bridge.body or nil
+    if Bridge.mode ~= "home" then
+        if h == nil or body == nil or not insideHome(body, AT_HOME_MARGIN) then return "not home" end
+        if type(Bridge.setMode) == "function" then pcall(Bridge.setMode, "home") end
+    end
+    if h == nil then return "no home" end
     BridgeChores.arm()
     if BridgeTask == nil then return "task not loaded" end
     if BridgeTask.active == true or BridgeTask.pendingStart ~= nil
@@ -3227,18 +3219,55 @@ function BridgeChores.debugNext()
             or S.running ~= nil or S.waiting ~= nil then
         BridgeChores.debugCancel()
     end
-    local body = Bridge.alive ~= nil and Bridge.alive() and Bridge.body or nil
     if body == nil then return "no body" end
     if Bridge.drivable ~= nil and Bridge.drivable() ~= true then return "not drivable" end
-    local h = home()
-    if h == nil then return "no home" end
     if threat(body) then return "danger" end
+    if S.scanReady ~= true then return "scanning" end
     local cands = candidates(body)
     if #cands == 0 then return "no candidates" end
     local ok, res = startRow(body, cands[1], h, false, false)
     local out = tostring(res or (ok and "started" or "failed"))
-    log("debug next " .. tostring(cands[1].row) .. " -> " .. out)
+    if opts.debug == true then
+        log("debug next " .. tostring(cands[1].row) .. " -> " .. out)
+    end
     return out
+end
+
+function BridgeChores.order(arg)
+    local res
+    if arg == "next" then
+        res = BridgeChores.requestNext()
+    else
+        res = BridgeChores.request(arg)
+    end
+    local out = tostring(res)
+    local speak = function(key)
+        if Bridge ~= nil and type(Bridge.speak) == "function" then pcall(Bridge.speak, key) end
+    end
+    if out == "not home" or out == "no home" then
+        speak("NotHome")
+    elseif out == "scanning" or out == "busy" then
+        speak("Busy")
+    elseif out == "already running" then
+        speak("AlreadyDoing")
+    elseif out == "no candidates" then
+        speak("NothingToDo")
+    elseif out == "danger" then
+        speak("JobDanger")
+    elseif out == "chore off" or out == "disabled" or out == "no body" or out == "not drivable"
+            or out == "not ready" or out == "task not loaded"
+            or string.sub(out, 1, 10) == "bad chore:" then
+        speak("NotAvailable")
+    end
+    return out
+end
+
+function BridgeChores.debugForce(id, index)
+    return BridgeChores.request(id, { debug = true, index = index })
+end
+
+function BridgeChores.debugNext()
+    return BridgeChores.requestNext({ debug = true })
 end
 
 function BridgeChores.debugTargets(id)
@@ -3296,9 +3325,13 @@ function BridgeChores.command(parts)
     if sub == "cancel" then return BridgeChores.debugCancel() end
     if sub == "force" then return BridgeChores.debugForce(arg, parts ~= nil and parts[5] or nil) end
     if sub == "next" then return BridgeChores.debugNext() end
+    if sub == "do" then
+        if arg == nil then return "usage: chores do <id|next>" end
+        return BridgeChores.order(arg)
+    end
     if sub == "targets" then return BridgeChores.debugTargets(arg) end
     if sub == "chunkdump" then return BridgeChores.chunkDump() end
-    return "chores [status|debug [id]|reset [all|idle|id]|blacklist clear|rescan [all|id]|cancel|force <id> [n]|next|targets <id>|chunkdump|on <id>|off <id>|selftest]"
+    return "chores [status|debug [id]|reset [all|idle|id]|blacklist clear|rescan [all|id]|cancel|force <id> [n]|next|do <id|next>|targets <id>|chunkdump|on <id>|off <id>|selftest]"
 end
 
 function BridgeChores.invalidate()

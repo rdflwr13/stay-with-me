@@ -5808,5 +5808,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Échec de la récupération des voix : aucun ID de requête",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Durée du cache vocal (jours, 0 = toujours)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Supprime les fichiers audio en cache plus vieux que ce nombre de jours. 0 les garde jusqu'à la limite de 200 fichiers.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (brut)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (brut)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Il me faut d'abord un tas de cadavres.",
+    "IGUI_NotAlone_Say_NotHome": "Je ne suis pas à la maison.",
+    "IGUI_NotAlone_Say_NothingWorn": "Je n'ai rien de tel sur moi.",
+    "IGUI_NotAlone_Say_NotAvailable": "Je ne peux pas faire ça maintenant.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Je suis déjà en train de le faire.",
+    "IGUI_NotAlone_Say_NothingToDo": "Rien à faire pour le moment."
 }

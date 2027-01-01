@@ -5848,5 +5848,11 @@
     "IGUI_StayWithMeLLM_VoicesNoRequest": "Abruf der Stimmenliste fehlgeschlagen: keine Anfrage-ID",
     "IGUI_StayWithMeLLM_OptTTSCacheDays": "Stimm-Cache behalten (Tage, 0 = für immer)",
     "IGUI_StayWithMeLLM_OptTTSCacheDaysTip": "Löscht zwischengespeicherte Stimmdateien, die älter als diese Anzahl Tage sind. 0 behält Dateien bis zur Grenze von 200 Dateien.",
-    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (roh)"
+    "IGUI_StayWithMeLLM_TTSFormatPCM": "PCM (roh)",
+    "IGUI_NotAlone_Say_NoCorpsePile": "Ich brauche zuerst einen Leichenhaufen.",
+    "IGUI_NotAlone_Say_NotHome": "Ich bin nicht zu Hause.",
+    "IGUI_NotAlone_Say_NothingWorn": "So etwas habe ich nicht an.",
+    "IGUI_NotAlone_Say_NotAvailable": "Das kann ich gerade nicht machen.",
+    "IGUI_NotAlone_Say_AlreadyDoing": "Das mache ich schon.",
+    "IGUI_NotAlone_Say_NothingToDo": "Gerade muss nichts getan werden."
 }
