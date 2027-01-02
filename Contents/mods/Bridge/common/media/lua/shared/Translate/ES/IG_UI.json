@@ -5883,6 +5883,6 @@
     "IGUI_NotAlone_Say_CookNoCanOpener": "Necesito un abrelatas.",
     "IGUI_NotAlone_Say_CookCantOpen": "No puedo abrir esa lata.",
     "IGUI_NotAlone_Say_CookNotFood": "Eso no se puede cocinar.",
-    "IGUI_NotAlone_Say_CookBurnt": "Ay, no. Se quemó.",
+    "IGUI_NotAlone_Say_CookBurnt": "Ay, no. Se ha quemado.",
     "IGUI_NotAlone_Say_CookNotNeeded": "Eso no hace falta calentarlo."
 }

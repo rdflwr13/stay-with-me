@@ -1127,7 +1127,7 @@
     "IGUI_NotAlone_HealthTreatSelf": "Оброби свої рани",
     "IGUI_NotAlone_HealthTreatSelfTip": "Бере бинти й ліки зі своїх речей.",
     "IGUI_NotAlone_HealthNoSupplies": "Лікувати нічим",
-    "IGUI_NotAlone_HealthNothingToDo": "Лікувати нічого",
+    "IGUI_NotAlone_HealthNothingToDo": "Лікування не потрібне",
     "IGUI_NotAlone_MenuCook": "Приготуй",
     "IGUI_NotAlone_MenuReheat": "Розігрій",
     "IGUI_NotAlone_MenuHugPlushie": "Обійми іграшку",

@@ -1150,7 +1150,7 @@
     "IGUI_NotAlone_Say_CookCantOpen": "Tuhle konzervu neotevřu.",
     "IGUI_NotAlone_Say_CookNotFood": "To se uvařit nedá.",
     "IGUI_NotAlone_Say_CookBurnt": "Ale ne. Je to spálené.",
-    "IGUI_NotAlone_Say_CookNotNeeded": "To ohřívat netřeba.",
+    "IGUI_NotAlone_Say_CookNotNeeded": "To není potřeba ohřívat.",
     "IGUI_NotAlone_SizeDetail_Head_Size": "Velikost hlavy (%)",
     "IGUI_NotAlone_SizeDetail_Shoulders": "Ramena",
     "IGUI_NotAlone_SizeDetail_Width": "Šířka těla"
