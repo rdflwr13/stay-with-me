@@ -1928,6 +1928,11 @@ function Bridge.onZombieUpdate(zombie)
         BridgeFight.guardOnly = false
         pcall(function() BridgeInventory.skin(zombie, Bridge.store) end)
         pcall(function() BridgeInventory.redress(zombie) end)
+        pcall(function()
+            if BridgeHeal ~= nil and type(BridgeHeal.restoreInjuries) == "function" then
+                BridgeHeal.restoreInjuries(zombie)
+            end
+        end)
         Bridge.result = "restored body from save"
         log("restored body from save")
         return
@@ -1943,6 +1948,11 @@ function Bridge.onZombieUpdate(zombie)
         Bridge.noteSpawned()
         Bridge.follow = true
         Bridge.hideBody(zombie, false)
+        pcall(function()
+            if BridgeHeal ~= nil and type(BridgeHeal.restoreInjuries) == "function" then
+                BridgeHeal.restoreInjuries(zombie)
+            end
+        end)
         log("adopted existing body")
     end
     if Bridge.body ~= zombie then

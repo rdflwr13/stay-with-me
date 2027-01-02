@@ -1110,6 +1110,10 @@ function BridgeMenu.fill(context, playerNum, fromIcon)
         if label == nil or label == "" or label == "IGUI_NotAlone_GetDressed" then label = "Get dressed" end
         context:addOption(label, nil, BridgeMenu.onGetDressed)
     end
+    if env.inRange and BridgeHealth ~= nil and type(BridgeHealth.open) == "function"
+            and BridgeHeal ~= nil and type(BridgeHeal.companionInjuryOn) == "function" and BridgeHeal.companionInjuryOn() then
+        context:addOption(tr("CheckHealth"), nil, BridgeHealth.open)
+    end
 end
 
 

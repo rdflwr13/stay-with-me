@@ -6,6 +6,8 @@ require "StayWithMe/BridgeScanTrial"
 require "StayWithMe/BridgePerfTrial"
 require "StayWithMe/BridgeGunTrial"
 require "StayWithMe/BridgeInjuryTrial"
+require "StayWithMe/BridgeInjuryWindowTrial"
+require "StayWithMe/BridgeInjurySaveTrial"
 require "StayWithMe/BridgePlushieHugTrial"
 require "StayWithMe/BridgeCookTrial"
 require "StayWithMe/BridgeLLMTrial"
@@ -54,6 +56,8 @@ PZHarness.register({
         injurywound = { run = function(selection, done) BridgeInjuryTrial.runWound(done) end },
         selftreat = { run = function(selection, done) BridgeInjuryTrial.runSelfTreat(done) end },
         selfcare = { run = function(selection, done) BridgeInjuryTrial.runSelfCare(done) end },
+        injurywindow = { run = function(selection, done) BridgeInjuryWindowTrial.run(done) end },
+        injurysave = { run = function(selection, done) BridgeInjurySaveTrial.run(done) end },
         plushiehug = { run = function(selection, done) BridgePlushieHugTrial.run(done) end },
         cooktrial = { run = function(selection, done) BridgeCookTrial.run(done) end },
         llmorders = { run = function(selection, done) BridgeLLMTrial.run(done) end },

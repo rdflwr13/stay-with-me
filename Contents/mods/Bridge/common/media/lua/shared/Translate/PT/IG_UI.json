@@ -5809,5 +5809,10 @@
     "IGUI_NotAlone_Say_NothingWorn": "Não estou vestindo nada disso.",
     "IGUI_NotAlone_Say_NotAvailable": "Não posso fazer isso agora.",
     "IGUI_NotAlone_Say_AlreadyDoing": "Já estou fazendo isso.",
-    "IGUI_NotAlone_Say_NothingToDo": "Não há nada para fazer agora."
+    "IGUI_NotAlone_Say_NothingToDo": "Não há nada para fazer agora.",
+    "IGUI_NotAlone_CheckHealth": "Check health",
+    "IGUI_NotAlone_HealthNoWounds": "No wounds",
+    "IGUI_NotAlone_HealthTreatSelf": "Treat own wounds",
+    "IGUI_NotAlone_HealthTreatSelfTip": "Uses supplies in the companion's inventory.",
+    "IGUI_NotAlone_HealthNoSupplies": "No supplies"
 }

@@ -4148,6 +4148,9 @@ function Bridge.onTick()
     if Bridge.kind == "player" and Bridge.alive() then
         updatePlayerBody()
     end
+    if BridgeHeal ~= nil and type(BridgeHeal.persistInjuries) == "function" then
+        pcall(BridgeHeal.persistInjuries, Bridge.body)
+    end
     if tickProbe ~= nil then probeAdd("ontick", tickProbe, probeT()) end
 end
 
@@ -4169,6 +4172,9 @@ function Bridge.onSave()
 
     pcall(Bridge.guardOutfit, Bridge.body)
     Bridge.saveOutfit()
+    pcall(function()
+        if BridgeHeal ~= nil and type(BridgeHeal.saveInjuries) == "function" then BridgeHeal.saveInjuries(true) end
+    end)
     Bridge.stash = { items = BridgeInventory.snapshot(Bridge.body), mode = Bridge.mode,
                      x = Bridge.body:getX(), y = Bridge.body:getY(), z = Bridge.body:getZ(),
                      follow = Bridge.follow, pose = Bridge.pose, fight = BridgeFight.enabled,

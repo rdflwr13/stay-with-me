@@ -815,6 +815,10 @@ function BridgeRadial.topEntries(playerNum)
             end
         end
     end
+    if BridgeHealth ~= nil and type(BridgeHealth.open) == "function"
+            and type(BridgeHealth.enabled) == "function" and BridgeHealth.enabled() then
+        out[#out + 1] = make(tr("CheckHealth"), ICONS.heal, BridgeHealth.open)
+    end
     if #out == 0 then
         out[1] = make(tr("Call", companionName()), ICONS.call, BridgeMenu.onCall)
     end

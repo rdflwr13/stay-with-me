@@ -56,7 +56,7 @@ elseif mode == "guntrial" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 elseif mode == "llmorders" or mode == "llmlive" then
     startLoc = { x = 5721, y = 5722, z = 0 }
-elseif mode == "injuryroll" or mode == "injurywound" or mode == "selftreat" or mode == "selfcare" or mode == "plushiehug" or mode == "readtrack" then
+elseif mode == "injuryroll" or mode == "injurywound" or mode == "selftreat" or mode == "selfcare" or mode == "injurywindow" or mode == "injurysave" or mode == "plushiehug" or mode == "readtrack" then
     startLoc = { x = 10817, y = 10148, z = 0 }
 elseif mode == "taskorders" then
     startLoc = { x = 5721, y = 5722, z = 0 }

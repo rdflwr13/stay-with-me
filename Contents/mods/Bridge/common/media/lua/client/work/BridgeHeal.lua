@@ -39,6 +39,7 @@ BridgeHeal.byRequest = false
 BridgeHeal.parkedActive = false
 BridgeHeal.sent = {}
 BridgeHeal.active = false
+BridgeHeal.playerTreatActive = false
 BridgeHeal.nextAt = 0
 BridgeHeal.missing = {}
 BridgeHeal.done = 0
@@ -66,8 +67,11 @@ local function doctorLevel(body)
     return math.floor(lvl)
 end
 
-local function stepFrames(step)
-    local lvl = doctorLevel(nil)
+local function stepFrames(step, lvl)
+    if type(lvl) ~= "number" then lvl = doctorLevel(nil) end
+    if lvl < 0 then lvl = 0 end
+    if lvl > 10 then lvl = 10 end
+    lvl = math.floor(lvl)
     local n = 120
     local k = step.kind
     if k == "bandage" or k == "unbandage" or k == "disinfect" then
@@ -93,6 +97,11 @@ local function stepFrames(step)
     end
     if n < STEP_FLOOR then n = STEP_FLOOR end
     return n
+end
+
+function BridgeHeal.stepDuration(step, doctorLvl)
+    if step == nil then return STEP_FLOOR end
+    return stepFrames(step, doctorLvl)
 end
 
 local function dist(a, b)
@@ -204,6 +213,10 @@ local function companionInjuryEnabled()
     if type(ci) == "table" then return true end
     local pkg = rawget(_G, "swmzombietarget")
     return type(pkg) == "table" and pkg.CompanionInjury ~= nil
+end
+
+function BridgeHeal.companionInjuryOn()
+    return companionInjuryEnabled()
 end
 
 function BridgeHeal.scan(red)
@@ -590,7 +603,9 @@ local function needsCover(w)
 end
 
 
-function BridgeHeal.plan(body, red)
+function BridgeHeal.plan(body, red, opts)
+    local kitRed = red
+    if opts ~= nil and opts.noKit then kitRed = nil end
     local wounds = BridgeHeal.scan(red)
     local rawQueue, missing, used = {}, {}, {}
     local queue = rawQueue
@@ -610,47 +625,47 @@ function BridgeHeal.plan(body, red)
         local bandageNeeded = false
         if w.we ~= nil and type(BridgeWoundExpCompat) == "table" and type(BridgeWoundExpCompat.plan) == "function" then
             local intents = BridgeWoundExpCompat.plan(red, body, red, w.part:getIndex(), w.we, lvl, {
-                soap = findSoap(body, red, nil) ~= nil,
-                debris = findDebrisTool(body, red, nil) ~= nil,
-                maggots = findMaggotsTool(body, red, nil) ~= nil,
+                soap = findSoap(body, kitRed, nil) ~= nil,
+                debris = findDebrisTool(body, kitRed, nil) ~= nil,
+                maggots = findMaggotsTool(body, kitRed, nil) ~= nil,
                 vanillaBandage = false,
             })
             for _, intent in ipairs(intents) do
                 local op = intent.op
                 if op == "rinse" then
-                    local water = findWater(body, red, used)
+                    local water = findWater(body, kitRed, used)
                     if water ~= nil then
                         local soapItem = nil
-                        if intent.soap == true then soapItem = findSoap(body, red, used) end
+                        if intent.soap == true then soapItem = findSoap(body, kitRed, used) end
                         queue[#queue + 1] = { kind = "we_rinse", weOp = "rinse", w = w, water = water, soap = soapItem }
                     else
                         need("Water", w)
                     end
                 elseif op == "debride" then
-                    local tool = findDebrisTool(body, red, nil)
+                    local tool = findDebrisTool(body, kitRed, nil)
                     if tool ~= nil then
                         queue[#queue + 1] = { kind = "we_debride", weOp = "debride", w = w, item = tool,
-                            water = findWater(body, red, used) }
+                            water = findWater(body, kitRed, used) }
                     else
                         need("DebrisTool", w)
                     end
                 elseif op == "maggots" then
-                    local tool = findMaggotsTool(body, red, nil)
+                    local tool = findMaggotsTool(body, kitRed, nil)
                     if tool ~= nil then
                         queue[#queue + 1] = { kind = "we_maggots", weOp = "maggots", w = w, item = tool,
-                            water = findWater(body, red, used) }
+                            water = findWater(body, kitRed, used) }
                     else
                         need("MaggotsTool", w)
                     end
                 elseif op == "sprain" then
-                    local a, b = findSplint(body, red, used)
+                    local a, b = findSplint(body, kitRed, used)
                     if a ~= nil then
                         queue[#queue + 1] = { kind = "splint", w = w, item = a, item2 = b }
                     else
                         need("Splint", w)
                     end
                 elseif op == "rebandage" then
-                    local b = bestBandage(body, red, used)
+                    local b = bestBandage(body, kitRed, used)
                     if b ~= nil then
                         queue[#queue + 1] = { kind = "unbandage", w = w }
                         queue[#queue + 1] = { kind = "bandage", w = w, item = b, weRebandage = true }
@@ -673,7 +688,7 @@ function BridgeHeal.plan(body, red)
         local spare = nil
         if not weBandaged and w.bandaged and w.dirty then
             if needsCover(w) then
-                spare = bestBandage(body, red, used)
+                spare = bestBandage(body, kitRed, used)
                 if spare ~= nil then
                     queue[#queue + 1] = { kind = "unbandage", w = w }
                     open = w.injury
@@ -693,9 +708,9 @@ function BridgeHeal.plan(body, red)
 
         local reuse = false
         if not weBandaged and w.bandaged and not w.dirty and w.deep and not w.stitched and not w.glass then
-            local a, b = findSuture(body, red, used)
+            local a, b = findSuture(body, kitRed, used)
             if a ~= nil then
-                spare = bestBandage(body, red, used)
+                spare = bestBandage(body, kitRed, used)
                 if spare == nil then reuse = true end
                 queue[#queue + 1] = { kind = "unbandage", w = w }
                 queue[#queue + 1] = { kind = "stitch", w = w, item = a, item2 = b }
@@ -715,11 +730,11 @@ function BridgeHeal.plan(body, red)
 
 
         if not weBandaged and w.bandaged and not w.dirty and w.infected and not w.alcohol and open ~= true then
-            local d = findDisinfectant(body, red, nil)
+            local d = findDisinfectant(body, kitRed, nil)
             if d == nil then
                 need("Disinfectant", w)
             else
-                spare = bestBandage(body, red, used)
+                spare = bestBandage(body, kitRed, used)
                 if spare == nil then reuse = true end
                 queue[#queue + 1] = { kind = "unbandage", w = w }
                 open = true
@@ -727,11 +742,11 @@ function BridgeHeal.plan(body, red)
             end
         end
         if open and w.glass then
-            queue[#queue + 1] = { kind = "glass", w = w, item = findGlassTool(body, red) }
+            queue[#queue + 1] = { kind = "glass", w = w, item = findGlassTool(body, kitRed) }
 
 
             if w.deep and not w.stitched then
-                local a = findSuture(body, red, nil)
+                local a = findSuture(body, kitRed, nil)
                 if a ~= nil then wantBandage = false end
             end
         end
@@ -740,7 +755,7 @@ function BridgeHeal.plan(body, red)
 
         local bulletOut = false
         if open and w.bullet then
-            local tw = findBulletTool(body, red)
+            local tw = findBulletTool(body, kitRed)
             if tw ~= nil then
                 queue[#queue + 1] = { kind = "bullet", w = w, item = tw }
                 bulletOut = true
@@ -748,27 +763,27 @@ function BridgeHeal.plan(body, red)
         end
         local deep = w.deep or bulletOut
         if open and w.burn and w.burnWash then
-            local b = burnBandage(body, red, used)
+            local b = burnBandage(body, kitRed, used)
             if b ~= nil then queue[#queue + 1] = { kind = "burn", w = w, item = b }
             else need("BurnBandage", w) end
         end
         if open and deep and not w.stitched and not w.glass and not w.bandaged then
-            local a, b = findSuture(body, red, used)
+            local a, b = findSuture(body, kitRed, used)
             if a ~= nil then queue[#queue + 1] = { kind = "stitch", w = w, item = a, item2 = b }
             else need("Suture", w) end
         end
         if open and (w.scratched or w.cut or deep or w.bitten or w.infected or w.stitched) and not w.alcohol then
-            local d = findDisinfectant(body, red, used)
+            local d = findDisinfectant(body, kitRed, used)
             if d ~= nil then queue[#queue + 1] = { kind = "disinfect", w = w, item = d }
             else need("Disinfectant", w) end
         end
         if w.fracture and not w.splint and w.key ~= "Head" and w.key ~= "Torso_Upper" and w.key ~= "Torso_Lower" then
-            local a, b = findSplint(body, red, used)
+            local a, b = findSplint(body, kitRed, used)
             if a ~= nil then queue[#queue + 1] = { kind = "splint", w = w, item = a, item2 = b }
             else need("Splint", w) end
         end
         if wantBandage and not bandagePlanned then
-            local b = spare or bestBandage(body, red, used)
+            local b = spare or bestBandage(body, kitRed, used)
             if b == nil and reuse then
 
                 queue[#queue + 1] = { kind = "bandage", w = w, reuse = true }
@@ -777,7 +792,7 @@ function BridgeHeal.plan(body, red)
                 queue[#queue + 1] = { kind = "bandage", w = w, item = b }
                 bandagePlanned = true
             elseif w.bleeding and not w.bandaged then
-                local d = dirtyBandage(body, red, used)
+                local d = dirtyBandage(body, kitRed, used)
                 if d ~= nil then
                     queue[#queue + 1] = { kind = "bandage", w = w, item = d, dirty = true }
                     bandagePlanned = true
@@ -798,7 +813,7 @@ function BridgeHeal.plan(body, red)
             })
             for _, intent in ipairs(dressIntents) do
                 if intent.op == "dress" then
-                    local b = bestBandage(body, red, used)
+                    local b = bestBandage(body, kitRed, used)
                     if b ~= nil then
                         queue[#queue + 1] = { kind = "bandage", w = w, item = b }
                         bandagePlanned = true
@@ -820,6 +835,17 @@ function BridgeHeal.plan(body, red)
     return queue, missing, wounds, lacking
 end
 
+
+function BridgeHeal.planFor(actor, patient, partIndex)
+    local queue, missing, wounds, lacking = BridgeHeal.plan(actor, patient, { noKit = true })
+    local steps = {}
+    for _, st in ipairs(queue or {}) do
+        local idx = nil
+        pcall(function() idx = st.w.part:getIndex() end)
+        if idx == partIndex then steps[#steps + 1] = st end
+    end
+    return steps, missing or {}, lacking or {}, wounds or {}
+end
 
 
 local HEAL_XP = {
@@ -850,6 +876,12 @@ local function xpEligible(step)
             and step.w.we.conditions["Maggots"] ~= nil
     end
     return false
+end
+
+function BridgeHeal.stepXp(step)
+    if step == nil then return 0 end
+    if not xpEligible(step) then return 0 end
+    return HEAL_XP[step.kind] or 0
 end
 
 local function grantHealXp(step)
@@ -884,13 +916,23 @@ local function stopSounds(body, red, step)
     step.soundId, step.voiceId = nil, nil
 end
 
-local function startSounds(body, red, step)
+local function stepSoundName(step)
+    if step == nil then return nil end
     local name = SOUND[step.kind]
     pcall(function()
         if step.kind == "disinfect" and step.item ~= nil and step.item:getFullType() == "Base.AlcoholWipes" then
             name = "FirstAidApplyAlcoholWipes"
         end
     end)
+    return name
+end
+
+function BridgeHeal.stepSound(step)
+    return stepSoundName(step)
+end
+
+local function startSounds(body, red, step)
+    local name = stepSoundName(step)
     if name ~= nil then
         pcall(function() step.soundId = BridgeSound.sfx(body, name) end)
     end
@@ -948,16 +990,18 @@ local function applyWe(body, red, step)
     return nil
 end
 
-local function apply(body, red, step)
+local function apply(body, red, step, opts)
     if step.kind == "we_rinse" or step.kind == "we_debride" or step.kind == "we_maggots" then
         return applyWe(body, red, step)
     end
+    local itemRed = red
+    if opts ~= nil and opts.noKit then itemRed = nil end
     local p = step.w.part
     local lvl = doctorLevel(body)
     local finder = FINDERS[step.kind]
     if step.kind == "bandage" and step.dirty then finder = dirtyBandage end
     if finder ~= nil then
-        local a, b = finder(body, red, nil)
+        local a, b = finder(body, itemRed, nil)
 
         if a == nil and step.kind ~= "glass" then return "item gone for " .. step.kind end
         step.item, step.item2 = a, b
@@ -995,6 +1039,9 @@ local function apply(body, red, step)
         end
         sendClientCommand(red, "Bridge", "care", { change = change, items = redItems })
         BridgeHeal.sent[tostring(step.w.key) .. ":" .. step.kind] = Bridge.time
+        if Bridge ~= nil and Bridge.body == red and type(BridgeHeal.saveInjuries) == "function" then
+            pcall(BridgeHeal.saveInjuries, true)
+        end
         return nil
     end
     local part, why = BridgeCare.apply(red, change)
@@ -1004,7 +1051,14 @@ local function apply(body, red, step)
     end
     for _, it in ipairs(spent(step)) do BridgeCare.consume(it, false) end
     if Bridge ~= nil and type(Bridge.itemsChanged) == "function" then pcall(Bridge.itemsChanged) end
+    if Bridge ~= nil and Bridge.body == red and type(BridgeHeal.saveInjuries) == "function" then
+        pcall(BridgeHeal.saveInjuries, true)
+    end
     return nil
+end
+
+function BridgeHeal.applyStep(actor, patient, step, opts)
+    return apply(actor, patient, step, opts)
 end
 
 
@@ -1560,6 +1614,7 @@ end
 function BridgeHeal.selfAutoCheck(body, red)
     local s = BridgeHeal.self
     if s == nil or s.active then return end
+    if BridgeHeal.playerTreatActive then return end
     if not BridgeData.optionOf(Bridge.store, "autoHeal") then
         s.quietSince = nil
         s.waitWhy = "auto heal off"
@@ -1992,9 +2047,219 @@ function BridgeHeal.fireUpdate(body, red)
 end
 
 
+function BridgeHeal.captureInjuries(body)
+    if body == nil or Bridge == nil or Bridge.body ~= body then return nil end
+    if type(BridgeHeal.companionInjuryOn) ~= "function" or not BridgeHeal.companionInjuryOn() then return nil end
+    local bd = nil
+    pcall(function() bd = body:getBodyDamage() end)
+    if bd == nil then return nil end
+    local parts = nil
+    pcall(function() parts = bd:getBodyParts() end)
+    if parts == nil then return nil end
+    local FLAGS = {
+        { "scratched", function(p) return p:scratched() end },
+        { "cut", function(p) return p:isCut() end },
+        { "deep", function(p) return p:isDeepWounded() end },
+        { "bitten", function(p) return p:bitten() end },
+        { "bleeding", function(p) return p:bleeding() end },
+        { "bandaged", function(p) return p:bandaged() end },
+        { "stitched", function(p) return p:stitched() end },
+        { "infectedWound", function(p) return p:isInfectedWound() end },
+        { "glass", function(p) return p:haveGlass() end },
+        { "bullet", function(p) return p:haveBullet() end },
+        { "needBurnWash", function(p) return p:isNeedBurnWash() end },
+        { "infected", function(p) return p:IsInfected() end },
+        { "fakeInfected", function(p) return p:IsFakeInfected() end },
+    }
+    local NUMS = {
+        { "scratchTime", function(p) return p:getScratchTime() end },
+        { "cutTime", function(p) return p:getCutTime() end },
+        { "deepWoundTime", function(p) return p:getDeepWoundTime() end },
+        { "biteTime", function(p) return p:getBiteTime() end },
+        { "bleedingTime", function(p) return p:getBleedingTime() end },
+        { "bandageLife", function(p) return p:getBandageLife() end },
+        { "stitchTime", function(p) return p:getStitchTime() end },
+        { "fractureTime", function(p) return p:getFractureTime() end },
+        { "splintFactor", function(p) return p:getSplintFactor() end },
+        { "burnTime", function(p) return p:getBurnTime() end },
+        { "alcoholLevel", function(p) return p:getAlcoholLevel() end },
+        { "woundInfectionLevel", function(p) return p:getWoundInfectionLevel() end },
+    }
+    local snap = { v = 1, parts = {}, bd = {} }
+    for i = 0, parts:size() - 1 do
+        local p = parts:get(i)
+        if p ~= nil then
+            local rec = nil
+            local any = false
+            for _, f in ipairs(FLAGS) do
+                local v = false
+                pcall(function() v = f[2](p) == true end)
+                if v then
+                    if rec == nil then rec = {} end
+                    rec[f[1]] = true
+                    any = true
+                end
+            end
+            for _, n in ipairs(NUMS) do
+                local v = 0
+                pcall(function() v = tonumber(n[2](p)) or 0 end)
+                if v ~= 0 then
+                    if rec == nil then rec = {} end
+                    rec[n[1]] = v
+                    any = true
+                end
+            end
+            if any and rec ~= nil then
+                local bt = nil
+                pcall(function() bt = p:getBandageType() end)
+                if bt ~= nil and bt ~= "" then rec.bandageType = tostring(bt) end
+                local si = nil
+                pcall(function() si = p:getSplintItem() end)
+                if si ~= nil and si ~= "" then rec.splintItem = tostring(si) end
+                rec.part = i
+                snap.parts[#snap.parts + 1] = rec
+            end
+        end
+    end
+    local infected, fake = false, false
+    pcall(function() infected = bd:isInfected() == true end)
+    pcall(function() fake = bd:isIsFakeInfected() == true end)
+    if infected then snap.bd.infected = true end
+    if fake then snap.bd.fakeInfected = true end
+    if infected or fake then
+        local it, im = nil, nil
+        pcall(function() it = tonumber(bd:getInfectionTime()) end)
+        pcall(function() im = tonumber(bd:getInfectionMortalityDuration()) end)
+        if it ~= nil then snap.bd.infectionTime = it end
+        if im ~= nil then snap.bd.infectionMortalityDuration = im end
+    end
+    return snap
+end
+
+function BridgeHeal.restoreInjuries(body)
+    if body == nil or Bridge == nil or Bridge.body ~= body then return false end
+    if type(BridgeHeal.companionInjuryOn) ~= "function" or not BridgeHeal.companionInjuryOn() then return false end
+    local pid = -1
+    pcall(function() pid = body:getPersistentOutfitID() end)
+    if BridgeHeal.injuryBody == body and BridgeHeal.injuryBodyId == pid then return false end
+    if Bridge.store == nil then return false end
+    BridgeHeal.injuryBody = body
+    BridgeHeal.injuryBodyId = pid
+    local bd = nil
+    pcall(function() bd = body:getBodyDamage() end)
+    if bd == nil then BridgeHeal.injuryBody = nil return false end
+    local snap = Bridge.store.injuries
+    local partsList = type(snap) == "table" and snap.v == 1 and type(snap.parts) == "table" and snap.parts or nil
+    local bdrec = (type(snap) == "table" and type(snap.bd) == "table") and snap.bd or {}
+    local anyBd = false
+    for _ in pairs(bdrec) do anyBd = true break end
+    if partsList == nil or (#partsList == 0 and not anyBd) then
+        pcall(function() bd:RestoreToFullHealth() end)
+        pcall(function() bd:calculateOverallHealth() end)
+        scanAt, scanRed, scanVal = nil, nil, nil
+        log("injuries reset on new body (no saved wounds)")
+        return true
+    end
+    pcall(function() bd:RestoreToFullHealth() end)
+    local parts = nil
+    pcall(function() parts = bd:getBodyParts() end)
+    if parts == nil then return false end
+    local restored = 0
+    for _, r in ipairs(partsList) do
+        local idx = tonumber(r.part)
+        if idx ~= nil and idx >= 0 and idx < parts:size() then
+            local p = parts:get(idx)
+            if p ~= nil then
+                pcall(function()
+                    if r.deep then p:setDeepWounded(true) end
+                    if r.bitten then p:SetBitten(true) end
+                    if r.cut then p:setCut(true, true) end
+                    if r.scratched then p:setScratched(true, true) end
+                    if r.stitched then p:setStitched(true) end
+                    if r.glass then p:setHaveGlass(true) end
+                    if r.bullet then p:setHaveBullet(true, 0) end
+                    if r.needBurnWash then p:setNeedBurnWash(true) end
+                    if r.infected then p:SetInfected(true) end
+                    if r.fakeInfected then pcall(function() p:SetFakeInfected(true) end) end
+                    if r.bleeding then p:setBleeding(true) end
+                    if (tonumber(r.splintFactor) or 0) > 0 then
+                        p:setSplint(true, tonumber(r.splintFactor) or 0)
+                        if r.splintItem ~= nil then p:setSplintItem(tostring(r.splintItem)) end
+                    end
+                    if (tonumber(r.burnTime) or 0) ~= 0 then p:setBurnTime(tonumber(r.burnTime) or 0) end
+                    if (tonumber(r.fractureTime) or 0) ~= 0 then p:setFractureTime(tonumber(r.fractureTime) or 0) end
+                    p:setScratchTime(tonumber(r.scratchTime) or 0)
+                    p:setCutTime(tonumber(r.cutTime) or 0)
+                    p:setDeepWoundTime(tonumber(r.deepWoundTime) or 0)
+                    p:setBiteTime(tonumber(r.biteTime) or 0)
+                    p:setBleedingTime(tonumber(r.bleedingTime) or 0)
+                    p:setStitchTime(tonumber(r.stitchTime) or 0)
+                    p:setAlcoholLevel(tonumber(r.alcoholLevel) or 0)
+                    p:setWoundInfectionLevel(tonumber(r.woundInfectionLevel) or 0)
+                    p:setInfectedWound(r.infectedWound == true)
+                    if r.bandaged then
+                        local life = tonumber(r.bandageLife) or 0
+                        p:setBandaged(true, life, false, r.bandageType ~= nil and tostring(r.bandageType) or nil)
+                    end
+                    p:setBleeding(r.bleeding == true)
+                end)
+                restored = restored + 1
+            end
+        end
+    end
+    if bdrec.infected then pcall(function() bd:setInfected(true) end) end
+    if bdrec.fakeInfected then pcall(function() bd:setIsFakeInfected(true) end) end
+    if bdrec.infectionTime ~= nil then pcall(function() bd:setInfectionTime(tonumber(bdrec.infectionTime) or 0) end) end
+    if bdrec.infectionMortalityDuration ~= nil then
+        pcall(function() bd:setInfectionMortalityDuration(tonumber(bdrec.infectionMortalityDuration) or 0) end)
+    end
+    pcall(function() bd:calculateOverallHealth() end)
+    BridgeHeal.injuryBody = body
+    scanAt, scanRed, scanVal = nil, nil, nil
+    log("injuries restored parts=" .. tostring(restored))
+    return true
+end
+
+function BridgeHeal.saveInjuries(force)
+    if Bridge == nil or type(Bridge.store) ~= "table" then return false end
+    local body = Bridge.body
+    if body == nil or Bridge.kind ~= "zombie" then return false end
+    if type(BridgeHeal.companionInjuryOn) ~= "function" or not BridgeHeal.companionInjuryOn() then return false end
+    local snap = BridgeHeal.captureInjuries(body)
+    if snap == nil then return false end
+    local pid = -1
+    pcall(function() pid = body:getPersistentOutfitID() end)
+    BridgeHeal.injuryBody = body
+    BridgeHeal.injuryBodyId = pid
+    local anyBd = false
+    if type(snap.bd) == "table" then
+        for _ in pairs(snap.bd) do anyBd = true break end
+    end
+    if #snap.parts == 0 and not anyBd then
+        if Bridge.store.injuries ~= nil then
+            Bridge.store.injuries = nil
+            log("injuries cleared")
+        end
+        return true
+    end
+    Bridge.store.injuries = snap
+    return true
+end
+
+function BridgeHeal.persistInjuries(body)
+    if body == nil or Bridge == nil then return end
+    if Bridge.kind ~= "zombie" then return end
+    if type(BridgeHeal.companionInjuryOn) ~= "function" or not BridgeHeal.companionInjuryOn() then return end
+    BridgeHeal.restoreInjuries(body)
+    if Bridge.every(15) then
+        BridgeHeal.saveInjuries(false)
+    end
+end
+
 function BridgeHeal.update(body)
     local red = BridgeData.owner()
     if red == nil then return false end
+    pcall(BridgeHeal.persistInjuries, body)
 
 
     local okFire, busyFire = pcall(BridgeHeal.fireUpdate, body, red)

@@ -288,6 +288,10 @@ function Bridge.despawn(skipSave)
             and type(Bridge.saveOutfitForRebuild) == "function" then
         pcall(function() Bridge.saveOutfitForRebuild() end)
     end
+    if Bridge.alive() and Bridge.kind == "zombie" and BridgeHeal ~= nil
+            and type(BridgeHeal.saveInjuries) == "function" then
+        pcall(function() BridgeHeal.saveInjuries(true) end)
+    end
     if Bridge.mp then
         Bridge.restoreRed()
         local id = Bridge.store and Bridge.store.bodyId or nil

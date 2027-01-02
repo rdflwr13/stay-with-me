@@ -483,6 +483,11 @@ local function dress(body)
     Bridge.dressedWorn = nil
     local res = dressBody(body)
     pcall(function()
+        if BridgeHeal ~= nil and type(BridgeHeal.restoreInjuries) == "function" then
+            BridgeHeal.restoreInjuries(body)
+        end
+    end)
+    pcall(function()
         Bridge.keepWorn(body)
         Bridge.dressedWorn = #Bridge.wornKeep
     end)
