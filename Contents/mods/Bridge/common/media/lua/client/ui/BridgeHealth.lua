@@ -821,7 +821,7 @@ function BridgeHealth.buildPartMenu(partIndex, x, y)
     end
     if #steps == 0 then
         local label = textOr("IGUI_NotAlone_HealthNoSupplies", "No supplies")
-        if #missing == 0 then label = "Nothing to do" end
+        if #missing == 0 then label = textOr("IGUI_NotAlone_HealthNothingToDo", "Nothing to do") end
         local opt = context:addOption(label, nil, nil)
         if opt ~= nil then opt.notAvailable = true end
     end

@@ -2199,15 +2199,15 @@ end
 
 function Bridge.genderGateMessage(mode, reason, wait)
     if reason == "cooldown" then
-        return string.format("Gender change available in %ds", math.max(0, math.floor(tonumber(wait) or 0)))
+        return BridgeData.text("GenderWait", string.format("%d", math.max(0, math.floor(tonumber(wait) or 0))))
     end
-    if reason == "vehicle" then return "Cannot change gender in a vehicle" end
-    if reason == "job" then return "Cannot change gender during a job" end
-    if reason == "shower" then return "Cannot change gender during a shower" end
-    if reason == "heal" then return "Cannot change gender while she is being treated" end
-    if reason == "combat" then return "Cannot change gender during combat" end
-    if reason == "transfer" then return "Changing gender after the current item transfer" end
-    return "Cannot change gender right now"
+    if reason == "vehicle" then return BridgeData.text("GenderVehicle") end
+    if reason == "job" then return BridgeData.text("GenderJob") end
+    if reason == "shower" then return BridgeData.text("GenderShower") end
+    if reason == "heal" then return BridgeData.text("GenderHeal") end
+    if reason == "combat" then return BridgeData.text("GenderCombat") end
+    if reason == "transfer" then return BridgeData.text("GenderTransfer") end
+    return BridgeData.text("GenderNotNow")
 end
 
 

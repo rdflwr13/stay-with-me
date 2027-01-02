@@ -5861,5 +5861,19 @@
     "IGUI_NotAlone_HealthNoWounds": "No wounds",
     "IGUI_NotAlone_HealthTreatSelf": "Treat own wounds",
     "IGUI_NotAlone_HealthTreatSelfTip": "Uses supplies in the companion's inventory.",
-    "IGUI_NotAlone_HealthNoSupplies": "No supplies"
-    }
+    "IGUI_NotAlone_HealthNoSupplies": "No supplies",
+    "IGUI_NotAlone_HealthNothingToDo": "Nothing to do",
+    "IGUI_NotAlone_HoursShort": "%1h",
+    "IGUI_NotAlone_ShowerCooldownTip": "She only showers once a day (%1 left).",
+    "IGUI_NotAlone_BathCooldownTip": "She only bathes once a day (%1 left).",
+    "IGUI_NotAlone_ShowerNoWater": "The shower has no water.",
+    "IGUI_NotAlone_BathNoWater": "The bath has no water.",
+    "IGUI_NotAlone_GenderWait": "Gender change available in %1s",
+    "IGUI_NotAlone_GenderVehicle": "Cannot change gender in a vehicle",
+    "IGUI_NotAlone_GenderJob": "Cannot change gender during a job",
+    "IGUI_NotAlone_GenderShower": "Cannot change gender during a shower",
+    "IGUI_NotAlone_GenderHeal": "Cannot change gender while she is being treated",
+    "IGUI_NotAlone_GenderCombat": "Cannot change gender during combat",
+    "IGUI_NotAlone_GenderTransfer": "Changing gender after the current item transfer",
+    "IGUI_NotAlone_GenderNotNow": "Cannot change gender right now"
+}

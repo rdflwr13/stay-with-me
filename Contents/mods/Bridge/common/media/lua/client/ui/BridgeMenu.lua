@@ -3772,16 +3772,16 @@ function BridgeMenu.addShowerAction(menu, showerObj)
         pcall(function() cd = BridgeShower.cooldownLeft(nil) end)
         if cd ~= nil and cd > 0 then
             opt.notAvailable = true
-            tip(opt, string.format("She only showers once a day (%.0fh left).", cd))
+            tip(opt, tr("ShowerCooldownTip", tr("HoursShort", string.format("%.0f", cd))))
         elseif BridgeShower ~= nil and BridgeShower.occupied ~= nil and BridgeShower.occupied(showerObj) then
             opt.notAvailable = true
-            tip(opt, "The shower is already in use.")
+            tip(opt, tr("ShowerInUse"))
         elseif BridgeShower ~= nil and BridgeShower.waterSink ~= nil then
             local sink = nil
             pcall(function() sink = BridgeShower.waterSink(showerObj) end)
             if sink ~= nil and BridgeShower.waterAvailable(sink) < 1 then
                 opt.notAvailable = true
-                tip(opt, "The shower has no water.")
+                tip(opt, tr("ShowerNoWater"))
             end
         end
     end
@@ -3815,13 +3815,13 @@ function BridgeMenu.addBathAction(menu, faucetObj, sink)
         pcall(function() cd = BridgeShower.bathCooldownLeft(nil) end)
         if cd ~= nil and cd > 0 then
             opt.notAvailable = true
-            tip(opt, string.format("She only bathes once a day (%.0fh left).", cd))
+            tip(opt, tr("BathCooldownTip", tr("HoursShort", string.format("%.0f", cd))))
         elseif BridgeShower ~= nil and BridgeShower.occupied ~= nil and BridgeShower.occupied(tub or faucetObj) then
             opt.notAvailable = true
-            tip(opt, "The bath is already in use.")
+            tip(opt, tr("ShowerInUse"))
         elseif not BridgeBath.bathUsable(faucetObj) then
             opt.notAvailable = true
-            tip(opt, "The bath has no water.")
+            tip(opt, tr("BathNoWater"))
         end
     end
 end

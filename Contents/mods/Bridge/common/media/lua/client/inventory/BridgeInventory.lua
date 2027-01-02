@@ -4117,7 +4117,7 @@ function BridgeInventory.onFill(playerNum, context, items)
             if cd > 0 then
                 opt.notAvailable = true
                 local t = ISInventoryPaneContextMenu.addToolTip()
-                t.description = getText("IGUI_NotAlone_SmokeCooldownTip", string.format("%.0fh", cd))
+                t.description = getText("IGUI_NotAlone_SmokeCooldownTip", BridgeData.text("HoursShort", string.format("%.0f", cd)))
                 opt.toolTip = t
             end
         end
@@ -4143,7 +4143,7 @@ function BridgeInventory.onFill(playerNum, context, items)
             elseif cd > 0 then
                 opt.notAvailable = true
                 local t = ISInventoryPaneContextMenu.addToolTip()
-                t.description = getText("IGUI_NotAlone_EatCooldownTip", string.format("%.0fh", cd))
+                t.description = getText("IGUI_NotAlone_EatCooldownTip", BridgeData.text("HoursShort", string.format("%.0f", cd)))
                 opt.toolTip = t
             end
         end
